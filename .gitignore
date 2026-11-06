@@ -1,3 +1,6 @@
 *.conf
-obj
+obj/
 *.o
+campus_ebike
+campus_ebike.exe
+
