@@ -12,7 +12,7 @@ int main() {
         return 1;
     }
 
-    UI app;
+    UI app(db);
 
     while (true) {
         if (!app.isLoggedIn()) {
