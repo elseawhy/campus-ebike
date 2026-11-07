@@ -11,7 +11,7 @@ struct DBConfig {
     unsigned int port = 3306;
     string dbName = "campus_ebike_db";
     string user = "root";
-    string pass = "a0df08ca14";
+    string pass = "";
 };
 
 class Database {
