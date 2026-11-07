@@ -33,8 +33,11 @@ namespace Util {
 
     void pause(const string& prompt) {
         cout << prompt;
-        cin.ignore(numeric_limits<streamsize>::max(), '\n');
-        cin.get();
+        if (cin.peek() == '\n') {
+            cin.get();
+        }
+        string dummy;
+        getline(cin, dummy);
         clearScreen();
     }
 
