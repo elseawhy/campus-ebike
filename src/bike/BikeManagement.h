@@ -8,16 +8,16 @@ using namespace std;
 
 class BikeManagement {
 public:
-    BikeManagement(Database& db, int userID, const string& role);
+    BikeManagement(Database& db, int userID, char role);
 
     void menu();
 
 private:
     Database& db;
     int currentUserID;
-    string currentRole; // "E" (Staff) or "A" (Admin)
+    char currentRole; // 'E' (Staff) or 'A' (Admin)
 
-    string getStateDisplayName(const string& state) const;
+    string getStateDisplayName(char state) const;
 
     // 1-to-1 matching the 6 subsystem features
     void viewSelectBike();
@@ -26,6 +26,8 @@ private:
     void repairBike();
     void viewModel();
     void addModel();
+    void viewLocation();
+    void addLocation();
 };
 
 #endif
