@@ -1,0 +1,80 @@
+#ifndef QUERY_H
+#define QUERY_H
+
+#include "Database.h"
+#include <mysql++.h>
+#include <string>
+
+struct BikeDashboardStats {
+    int totalBikes = 0;
+    int availableCount = 0;
+    int inUseCount = 0;
+    int lowBatteryCount = 0;
+    int chargingCount = 0;
+    int damagedCount = 0;
+    int repairCount = 0;
+    int totalLocations = 0;
+    int totalCapacity = 0;
+};
+
+class Query {
+public:
+    // --- User Queries (implemented in UserQuery.cpp) ---
+    static mysqlpp::StoreQueryResult authenticate(Database& db, const std::string& username, const std::string& password);
+    static mysqlpp::StoreQueryResult getAllUsers(Database& db);
+    static mysqlpp::StoreQueryResult getUserDetails(Database& db, int userID);
+    static bool usernameExists(Database& db, const std::string& username, int excludeUserID = 0);
+    static bool emailExists(Database& db, const std::string& email, int excludeUserID = 0);
+    static int createUser(Database& db, const std::string& name, const std::string& email, const std::string& username, const std::string& phone, const std::string& password, char role);
+    static void updateUserRole(Database& db, int userID, char newRole);
+    static void updateUserProfile(Database& db, int userID, const std::string& name, const std::string& email, const std::string& phone);
+    static void updateUserName(Database& db, int userID, const std::string& name);
+    static void updateUserUsername(Database& db, int userID, const std::string& username);
+    static void updateUserEmail(Database& db, int userID, const std::string& email);
+    static void updateUserPhone(Database& db, int userID, const std::string& phone);
+    static void updateUserPassword(Database& db, int userID, const std::string& newPassword);
+    static bool verifyPassword(Database& db, int userID, const std::string& password);
+    static void checkUserDependencies(Database& db, int userID, int& activeRentals, int& activeRepairs);
+    static void deleteUser(Database& db, int userID);
+
+    // --- Model & Pricing Queries (implemented in ModelQuery.cpp) ---
+    static mysqlpp::StoreQueryResult getAllModelsWithRates(Database& db);
+    static mysqlpp::StoreQueryResult getModelDetails(Database& db, int modelID);
+    static bool modelExists(Database& db, const std::string& modelName);
+    static int addModelWithRate(Database& db, const std::string& modelName, double hourlyRate);
+    static void updateModelName(Database& db, int modelID, const std::string& newName);
+    static void updateHourlyRate(Database& db, int modelID, double newRate);
+    static mysqlpp::StoreQueryResult getRateHistory(Database& db, int modelID);
+    static long long countBikesUsingModel(Database& db, int modelID);
+    static void deleteModel(Database& db, int modelID);
+
+    // --- Bike Fleet & Location Queries (implemented in BikeQuery.cpp) ---
+    static BikeDashboardStats getBikeDashboardStats(Database& db);
+    static mysqlpp::StoreQueryResult getStationsWithCounts(Database& db);
+    static mysqlpp::StoreQueryResult getAllStations(Database& db);
+    static bool locationExists(Database& db, const std::string& locationName);
+    static int addLocation(Database& db, const std::string& locationName, int capacity);
+    static void updateLocationName(Database& db, int locationID, const std::string& newName);
+    static void updateLocationCapacity(Database& db, int locationID, int newCapacity);
+    static mysqlpp::StoreQueryResult getBikesAtLocation(Database& db, int locationID);
+    static void deleteLocation(Database& db, int locationID);
+    static int insertBikes(Database& db, int modelID, int locationID, int quantity);
+    static mysqlpp::StoreQueryResult getAllBikes(Database& db);
+    static mysqlpp::StoreQueryResult getBikeDetails(Database& db, int bikeID);
+    static void updateBikeLocation(Database& db, int bikeID, int newLocationID);
+    static void updateBikeState(Database& db, int bikeID, char newState);
+    static void deleteBike(Database& db, int bikeID);
+    static void getStationBatteryCounts(Database& db, int stationID, long long& lowCount, long long& charCount);
+    static mysqlpp::StoreQueryResult getBikesByStationAndState(Database& db, int stationID, char state);
+    static int batchUpdateBikeState(Database& db, int stationID, char oldState, char newState, int bikeID = 0);
+
+    // --- Repair Queries (implemented in RepairQuery.cpp) ---
+    static mysqlpp::StoreQueryResult getActiveRepairForStaff(Database& db, int staffID);
+    static void updateRepairCost(Database& db, int repairID, double cost);
+    static void completeRepair(Database& db, int repairID, int bikeID);
+    static mysqlpp::StoreQueryResult getDamagedBikesByStation(Database& db, int stationID);
+    static void assignExistingRepair(Database& db, int repairID, int staffID, int bikeID);
+    static void createNewRepair(Database& db, int staffID, int bikeID, const std::string& desc);
+};
+
+#endif // QUERY_H

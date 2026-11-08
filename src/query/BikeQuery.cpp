@@ -1,0 +1,188 @@
+#include "query/Query.h"
+
+BikeDashboardStats Query::getBikeDashboardStats(Database& db) {
+    BikeDashboardStats stats;
+    try {
+        mysqlpp::Query query = db.getConnection().query();
+        query << "SELECT "
+              << "  COUNT(*) AS totalBikes, "
+              << "  COUNT(CASE WHEN State = 'A' THEN 1 END) AS availableCount, "
+              << "  COUNT(CASE WHEN State = 'I' THEN 1 END) AS inUseCount, "
+              << "  COUNT(CASE WHEN State = 'L' THEN 1 END) AS lowCount, "
+              << "  COUNT(CASE WHEN State = 'C' THEN 1 END) AS charCount, "
+              << "  COUNT(CASE WHEN State = 'D' THEN 1 END) AS damagedCount, "
+              << "  COUNT(CASE WHEN State = 'R' THEN 1 END) AS repairCount "
+              << "FROM BIKE;";
+        mysqlpp::StoreQueryResult res = query.store();
+        if (res && !res.empty()) {
+            stats.totalBikes       = static_cast<int>(res[0]["totalBikes"]);
+            stats.availableCount   = static_cast<int>(res[0]["availableCount"]);
+            stats.inUseCount       = static_cast<int>(res[0]["inUseCount"]);
+            stats.lowBatteryCount  = static_cast<int>(res[0]["lowCount"]);
+            stats.chargingCount    = static_cast<int>(res[0]["charCount"]);
+            stats.damagedCount     = static_cast<int>(res[0]["damagedCount"]);
+            stats.repairCount      = static_cast<int>(res[0]["repairCount"]);
+        }
+
+        query.reset();
+        query << "SELECT COUNT(*) AS totalLocations, COALESCE(SUM(Capacity), 0) AS totalCapacity FROM LOCATION;";
+        mysqlpp::StoreQueryResult locRes = query.store();
+        if (locRes && !locRes.empty()) {
+            stats.totalLocations = static_cast<int>(locRes[0]["totalLocations"]);
+            stats.totalCapacity  = static_cast<int>(locRes[0]["totalCapacity"]);
+        }
+    } catch (...) {
+        // Fall back to empty defaults on query failure
+    }
+    return stats;
+}
+
+mysqlpp::StoreQueryResult Query::getStationsWithCounts(Database& db) {
+    mysqlpp::Query query = db.getConnection().query();
+    query << "SELECT l.LocationID, l.LocationName, l.Capacity, "
+          << "       COUNT(b.BikeID) AS CurrentBikes "
+          << "FROM LOCATION l "
+          << "LEFT JOIN BIKE b ON l.LocationID = b.LocationID "
+          << "GROUP BY l.LocationID, l.LocationName, l.Capacity "
+          << "ORDER BY l.LocationID ASC;";
+    return query.store();
+}
+
+mysqlpp::StoreQueryResult Query::getAllStations(Database& db) {
+    mysqlpp::Query query = db.getConnection().query();
+    query << "SELECT LocationID, LocationName, Capacity FROM LOCATION ORDER BY LocationID ASC;";
+    return query.store();
+}
+
+bool Query::locationExists(Database& db, const std::string& locationName) {
+    mysqlpp::Query query = db.getConnection().query();
+    query << "SELECT LocationID FROM LOCATION WHERE LocationName = " << mysqlpp::quote << locationName << ";";
+    mysqlpp::StoreQueryResult res = query.store();
+    return (res && !res.empty());
+}
+
+int Query::addLocation(Database& db, const std::string& locationName, int capacity) {
+    mysqlpp::Query query = db.getConnection().query();
+    query << "INSERT INTO LOCATION (LocationName, Capacity) VALUES ("
+          << mysqlpp::quote << locationName << ", " << capacity << ");";
+    query.execute();
+    return static_cast<int>(query.insert_id());
+}
+
+void Query::updateLocationName(Database& db, int locationID, const std::string& newName) {
+    mysqlpp::Query query = db.getConnection().query();
+    query << "UPDATE LOCATION SET LocationName = " << mysqlpp::quote << newName
+          << " WHERE LocationID = " << locationID << ";";
+    query.execute();
+}
+
+void Query::updateLocationCapacity(Database& db, int locationID, int newCapacity) {
+    mysqlpp::Query query = db.getConnection().query();
+    query << "UPDATE LOCATION SET Capacity = " << newCapacity
+          << " WHERE LocationID = " << locationID << ";";
+    query.execute();
+}
+
+mysqlpp::StoreQueryResult Query::getBikesAtLocation(Database& db, int locationID) {
+    mysqlpp::Query query = db.getConnection().query();
+    query << "SELECT b.BikeID, m.ModelName, b.State "
+          << "FROM BIKE b "
+          << "JOIN MODEL m ON b.ModelID = m.ModelID "
+          << "WHERE b.LocationID = " << locationID << " "
+          << "ORDER BY b.BikeID ASC;";
+    return query.store();
+}
+
+void Query::deleteLocation(Database& db, int locationID) {
+    mysqlpp::Query query = db.getConnection().query();
+    query << "DELETE FROM LOCATION WHERE LocationID = " << locationID << ";";
+    query.execute();
+}
+
+int Query::insertBikes(Database& db, int modelID, int locationID, int quantity) {
+    mysqlpp::Query query = db.getConnection().query();
+    query << "INSERT INTO BIKE (ModelID, LocationID, State) VALUES ";
+    for (int i = 0; i < quantity; ++i) {
+        if (i > 0) query << ", ";
+        query << "(" << modelID << ", " << locationID << ", 'A')";
+    }
+    query << ";";
+    query.execute();
+    return static_cast<int>(query.insert_id());
+}
+
+mysqlpp::StoreQueryResult Query::getAllBikes(Database& db) {
+    mysqlpp::Query query = db.getConnection().query();
+    query << "SELECT b.BikeID, m.ModelName, l.LocationName, b.State "
+          << "FROM BIKE b "
+          << "JOIN MODEL m ON b.ModelID = m.ModelID "
+          << "JOIN LOCATION l ON b.LocationID = l.LocationID "
+          << "ORDER BY b.BikeID ASC;";
+    return query.store();
+}
+
+mysqlpp::StoreQueryResult Query::getBikeDetails(Database& db, int bikeID) {
+    mysqlpp::Query query = db.getConnection().query();
+    query << "SELECT b.BikeID, m.ModelName, l.LocationName, b.State "
+          << "FROM BIKE b "
+          << "JOIN MODEL m ON b.ModelID = m.ModelID "
+          << "JOIN LOCATION l ON b.LocationID = l.LocationID "
+          << "WHERE b.BikeID = " << bikeID << ";";
+    return query.store();
+}
+
+void Query::updateBikeLocation(Database& db, int bikeID, int newLocationID) {
+    mysqlpp::Query query = db.getConnection().query();
+    query << "UPDATE BIKE SET LocationID = " << newLocationID << " WHERE BikeID = " << bikeID << ";";
+    query.execute();
+}
+
+void Query::updateBikeState(Database& db, int bikeID, char newState) {
+    mysqlpp::Query query = db.getConnection().query();
+    query << "UPDATE BIKE SET State = " << mysqlpp::quote << std::string(1, newState)
+          << " WHERE BikeID = " << bikeID << ";";
+    query.execute();
+}
+
+void Query::deleteBike(Database& db, int bikeID) {
+    mysqlpp::Query query = db.getConnection().query();
+    query << "DELETE FROM BIKE WHERE BikeID = " << bikeID << ";";
+    query.execute();
+}
+
+void Query::getStationBatteryCounts(Database& db, int stationID, long long& lowCount, long long& charCount) {
+    mysqlpp::Query query = db.getConnection().query();
+    query << "SELECT "
+          << "  COUNT(CASE WHEN State = 'L' THEN 1 END) AS lowCount, "
+          << "  COUNT(CASE WHEN State = 'C' THEN 1 END) AS charCount "
+          << "FROM BIKE WHERE LocationID = " << stationID << ";";
+    mysqlpp::StoreQueryResult res = query.store();
+    lowCount = 0;
+    charCount = 0;
+    if (res && !res.empty()) {
+        lowCount = static_cast<long long>(res[0]["lowCount"]);
+        charCount = static_cast<long long>(res[0]["charCount"]);
+    }
+}
+
+mysqlpp::StoreQueryResult Query::getBikesByStationAndState(Database& db, int stationID, char state) {
+    mysqlpp::Query query = db.getConnection().query();
+    query << "SELECT b.BikeID, m.ModelName "
+          << "FROM BIKE b "
+          << "JOIN MODEL m ON b.ModelID = m.ModelID "
+          << "WHERE b.LocationID = " << stationID << " AND b.State = " << mysqlpp::quote << std::string(1, state) << " "
+          << "ORDER BY b.BikeID ASC;";
+    return query.store();
+}
+
+int Query::batchUpdateBikeState(Database& db, int stationID, char oldState, char newState, int bikeID) {
+    mysqlpp::Query query = db.getConnection().query();
+    query << "UPDATE BIKE SET State = " << mysqlpp::quote << std::string(1, newState)
+          << " WHERE LocationID = " << stationID << " AND State = " << mysqlpp::quote << std::string(1, oldState);
+    if (bikeID > 0) {
+        query << " AND BikeID = " << bikeID;
+    }
+    query << ";";
+    mysqlpp::SimpleResult sRes = query.execute();
+    return static_cast<int>(sRes.rows());
+}
