@@ -38,7 +38,6 @@ private:
     bool connectToServer();
     bool createTablesIfNotExist();
     bool seedDefaultAdmin();
-    bool seedDefaultLocations();
 };
 
 #endif

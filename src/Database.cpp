@@ -113,8 +113,8 @@ bool Database::connectToServer() {
             cerr << "[ERROR] Server connection failed: " << conn.error() << "\n";
         }
 
-    } catch (const mysqlpp::Exception& ex) {
-        cerr << "[EXCEPTION] Connection error: " << ex.what() << "\n";
+    } catch (const mysqlpp::Exception& exception) {
+        cerr << "[EXCEPTION] Connection error: " << exception.what() << "\n";
     }
 
     return false;
@@ -206,8 +206,8 @@ bool Database::createTablesIfNotExist() {
         query.execute();
 
         return true;
-    } catch (const mysqlpp::Exception& ex) {
-        cerr << "[ERROR] Table creation failed: " << ex.what() << "\n";
+    } catch (const mysqlpp::Exception& exception) {
+        cerr << "[ERROR] Table creation failed: " << exception.what() << "\n";
         return false;
     }
 }
@@ -227,32 +227,8 @@ bool Database::seedDefaultAdmin() {
             cout << "[INFO] Default Admin created (Username: admin, Password: admin123, Role: A)\n";
         }
         return true;
-    } catch (const mysqlpp::Exception& ex) {
-        cerr << "[ERROR] Seed check failed: " << ex.what() << "\n";
-        return false;
-    }
-}
-
-bool Database::seedDefaultLocations() {
-    try {
-        mysqlpp::Query query = conn.query();
-        query << "SELECT COUNT(*) AS total FROM LOCATION;";
-        mysqlpp::StoreQueryResult result = query.store();
-
-        if (result && !result.empty() && static_cast<long long>(result[0]["total"]) == 0) {
-            query.reset();
-            query << "INSERT INTO LOCATION (LocationName, Capacity) VALUES "
-                  << "('FTMK Station', 25), "
-                  << "('Library Station', 20), "
-                  << "('Hostel Satelit Station', 30), "
-                  << "('Student Center Station', 20), "
-                  << "('Main Gate Station', 15);";
-            query.execute();
-            cout << "[INFO] Default campus stations seeded.\n";
-        }
-        return true;
-    } catch (const mysqlpp::Exception& ex) {
-        cerr << "[ERROR] Location seed check failed: " << ex.what() << "\n";
+    } catch (const mysqlpp::Exception& exception) {
+        cerr << "[ERROR] Seed check failed: " << exception.what() << "\n";
         return false;
     }
 }
@@ -273,9 +249,8 @@ bool Database::init() {
         return false;
     }
 
-    // 4. Seed initial admin & stations
+    // 4. Seed initial admin account
     seedDefaultAdmin();
-    seedDefaultLocations();
 
     connected = true;
     cout << "[SUCCESS] Database ready!\n\n";
