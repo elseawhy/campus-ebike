@@ -18,16 +18,13 @@ private:
     Database& db;
     bool loggedIn;
     int currentUserID;
-    string currentRole; // "S", "N", "E", "A"
+    char currentRole; // 'S', 'N', 'E', 'A'
     string currentUserName;
 
     string getRoleDisplayName() const;
 
     void login();
     void logout();
-    void registerAccount();
-    void bikeManagement();
-    void systemManagement();
 };
 
 #endif

@@ -1,19 +1,24 @@
 #include "UI.h"
 #include "bike/BikeManagement.h"
+#include "user/UserManagement.h"
+#include "query/Query.h"
 #include "Util.h"
 #include <iostream>
+#include <limits>
 
-using namespace Util;
+
 
 UI::UI(Database& db) 
-    : db(db), loggedIn(false), currentUserID(-1), currentRole(""), currentUserName("") {}
+    : db(db), loggedIn(false), currentUserID(-1), currentRole('\0'), currentUserName("") {}
 
 string UI::getRoleDisplayName() const {
-    if (currentRole == "S") return "Student";
-    if (currentRole == "N") return "Non-Student";
-    if (currentRole == "E") return "Staff";
-    if (currentRole == "A") return "Admin";
-    return "Unknown";
+    switch (currentRole) {
+        case 'S': return "Student";
+        case 'N': return "Non-Student";
+        case 'E': return "Staff";
+        case 'A': return "Admin";
+        default: return "Unknown";
+    }
 }
 
 bool UI::isLoggedIn() const {
@@ -23,157 +28,117 @@ bool UI::isLoggedIn() const {
 void UI::logout() {
     loggedIn = false;
     currentUserID = -1;
-    currentRole = "";
+    currentRole = '\0';
     currentUserName = "";
-    clearScreen();
+    Util::clearScreen();
     cout << "You have been logged out.\n\n";
 }
 
 void UI::authMenu() {
-    printHeader("Campus E-Bike Rental System", 50, '=');
+    Util::printHeader("Campus E-Bike Rental System", 50, '=');
     cout << "1. Login\n";
     cout << "2. Register\n";
     cout << "3. Exit\n";
-    printDivider(50, '=');
+    Util::printDivider(50, '=');
 
-    switch (getChoice()) {
+    switch (Util::getChoice()) {
         case 1:
             login();
             break;
         case 2:
-            registerAccount();
+            UserManagement::registerAccount(db);
+            Util::clearScreen();
             break;
         case 3:
-            clearScreen();
+            Util::clearScreen();
             cout << "Exiting the program. Goodbye!\n";
             exit(0);
         default:
-            invalidChoice();
+            Util::invalidChoice();
     }
 }
 
 void UI::login() {
-    clearScreen();
+    Util::clearScreen();
     string username, password;
 
-    printHeader("User Login", 50, '-');
+    Util::printHeader("User Login", 50, '-');
     cout << "Enter Username: ";
     cin >> username;
     cout << "Enter Password: ";
     cin >> password;
-    printDivider(50, '-');
+    cin.ignore(numeric_limits<streamsize>::max(), '\n');
+    Util::printDivider(50, '-');
 
     try {
-        mysqlpp::Query query = db.getConnection().query();
-        query << "SELECT UserID, Name, Username, Role "
-              << "FROM USER "
-              << "WHERE Username = " << mysqlpp::quote << username
-              << "  AND Password = " << mysqlpp::quote << password << ";";
-
-        mysqlpp::StoreQueryResult result = query.store();
+        mysqlpp::StoreQueryResult result = Query::authenticate(db, username, password);
 
         if (result && !result.empty()) {
             currentUserID   = result[0]["UserID"];
             currentUserName = result[0]["Name"].c_str();
-            currentRole     = result[0]["Role"].c_str(); // 'S', 'N', 'E', or 'A'
+            currentRole     = result[0]["Role"].c_str()[0]; // 'S', 'N', 'E', or 'A'
             loggedIn        = true;
 
-            clearScreen();
+            Util::clearScreen();
         } else {
-            clearScreen();
+            Util::clearScreen();
             cout << "[ERROR] Invalid username or password. Please try again.\n\n";
         }
-    } catch (const mysqlpp::Exception& ex) {
-        cerr << "[ERROR] Database query error: " << ex.what() << "\n\n";
+    } catch (const mysqlpp::Exception& exception) {
+        cerr << "[ERROR] Database query error: " << exception.what() << "\n\n";
     }
-}
-
-void UI::registerAccount() {
-    clearScreen();
-    cout << "[Feature: User Registration - in progress]\n\n";
 }
 
 void UI::mainMenu() {
-    printHeader("Campus E-Bike Rental System", 55, '=');
+    Util::printHeader("Campus E-Bike Rental System", 55, '=');
     cout << "Logged in as: " << currentUserName << " (" << getRoleDisplayName() << ")\n";
-    printDivider(55, '-');
-    cout << "1. Manage Profile\n";
-    cout << "2. Rent a Bike\n";
-    cout << "3. Active Rental\n";
-
-    if (currentRole == "E") {
-        cout << "4. Bike Management\n";
-        cout << "5. Logout\n";
-    } else if (currentRole == "A") {
-        cout << "4. Bike Management\n";
-        cout << "5. System Management\n";
-        cout << "6. Logout\n";
-    } else {
-        cout << "4. Logout\n";
+    Util::printDivider(55, '-');
+    int optionNumber = 1;
+    cout << optionNumber++ << ". Manage Profile\n";
+    cout << optionNumber++ << ". Rent a Bike\n";
+    cout << optionNumber++ << ". Active Rental\n";
+    if (currentRole == 'E' || currentRole == 'A') {
+        cout << optionNumber++ << ". Bike Management\n";
     }
-    printDivider(55, '=');
+    if (currentRole == 'A') {
+        cout << optionNumber++ << ". User Management\n";
+    }
+    cout << optionNumber++ << ". Logout\n";
+    Util::printDivider(55, '=');
 
-    switch (getChoice()) {
+    int choice = Util::getChoice();
+    int action = choice;
+    if (currentRole != 'A' && currentRole != 'E') {
+        if (choice == 4) action = 6;      // Logout
+        else if (choice > 4) action = -1; // Invalid
+    } else if (currentRole == 'E') {
+        if (choice == 5) action = 6;      // Logout
+        else if (choice > 5) action = -1; // Invalid
+    }
+
+    switch (action) {
         case 1:
+            UserManagement::manageProfile(db, currentUserID, currentUserName);
+            break;
         case 2:
         case 3:
-            clearScreen();
             break;
-        case 4:
-            if (currentRole == "E" || currentRole == "A") {
-                bikeManagement();
-                clearScreen();
-            } else {
-                logout();
-            }
+        case 4: {
+            BikeManagement bikeManagement(db, currentUserID, currentRole);
+            bikeManagement.menu();
             break;
-        case 5:
-            if (currentRole == "A") {
-                systemManagement();
-                clearScreen();
-            } else if (currentRole == "E") {
-                logout();
-            } else {
-                invalidChoice();
-            }
-            break;
-        case 6:
-            if (currentRole == "A") logout();
-            else invalidChoice();
-            break;
-        default:
-            invalidChoice();
-    }
-}
-
-void UI::bikeManagement() {
-    BikeManagement bm(db, currentUserID, currentRole);
-    bm.menu();
-}
-
-void UI::systemManagement() {
-    clearScreen();
-    while (true) {
-        printHeader("System Management", 55, '=');
-        cout << "1. Add User\n";
-        cout << "2. Update User\n";
-        cout << "3. Delete User\n";
-        cout << "4. Executive Report\n";
-        cout << "5. Return to Main Menu\n";
-        printDivider(55, '=');
-
-        switch (getChoice()) {
-            case 1:
-            case 2:
-            case 3:
-            case 4:
-                clearScreen();
-                break;
-            case 5:
-                clearScreen();
-                return;
-            default:
-                invalidChoice();
         }
+        case 5: {
+            UserManagement userManagement(db, currentUserID, currentRole);
+            userManagement.menu();
+            break;
+        }
+        case 6:
+            logout();
+            return;
+        default:
+            Util::invalidChoice();
+            return;
     }
+    Util::clearScreen();
 }
