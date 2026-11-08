@@ -33,7 +33,21 @@ void BikeManagement::menu() {
              << setw(20) << formatCount("Under Repair", stats.repairCount) << "\n";
         Util::printDivider(75, '-');
 
-        if (stats.lowBatteryCount > 0 && stats.damagedCount > 0) {
+        bool hasActiveRepair = false;
+        int activeBikeID = 0;
+        try {
+            mysqlpp::StoreQueryResult activeRepairResult = Query::getActiveRepairForStaff(db, currentUserID);
+            if (activeRepairResult && !activeRepairResult.empty()) {
+                hasActiveRepair = true;
+                activeBikeID = static_cast<int>(activeRepairResult[0]["BikeID"]);
+            }
+        } catch (const mysqlpp::Exception&) {
+            // Silently fallback if query fails
+        }
+
+        if (hasActiveRepair) {
+            cout << " Notice: You have an ongoing repair ticket for Bike #" << activeBikeID << "!\n";
+        } else if (stats.lowBatteryCount > 0 && stats.damagedCount > 0) {
             cout << " Notice: " << stats.lowBatteryCount << " bike(s) need charging | "
                  << stats.damagedCount << " damaged bike(s) awaiting repair!\n";
         } else if (stats.lowBatteryCount > 0) {
@@ -51,7 +65,11 @@ void BikeManagement::menu() {
         cout << optionNumber++ << ". View & Select Bike\n";
         cout << optionNumber++ << ". Add Bike\n";
         cout << optionNumber++ << ". Charge Bike\n";
-        cout << optionNumber++ << ". Repair Bike\n";
+        if (hasActiveRepair) {
+            cout << optionNumber++ << ". Active Repair (Bike #" << activeBikeID << ")\n";
+        } else {
+            cout << optionNumber++ << ". Repair Bike\n";
+        }
         if (currentRole == 'A') {
             cout << optionNumber++ << ". View & Update Model\n";
             cout << optionNumber++ << ". Add Model\n";

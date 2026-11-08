@@ -28,9 +28,9 @@ SRCS = $(SRC_DIR)/main.cpp \
        $(SRC_DIR)/bike/AddBike.cpp \
        $(SRC_DIR)/bike/ChargeBike.cpp \
        $(SRC_DIR)/bike/RepairBike.cpp \
-       $(SRC_DIR)/bike/ViewModel.cpp \
+       $(SRC_DIR)/bike/ViewSelectModel.cpp \
        $(SRC_DIR)/bike/AddModel.cpp \
-       $(SRC_DIR)/bike/ViewLocation.cpp \
+       $(SRC_DIR)/bike/ViewSelectLocation.cpp \
        $(SRC_DIR)/bike/AddLocation.cpp \
        $(SRC_DIR)/user/UserMenu.cpp \
        $(SRC_DIR)/user/ViewSelectUser.cpp \

@@ -59,6 +59,7 @@ public:
     static mysqlpp::StoreQueryResult getBikesAtLocation(Database& db, int locationID);
     static void deleteLocation(Database& db, int locationID);
     static int insertBikes(Database& db, int modelID, int locationID, int quantity);
+    static mysqlpp::StoreQueryResult getBikes(Database& db, int stationID = 0, char stateFilter = '\0');
     static mysqlpp::StoreQueryResult getAllBikes(Database& db);
     static mysqlpp::StoreQueryResult getBikeDetails(Database& db, int bikeID);
     static void updateBikeLocation(Database& db, int bikeID, int newLocationID);
@@ -75,6 +76,7 @@ public:
     static mysqlpp::StoreQueryResult getDamagedBikesByStation(Database& db, int stationID);
     static void assignExistingRepair(Database& db, int repairID, int staffID, int bikeID);
     static void createNewRepair(Database& db, int staffID, int bikeID, const std::string& desc);
+
 };
 
 #endif // QUERY_H

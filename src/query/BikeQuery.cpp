@@ -111,14 +111,27 @@ int Query::insertBikes(Database& db, int modelID, int locationID, int quantity) 
     return static_cast<int>(query.insert_id());
 }
 
-mysqlpp::StoreQueryResult Query::getAllBikes(Database& db) {
+mysqlpp::StoreQueryResult Query::getBikes(Database& db, int stationID, char stateFilter) {
     mysqlpp::Query query = db.getConnection().query();
-    query << "SELECT b.BikeID, m.ModelName, l.LocationName, b.State "
+    query << "SELECT b.BikeID, m.ModelName, l.LocationName, b.State, "
+          << "       COALESCE(r.HourlyRate, 0.00) AS HourlyRate "
           << "FROM BIKE b "
           << "JOIN MODEL m ON b.ModelID = m.ModelID "
           << "JOIN LOCATION l ON b.LocationID = l.LocationID "
-          << "ORDER BY b.BikeID ASC;";
+          << "LEFT JOIN RATE_HISTORY r ON m.ModelID = r.ModelID AND r.EndDate IS NULL "
+          << "WHERE 1 = 1 ";
+    if (stationID > 0) {
+        query << "AND b.LocationID = " << stationID << " ";
+    }
+    if (stateFilter != '\0') {
+        query << "AND b.State = " << mysqlpp::quote << std::string(1, stateFilter) << " ";
+    }
+    query << "ORDER BY b.BikeID ASC;";
     return query.store();
+}
+
+mysqlpp::StoreQueryResult Query::getAllBikes(Database& db) {
+    return getBikes(db, 0, '\0');
 }
 
 mysqlpp::StoreQueryResult Query::getBikeDetails(Database& db, int bikeID) {

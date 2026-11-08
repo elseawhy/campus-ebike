@@ -11,6 +11,17 @@ public:
     BikeManagement(Database& db, int userID, char role);
 
     void menu();
+    int selectLocation(string* selectedLocationName = nullptr, 
+                       int* availableSlots = nullptr, 
+                       const string& customHeader = "");
+    int selectModel(string* selectedModelName = nullptr, 
+                    double* hourlyRate = nullptr, 
+                    const string& customHeader = "");
+    int selectBike(int stationID = 0, 
+                   char stateFilter = '\0', 
+                   string* selectedModelName = nullptr, 
+                   double* hourlyRate = nullptr, 
+                   const string& customHeader = "");
 
 private:
     Database& db;
