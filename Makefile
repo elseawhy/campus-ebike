@@ -1,6 +1,15 @@
 CXX = g++
-CXXFLAGS = -std=c++17 -Wall -Wextra -O2 -Isrc -I/usr/include/mysql++ -I/usr/include/mysql
-LDFLAGS = -lmysqlpp
+CXXFLAGS = -std=c++17 -Wall -Wextra \
+           -march=native -O3 -pipe -fno-plt -fexceptions \
+           -Wp,-D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS \
+           -Wformat -Werror=format-security \
+           -fstack-clash-protection -fstack-protector-strong -fcf-protection \
+           -flto=auto -ffat-lto-objects \
+           -Isrc -I/usr/include/mysql++ -I/usr/include/mysql
+
+LDFLAGS = -march=native -flto=auto \
+          -Wl,-O1,--sort-common,--as-needed,-z,relro,-z,now,-z,pack-relative-relocs \
+          -lmysqlpp
 
 SRC_DIR = src
 OBJ_DIR = obj
@@ -10,13 +19,24 @@ SRCS = $(SRC_DIR)/main.cpp \
        $(SRC_DIR)/UI.cpp \
        $(SRC_DIR)/Database.cpp \
        $(SRC_DIR)/Util.cpp \
+       $(SRC_DIR)/query/UserQuery.cpp \
+       $(SRC_DIR)/query/ModelQuery.cpp \
+       $(SRC_DIR)/query/BikeQuery.cpp \
+       $(SRC_DIR)/query/RepairQuery.cpp \
        $(SRC_DIR)/bike/BikeMenu.cpp \
        $(SRC_DIR)/bike/ViewSelectBike.cpp \
        $(SRC_DIR)/bike/AddBike.cpp \
        $(SRC_DIR)/bike/ChargeBike.cpp \
        $(SRC_DIR)/bike/RepairBike.cpp \
        $(SRC_DIR)/bike/ViewModel.cpp \
-       $(SRC_DIR)/bike/AddModel.cpp
+       $(SRC_DIR)/bike/AddModel.cpp \
+       $(SRC_DIR)/bike/ViewLocation.cpp \
+       $(SRC_DIR)/bike/AddLocation.cpp \
+       $(SRC_DIR)/user/UserMenu.cpp \
+       $(SRC_DIR)/user/ViewSelectUser.cpp \
+       $(SRC_DIR)/user/AddUser.cpp \
+       $(SRC_DIR)/user/Profile.cpp \
+       $(SRC_DIR)/user/Register.cpp
 
 OBJS = $(SRCS:$(SRC_DIR)/%.cpp=$(OBJ_DIR)/%.o)
 
