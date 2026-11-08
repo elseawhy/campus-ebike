@@ -1,6 +1,7 @@
 #include "UI.h"
 #include "bike/BikeManagement.h"
 #include "user/UserManagement.h"
+#include "rental/RentalManagement.h"
 #include "query/Query.h"
 #include "Util.h"
 #include <iostream>
@@ -90,13 +91,28 @@ void UI::login() {
 }
 
 void UI::mainMenu() {
+    bool hasActiveRental = false;
+    int activeBikeID = 0;
+    try {
+        mysqlpp::StoreQueryResult activeRentalResult = Query::getActiveRentalForUser(db, currentUserID);
+        if (activeRentalResult && !activeRentalResult.empty()) {
+            hasActiveRental = true;
+            activeBikeID = static_cast<int>(activeRentalResult[0]["BikeID"]);
+        }
+    } catch (const mysqlpp::Exception&) {
+        // Fallback silently if query fails
+    }
+
     Util::printHeader("Campus E-Bike Rental System", 55, '=');
     cout << "Logged in as: " << currentUserName << " (" << getRoleDisplayName() << ")\n";
     Util::printDivider(55, '-');
     int optionNumber = 1;
     cout << optionNumber++ << ". Manage Profile\n";
-    cout << optionNumber++ << ". Rent a Bike\n";
-    cout << optionNumber++ << ". Active Rental\n";
+    if (hasActiveRental) {
+        cout << optionNumber++ << ". Active Rental (Bike #" << activeBikeID << ")\n";
+    } else {
+        cout << optionNumber++ << ". Rent a Bike\n";
+    }
     if (currentRole == 'E' || currentRole == 'A') {
         cout << optionNumber++ << ". Bike Management\n";
     }
@@ -109,31 +125,37 @@ void UI::mainMenu() {
     int choice = Util::getChoice();
     int action = choice;
     if (currentRole != 'A' && currentRole != 'E') {
-        if (choice == 4) action = 6;      // Logout
-        else if (choice > 4) action = -1; // Invalid
+        if (choice == 3) action = 5;      // Logout
+        else if (choice > 3) action = -1; // Invalid
     } else if (currentRole == 'E') {
-        if (choice == 5) action = 6;      // Logout
-        else if (choice > 5) action = -1; // Invalid
+        if (choice == 4) action = 5;      // Logout
+        else if (choice > 4) action = -1; // Invalid
     }
 
     switch (action) {
         case 1:
             UserManagement::manageProfile(db, currentUserID, currentUserName);
             break;
-        case 2:
-        case 3:
+        case 2: {
+            RentalManagement rentalManagement(db, currentUserID, currentRole);
+            if (hasActiveRental) {
+                rentalManagement.activeRental();
+            } else {
+                rentalManagement.rentBike();
+            }
             break;
-        case 4: {
+        }
+        case 3: {
             BikeManagement bikeManagement(db, currentUserID, currentRole);
             bikeManagement.menu();
             break;
         }
-        case 5: {
+        case 4: {
             UserManagement userManagement(db, currentUserID, currentRole);
             userManagement.menu();
             break;
         }
-        case 6:
+        case 5:
             logout();
             return;
         default:

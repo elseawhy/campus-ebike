@@ -77,6 +77,10 @@ public:
     static void assignExistingRepair(Database& db, int repairID, int staffID, int bikeID);
     static void createNewRepair(Database& db, int staffID, int bikeID, const std::string& desc);
 
+    // --- Rental Queries (implemented in RentalQuery.cpp) ---
+    static mysqlpp::StoreQueryResult getActiveRentalForUser(Database& db, int userID);
+    static int createRental(Database& db, int userID, int bikeID);
+    static void returnBike(Database& db, int rentalID, int bikeID, int dropOffStationID, char newState = 'L');
 };
 
 #endif // QUERY_H
