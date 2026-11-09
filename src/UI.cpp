@@ -1,4 +1,5 @@
 #include "UI.h"
+#include "Settings.h"
 #include "bike/BikeManagement.h"
 #include "user/UserManagement.h"
 #include "rental/RentalManagement.h"
@@ -116,17 +117,20 @@ void UI::mainMenu() {
     }
     if (currentRole == 'A') {
         cout << optionNumber++ << ". User Management\n";
+        cout << optionNumber++ << ". System Settings\n";
     }
     cout << optionNumber++ << ". Logout\n";
     Util::printDivider(55, '=');
 
     int action = Util::getInput();
     if (currentRole != 'A' && currentRole != 'E') {
-        if (action == 3) action = 5;      // Logout
+        if (action == 3) action = 6;      // Logout
         else if (action > 3) action = -1; // Invalid
     } else if (currentRole == 'E') {
-        if (action == 4) action = 5;      // Logout
+        if (action == 4) action = 6;      // Logout
         else if (action > 4) action = -1; // Invalid
+    } else if (currentRole == 'A') {
+        if (action > 6) action = -1;      // Invalid
     }
 
     switch (action) {
@@ -153,6 +157,9 @@ void UI::mainMenu() {
             break;
         }
         case 5:
+            Settings::manageSettings();
+            break;
+        case 6:
             logout();
             return;
         default:

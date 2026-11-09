@@ -38,8 +38,8 @@ void RentalManagement::rentBike() {
 
     bool isStudent = (currentRole == 'S');
     if (isStudent) {
-        double discountedRate = hourlyRate * (1.0 - (Config::studentDiscountPercent / 100.0));
-        cout << "Pricing Tier    : Student (" << static_cast<int>(Config::studentDiscountPercent) << "% Discount Eligible!)\n";
+        double discountedRate = hourlyRate * (1.0 - (Settings::studentDiscountPercent / 100.0));
+        cout << "Pricing Tier    : Student (" << static_cast<int>(Settings::studentDiscountPercent) << "% Discount Eligible!)\n";
         cout << "Discounted Rate : RM " << fixed << setprecision(2) << discountedRate << " / hour\n";
     } else {
         cout << "Pricing Tier    : Standard (Non-Student)\n";
@@ -65,7 +65,7 @@ void RentalManagement::rentBike() {
         cout << "Status          : In Use ('I')\n";
         Util::printDivider(60, '-');
         if (isStudent) {
-            cout << "[INFO] Student discount (" << static_cast<int>(Config::studentDiscountPercent)
+            cout << "[INFO] Student discount (" << static_cast<int>(Settings::studentDiscountPercent)
                  << "%) will automatically apply upon return.\n";
         }
         cout << "[INFO] Enjoy your ride! When you are ready to return this bike,\n";

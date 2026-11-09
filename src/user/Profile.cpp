@@ -34,33 +34,38 @@ void UserManagement::manageProfile(Database& db, int userID, string& currentUser
         cout << "  User ID:        " << userResult[0]["UserID"] << "\n";
         cout << "  Role:           " << getRoleDisplayName(role)
              << " (" << role << ")\n";
-        cout << "  Full Name:      " << currentName << "\n";
-        cout << "  Username:       " << currentUsername << "\n";
-        cout << "  Email Address:  " << currentEmail;
+        Util::printDivider(55, '-');
+        cout << "  [1] Full Name:      " << currentName << "\n";
+        cout << "  [2] Username:       " << currentUsername << "\n";
+        cout << "  [3] Email Address:  " << currentEmail;
         if (isStudent) {
-            cout << " (Institutional)";
+            cout << " (Institutional - Read Only)";
         }
         cout << "\n";
-        cout << "  Phone Number:   " << currentPhone << "\n";
+        cout << "  [4] Phone Number:   " << currentPhone << "\n";
+        cout << "  [5] Password:       ********\n";
         Util::printDivider(55, '-');
-        int optionNumber = 1;
-        cout << optionNumber++ << ". Change Name\n";
-        cout << optionNumber++ << ". Change Username\n";
-        if (!isStudent) {
-            cout << optionNumber++ << ". Change Email\n";
-        }
-        cout << optionNumber++ << ". Change Phone Number\n";
-        cout << optionNumber++ << ". Change Password\n";
-        cout << optionNumber++ << ". Return to Main Menu\n";
+        cout << "1. Update Profile\n";
+        cout << "2. Return to Main Menu\n";
         Util::printDivider(55, '=');
 
-        int action = Util::getInput();
-        if (isStudent && action >= 3) {
-            action = (action <= 5) ? (action + 1) : -1;
-        }
-
-        switch (action) {
+        switch (Util::getInput()) {
             case 1: {
+                int selectedRow = Util::getInput("Enter row number to edit (1-5, or 0 to cancel): ");
+                if (selectedRow <= 0) {
+                    Util::clearScreen();
+                    cout << "No changes made.\n\n";
+                    break;
+                }
+                if (selectedRow == 3 && isStudent) {
+                    Util::clearScreen();
+                    cout << "[ERROR] Institutional email addresses cannot be modified.\n\n";
+                    Util::pause();
+                    break;
+                }
+
+                switch (selectedRow) {
+                    case 1: {
                 Util::clearScreen();
                 Util::printHeader("Change Name", 55, '-');
                 cout << "Current Name: " << currentName << "\n\n";
@@ -207,11 +212,20 @@ void UserManagement::manageProfile(Database& db, int userID, string& currentUser
                 }
                 break;
             }
-            case 6:
-                Util::clearScreen();
-                return;
             default:
-                Util::invalidChoice();
+                Util::clearScreen();
+                cout << "[ERROR] Invalid row number. Please choose between 1 and 5.\n\n";
+                Util::pause();
+                break;
         }
+        break;
+    }
+    case 2:
+        Util::clearScreen();
+        return;
+    default:
+        Util::invalidChoice();
+        break;
+}
     }
 }

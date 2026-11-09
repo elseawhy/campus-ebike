@@ -2,7 +2,7 @@
 #define RENTAL_MANAGEMENT_H
 
 #include "Database.h"
-#include "Config.h"
+#include "Settings.h"
 #include <string>
 
 using namespace std;
@@ -10,7 +10,7 @@ using namespace std;
 class RentalManagement {
 public:
     static double getStudentDiscountPercent() {
-        return Config::studentDiscountPercent;
+        return Settings::studentDiscountPercent;
     }
 
     RentalManagement(Database& db, int userID, char role);

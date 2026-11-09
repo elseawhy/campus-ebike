@@ -1,9 +1,9 @@
-#ifndef CONFIG_H
-#define CONFIG_H
+#ifndef SETTINGS_H
+#define SETTINGS_H
 
 #include <string>
 
-class Config {
+class Settings {
 public:
     // Database credentials
     static std::string dbHost;
@@ -16,16 +16,19 @@ public:
     static int pageSize;
     static double studentDiscountPercent;
 
-    // Load from INI (with seamless migration from legacy db.conf if needed)
-    static bool load(const std::string& filename = "config.ini");
+    // Load from INI (with seamless migration from config.ini or legacy db.conf)
+    static bool load(const std::string& filename = "settings.ini");
 
     // Save to INI
-    static bool save(const std::string& filename = "config.ini");
+    static bool save(const std::string& filename = "settings.ini");
+
+    // Interactive system settings management UI (Admin only)
+    static void manageSettings();
 
 private:
-    Config() = delete;
+    Settings() = delete;
     static std::string trim(const std::string& str);
     static std::string normalizeKey(const std::string& key);
 };
 
-#endif // CONFIG_H
+#endif // SETTINGS_H

@@ -1,5 +1,5 @@
 #include "Util.h"
-#include "Config.h"
+#include "Settings.h"
 #include <iostream>
 #include <iomanip>
 
@@ -76,7 +76,7 @@ int Util::paginate(const mysqlpp::StoreQueryResult& result,
                           : totalColumns;
     if (columnsToDisplay > 16) columnsToDisplay = 16;
 
-    const int pageSize = (Config::pageSize > 0) ? Config::pageSize : 10;
+    const int pageSize = (Settings::pageSize > 0) ? Settings::pageSize : 10;
     int totalPages = (totalRows + pageSize - 1) / pageSize;
     if (totalPages == 0) totalPages = 1;
     if (currentPage >= totalPages) currentPage = totalPages - 1;

@@ -1,5 +1,5 @@
 #include "Database.h"
-#include "Config.h"
+#include "Settings.h"
 #include <iostream>
 #include <fstream>
 
@@ -22,9 +22,9 @@ mysqlpp::Connection& Database::getConnection() {
 }
 
 bool Database::databaseConfig() {
-    if (!Config::load("config.ini")) {
+    if (!Settings::load("settings.ini")) {
         promptFirstBoot();
-        return Config::save("config.ini");
+        return Settings::save("settings.ini");
     }
     return true;
 }
@@ -40,43 +40,43 @@ void Database::promptFirstBoot() {
 
     cout << "Database Host [localhost]: ";
     getline(cin, input);
-    if (!input.empty()) Config::dbHost = input;
+    if (!input.empty()) Settings::dbHost = input;
 
     cout << "Database Port [3306]: ";
     getline(cin, input);
     if (!input.empty()) {
-        try { Config::dbPort = static_cast<unsigned int>(stoul(input)); } catch (...) {}
+        try { Settings::dbPort = static_cast<unsigned int>(stoul(input)); } catch (...) {}
     }
 
     cout << "Database Name [campus_ebike_db]: ";
     getline(cin, input);
-    if (!input.empty()) Config::dbName = input;
+    if (!input.empty()) Settings::dbName = input;
 
     cout << "Database User [root]: ";
     getline(cin, input);
-    if (!input.empty()) Config::dbUser = input;
+    if (!input.empty()) Settings::dbUser = input;
 
     cout << "Database Password: ";
     getline(cin, input);
-    Config::dbPass = input;
+    Settings::dbPass = input;
 
     cout << "=====================================================\n\n";
 }
 
 bool Database::connectToServer() {
     try {
-        cout << "Connecting to MariaDB server at " << Config::dbHost << ":" << Config::dbPort << "...\n";
+        cout << "Connecting to MariaDB server at " << Settings::dbHost << ":" << Settings::dbPort << "...\n";
 
         // Step 1: Connect to server without database
-        if (conn.connect("", Config::dbHost.c_str(), Config::dbUser.c_str(), Config::dbPass.c_str(), Config::dbPort)) {
+        if (conn.connect("", Settings::dbHost.c_str(), Settings::dbUser.c_str(), Settings::dbPass.c_str(), Settings::dbPort)) {
             // Step 2: Create database if missing
             mysqlpp::Query query = conn.query();
-            query << "CREATE DATABASE IF NOT EXISTS " << Config::dbName 
+            query << "CREATE DATABASE IF NOT EXISTS " << Settings::dbName 
                   << " CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;";
             query.execute();
 
             // Step 3: Switch to database
-            if (conn.select_db(Config::dbName.c_str())) {
+            if (conn.select_db(Settings::dbName.c_str())) {
                 return true;
             } else {
                 cerr << "[ERROR] Failed to select database: " << conn.error() << "\n";
