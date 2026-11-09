@@ -3,7 +3,6 @@
 #include "Util.h"
 #include <iostream>
 #include <iomanip>
-#include <limits>
 
 using namespace std;
 
@@ -173,30 +172,24 @@ void BikeManagement::viewLocation() {
                     Util::clearScreen();
                     cout << "Location: " << locationName << "\n";
                     cout << "Current Capacity: " << capacity << " bike(s) (" << parkedBikes << " currently parked)\n";
-                    cout << "Enter new Capacity (minimum " << parkedBikes << ", or 0 to cancel): ";
-                    int newCapacity;
-                    if (cin >> newCapacity && newCapacity > 0) {
-                        cin.ignore(numeric_limits<streamsize>::max(), '\n');
-                        if (newCapacity < parkedBikes) {
-                            Util::clearScreen();
-                            cout << "[ERROR] Cannot set capacity to " << newCapacity << ".\n";
-                            cout << "There are currently " << parkedBikes << " bikes parked at this location.\n";
-                            cout << "Please reassign or move those bikes before reducing capacity.\n\n";
-                            Util::pause();
-                        } else {
-                            try {
-                                Query::updateLocationCapacity(db, selectedID, newCapacity);
-                                Util::clearScreen();
-                                cout << "[SUCCESS] Capacity for '" << locationName << "' updated to " << newCapacity << " bikes!\n\n";
-                            } catch (const mysqlpp::Exception& exception) {
-                                cerr << "[ERROR] Update failed: " << exception.what() << "\n\n";
-                                Util::pause();
-                            }
-                        }
-                    } else {
-                        cin.clear();
-                        cin.ignore(numeric_limits<streamsize>::max(), '\n');
+                    int newCapacity = Util::getChoice("Enter new Capacity (minimum " + to_string(parkedBikes) + ", or 0 to cancel): ");
+                    if (newCapacity <= 0) {
                         Util::clearScreen();
+                    } else if (newCapacity < parkedBikes) {
+                        Util::clearScreen();
+                        cout << "[ERROR] Cannot set capacity to " << newCapacity << ".\n";
+                        cout << "There are currently " << parkedBikes << " bikes parked at this location.\n";
+                        cout << "Please reassign or move those bikes before reducing capacity.\n\n";
+                        Util::pause();
+                    } else {
+                        try {
+                            Query::updateLocationCapacity(db, selectedID, newCapacity);
+                            Util::clearScreen();
+                            cout << "[SUCCESS] Capacity for '" << locationName << "' updated to " << newCapacity << " bikes!\n\n";
+                        } catch (const mysqlpp::Exception& exception) {
+                            cerr << "[ERROR] Update failed: " << exception.what() << "\n\n";
+                            Util::pause();
+                        }
                     }
                     break;
                 }

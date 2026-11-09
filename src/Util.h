@@ -9,6 +9,7 @@ class Util {
 public:
     static void clearScreen();
     static int getChoice(const std::string& prompt = "Enter your choice: ");
+    static double getDouble(const std::string& prompt = "Enter value: ");
     static std::string readLine(const std::string& prompt = "");
     static bool confirm(const std::string& prompt);
     static void invalidChoice();

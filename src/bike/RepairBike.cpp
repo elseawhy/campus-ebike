@@ -60,10 +60,12 @@ void BikeManagement::repairBike() {
                     if (hasRepairCost) {
                         cout << "Current Cost: RM " << fixed << setprecision(2) << repairCost << "\n\n";
                     }
-                    cout << "Enter repair cost in RM (e.g. 15.50 or 0 for free): ";
-                    double inputCost;
-                    if (cin >> inputCost && inputCost >= 0.0) {
-                        cin.ignore(numeric_limits<streamsize>::max(), '\n');
+                    double inputCost = Util::getDouble("Enter repair cost in RM (e.g. 15.50 or 0 for free): ");
+                    if (inputCost < 0.0) {
+                        Util::clearScreen();
+                        cout << "[ERROR] Invalid amount entered.\n\n";
+                        Util::pause();
+                    } else {
                         try {
                             Query::updateRepairCost(db, repairID, inputCost);
                             Util::clearScreen();
@@ -73,12 +75,6 @@ void BikeManagement::repairBike() {
                             cerr << "[ERROR] Failed to update cost: " << exception.what() << "\n\n";
                             Util::pause();
                         }
-                    } else {
-                        cin.clear();
-                        cin.ignore(numeric_limits<streamsize>::max(), '\n');
-                        Util::clearScreen();
-                        cout << "[ERROR] Invalid amount entered.\n\n";
-                        Util::pause();
                     }
                     Util::clearScreen();
                     break;

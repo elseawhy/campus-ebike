@@ -27,11 +27,12 @@ void UserManagement::menu() {
             users = Query::getAllUsers(db);
             totalUsers = static_cast<int>(users.size());
             for (size_t i = 0; i < users.size(); ++i) {
-                char roleChar = users[i]["Role"].c_str()[0];
-                if (roleChar == 'A') adminCount++;
-                else if (roleChar == 'E') staffCount++;
-                else if (roleChar == 'S') studentCount++;
-                else if (roleChar == 'N') nonStudentCount++;
+                switch (users[i]["Role"].c_str()[0]) {
+                    case 'A': adminCount++; break;
+                    case 'E': staffCount++; break;
+                    case 'S': studentCount++; break;
+                    case 'N': nonStudentCount++; break;
+                }
             }
         } catch (const mysqlpp::Exception& exception) {
             cerr << "[ERROR] Failed to fetch users: " << exception.what() << "\n\n";

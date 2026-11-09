@@ -9,77 +9,115 @@ bool UserManagement::collectAndCreateUser(Database& db, char roleChar, const str
     Util::clearScreen();
     Util::printHeader(headerTitle, 55, '=');
 
-    string name = Util::readLine("Enter Full Name (or 0 to cancel): ");
-    if (name.empty() || name == "0") {
-        Util::clearScreen();
-        cout << "Registration cancelled.\n\n";
-        return false;
-    }
-
-    string email = Util::readLine("Enter Email Address: ");
-    if (email.empty()) {
-        Util::clearScreen();
-        cout << "[ERROR] Email address cannot be empty.\n\n";
-        Util::pause();
-        return false;
-    }
-
-    try {
-        if (Query::emailExists(db, email)) {
+    // 1. Full Name
+    string name;
+    while (true) {
+        name = Util::readLine("Enter Full Name (or 0 to cancel): ");
+        if (name == "0") {
             Util::clearScreen();
-            cout << "[ERROR] An account with email '" << email << "' already exists.\n\n";
+            cout << "Registration cancelled.\n\n";
+            return false;
+        }
+        if (name.empty()) {
+            cout << "[ERROR] Full Name cannot be empty. Please try again.\n";
+            continue;
+        }
+        break;
+    }
+
+    // 2. Email Address
+    string email;
+    while (true) {
+        email = Util::readLine("Enter Email Address (or 0 to cancel): ");
+        if (email == "0") {
+            Util::clearScreen();
+            cout << "Registration cancelled.\n\n";
+            return false;
+        }
+        if (email.empty()) {
+            cout << "[ERROR] Email address cannot be empty. Please try again.\n";
+            continue;
+        }
+        try {
+            if (Query::emailExists(db, email)) {
+                cout << "[ERROR] An account with email '" << email << "' already exists. Please choose another.\n";
+                continue;
+            }
+        } catch (const mysqlpp::Exception& exception) {
+            cerr << "[ERROR] Database query error: " << exception.what() << "\n\n";
             Util::pause();
             return false;
         }
-    } catch (const mysqlpp::Exception& exception) {
-        cerr << "[ERROR] Database query error: " << exception.what() << "\n\n";
-        Util::pause();
-        return false;
+        break;
     }
 
-    string phone = Util::readLine("Enter Phone Number: ");
-    if (phone.empty()) {
-        Util::clearScreen();
-        cout << "[ERROR] Phone number cannot be empty.\n\n";
-        Util::pause();
-        return false;
-    }
-
-    string username = Util::readLine("Enter Desired Username: ");
-    if (username.empty()) {
-        Util::clearScreen();
-        cout << "[ERROR] Username cannot be empty.\n\n";
-        Util::pause();
-        return false;
-    }
-
-    try {
-        if (Query::usernameExists(db, username)) {
+    // 3. Phone Number
+    string phone;
+    while (true) {
+        phone = Util::readLine("Enter Phone Number (or 0 to cancel): ");
+        if (phone == "0") {
             Util::clearScreen();
-            cout << "[ERROR] Username '" << username << "' is already taken. Please choose another.\n\n";
+            cout << "Registration cancelled.\n\n";
+            return false;
+        }
+        if (phone.empty()) {
+            cout << "[ERROR] Phone number cannot be empty. Please try again.\n";
+            continue;
+        }
+        break;
+    }
+
+    // 4. Username
+    string username;
+    while (true) {
+        username = Util::readLine("Enter Desired Username (or 0 to cancel): ");
+        if (username == "0") {
+            Util::clearScreen();
+            cout << "Registration cancelled.\n\n";
+            return false;
+        }
+        if (username.empty()) {
+            cout << "[ERROR] Username cannot be empty. Please try again.\n";
+            continue;
+        }
+        try {
+            if (Query::usernameExists(db, username)) {
+                cout << "[ERROR] Username '" << username << "' is already taken. Please choose another.\n";
+                continue;
+            }
+        } catch (const mysqlpp::Exception& exception) {
+            cerr << "[ERROR] Database query error: " << exception.what() << "\n\n";
             Util::pause();
             return false;
         }
-    } catch (const mysqlpp::Exception& exception) {
-        cerr << "[ERROR] Database query error: " << exception.what() << "\n\n";
-        Util::pause();
-        return false;
+        break;
     }
 
-    string password = Util::readLine("Enter Password: ");
-    if (password.empty()) {
-        Util::clearScreen();
-        cout << "[ERROR] Password cannot be empty.\n\n";
-        Util::pause();
-        return false;
-    }
+    // 5. Password & Confirmation
+    string password;
+    while (true) {
+        password = Util::readLine("Enter Password (or 0 to cancel): ");
+        if (password == "0") {
+            Util::clearScreen();
+            cout << "Registration cancelled.\n\n";
+            return false;
+        }
+        if (password.empty()) {
+            cout << "[ERROR] Password cannot be empty. Please try again.\n";
+            continue;
+        }
 
-    string confirmPassword = Util::readLine("Confirm Password: ");
-    if (password != confirmPassword) {
-        Util::clearScreen();
-        cout << "[ERROR] Passwords do not match. Registration cancelled.\n\n";
-        Util::pause();
-        return false;
+        string confirmPassword = Util::readLine("Confirm Password (or 0 to cancel): ");
+        if (confirmPassword == "0") {
+            Util::clearScreen();
+            cout << "Registration cancelled.\n\n";
+            return false;
+        }
+        if (password != confirmPassword) {
+            cout << "[ERROR] Passwords do not match. Please re-enter your password.\n";
+            continue;
+        }
+        break;
     }
 
     if (!Util::confirm("\nConfirm registration for username '" + username + "' (" + getRoleDisplayName(roleChar) + ")? (y/n): ")) {

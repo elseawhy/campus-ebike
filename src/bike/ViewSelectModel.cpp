@@ -3,7 +3,6 @@
 #include "Util.h"
 #include <iostream>
 #include <iomanip>
-#include <limits>
 
 using namespace std;
 
@@ -128,10 +127,11 @@ void BikeManagement::viewModel() {
                     // Update Hourly Rate (Admin Only, Effective dating)
                     Util::clearScreen();
                     cout << "Current Rate: RM " << fixed << setprecision(2) << currentRate << " / hour\n";
-                    cout << "Enter new Hourly Rate in RM (e.g. 6.00, or 0 to cancel): ";
-                    double newRate;
-                    if (cin >> newRate && newRate > 0.0) {
-                        cin.ignore(numeric_limits<streamsize>::max(), '\n');
+                    double newRate = Util::getDouble("Enter new Hourly Rate in RM (e.g. 6.00, or 0 to cancel): ");
+                    if (newRate <= 0.0) {
+                        Util::clearScreen();
+                        cout << "Rate update cancelled.\n\n";
+                    } else {
                         try {
                             Query::updateHourlyRate(db, selectedID, newRate);
 
@@ -142,11 +142,6 @@ void BikeManagement::viewModel() {
                             cerr << "[ERROR] Rate update failed: " << exception.what() << "\n\n";
                             Util::pause();
                         }
-                    } else {
-                        cin.clear();
-                        cin.ignore(numeric_limits<streamsize>::max(), '\n');
-                        Util::clearScreen();
-                        cout << "Rate update cancelled.\n\n";
                     }
                     break;
                 }

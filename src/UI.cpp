@@ -5,7 +5,6 @@
 #include "query/Query.h"
 #include "Util.h"
 #include <iostream>
-#include <limits>
 
 
 
@@ -13,13 +12,7 @@ UI::UI(Database& db)
     : db(db), loggedIn(false), currentUserID(-1), currentRole('\0'), currentUserName("") {}
 
 string UI::getRoleDisplayName() const {
-    switch (currentRole) {
-        case 'S': return "Student";
-        case 'N': return "Non-Student";
-        case 'E': return "Staff";
-        case 'A': return "Admin";
-        default: return "Unknown";
-    }
+    return UserManagement::getRoleDisplayName(currentRole);
 }
 
 bool UI::isLoggedIn() const {
@@ -61,14 +54,19 @@ void UI::authMenu() {
 
 void UI::login() {
     Util::clearScreen();
-    string username, password;
-
     Util::printHeader("User Login", 50, '-');
-    cout << "Enter Username: ";
-    cin >> username;
-    cout << "Enter Password: ";
-    cin >> password;
-    cin.ignore(numeric_limits<streamsize>::max(), '\n');
+
+    string username = Util::readLine("Enter Username (or 0 to cancel): ");
+    if (username.empty() || username == "0") {
+        Util::clearScreen();
+        return;
+    }
+
+    string password = Util::readLine("Enter Password (or 0 to cancel): ");
+    if (password == "0") {
+        Util::clearScreen();
+        return;
+    }
     Util::printDivider(50, '-');
 
     try {
@@ -84,9 +82,11 @@ void UI::login() {
         } else {
             Util::clearScreen();
             cout << "[ERROR] Invalid username or password. Please try again.\n\n";
+            Util::pause();
         }
     } catch (const mysqlpp::Exception& exception) {
         cerr << "[ERROR] Database query error: " << exception.what() << "\n\n";
+        Util::pause();
     }
 }
 

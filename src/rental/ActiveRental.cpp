@@ -7,6 +7,17 @@
 
 using namespace std;
 
+RentalManagement::RentalCost RentalManagement::calculateCost(long long elapsedSeconds, double hourlyRate) const {
+    int billableMinutes = static_cast<int>((elapsedSeconds + 59) / 60);
+    if (billableMinutes < 1) billableMinutes = 1;
+
+    double standardFee = (billableMinutes / 60.0) * hourlyRate;
+    double discount = (currentRole == 'S') ? (standardFee * (STUDENT_DISCOUNT_PERCENT / 100.0)) : 0.0;
+    double totalPayable = standardFee - discount;
+
+    return { billableMinutes, standardFee, discount, totalPayable };
+}
+
 void RentalManagement::activeRental() {
     Util::clearScreen();
 
@@ -38,13 +49,8 @@ void RentalManagement::activeRental() {
     long long minutes = (elapsedSeconds % 3600) / 60;
     long long seconds = elapsedSeconds % 60;
 
-    int billableMinutes = static_cast<int>((elapsedSeconds + 59) / 60);
-    if (billableMinutes < 1) billableMinutes = 1;
-
-    double standardFee = (billableMinutes / 60.0) * hourlyRate;
+    RentalCost cost = calculateCost(elapsedSeconds, hourlyRate);
     bool isStudent = (currentRole == 'S');
-    double discountAmount = isStudent ? (standardFee * (RentalManagement::STUDENT_DISCOUNT_PERCENT / 100.0)) : 0.0;
-    double estimatedFee = standardFee - discountAmount;
 
     Util::printHeader("Ongoing Bike Rental", 60, '=');
     cout << "Rental ID       : #" << rentalID << "\n";
@@ -52,15 +58,15 @@ void RentalManagement::activeRental() {
     cout << "Pick-up Station : " << pickUpStationName << "\n";
     cout << "Start Time      : " << startTime << "\n";
     cout << "Elapsed Time    : " << hours << "h " << minutes << "m " << seconds << "s ("
-         << billableMinutes << " minute(s) billable)\n";
+         << cost.billableMinutes << " minute(s) billable)\n";
     cout << "Hourly Rate     : RM " << fixed << setprecision(2) << hourlyRate << " / hour\n";
     if (isStudent) {
         cout << "Pricing Tier    : Student (" << static_cast<int>(RentalManagement::STUDENT_DISCOUNT_PERCENT) << "% Discount Applied)\n";
-        cout << "Estimated Cost  : RM " << fixed << setprecision(2) << estimatedFee
-             << " (Standard: RM " << standardFee << ", Discount: -RM " << discountAmount << ")\n";
+        cout << "Estimated Cost  : RM " << fixed << setprecision(2) << cost.totalPayable
+             << " (Standard: RM " << cost.standardFee << ", Discount: -RM " << cost.discount << ")\n";
     } else {
         cout << "Pricing Tier    : Standard (Non-Student)\n";
-        cout << "Estimated Cost  : RM " << fixed << setprecision(2) << estimatedFee << "\n";
+        cout << "Estimated Cost  : RM " << fixed << setprecision(2) << cost.totalPayable << "\n";
     }
     Util::printDivider(60, '-');
     cout << "1. Return Bike & End Trip\n";
@@ -97,23 +103,18 @@ void RentalManagement::activeRental() {
                 // Fallback to elapsedSeconds
             }
 
-            int finalMinutes = static_cast<int>((finalSeconds + 59) / 60);
-            if (finalMinutes < 1) finalMinutes = 1;
-
-            double finalStandardFee = (finalMinutes / 60.0) * hourlyRate;
-            double finalDiscount = isStudent ? (finalStandardFee * (RentalManagement::STUDENT_DISCOUNT_PERCENT / 100.0)) : 0.0;
-            double finalPayable = finalStandardFee - finalDiscount;
+            RentalCost finalCost = calculateCost(finalSeconds, hourlyRate);
 
             Util::clearScreen();
             Util::printHeader("Confirm Trip Return", 60, '=');
             cout << "Drop-off Station : " << dropOffStationName << "\n";
-            cout << "Total Duration   : " << finalMinutes << " minute(s)\n";
-            cout << "Standard Charge  : RM " << fixed << setprecision(2) << finalStandardFee << "\n";
+            cout << "Total Duration   : " << finalCost.billableMinutes << " minute(s)\n";
+            cout << "Standard Charge  : RM " << fixed << setprecision(2) << finalCost.standardFee << "\n";
             if (isStudent) {
-                cout << "Student Discount : -RM " << fixed << setprecision(2) << finalDiscount
+                cout << "Student Discount : -RM " << fixed << setprecision(2) << finalCost.discount
                      << " (" << static_cast<int>(RentalManagement::STUDENT_DISCOUNT_PERCENT) << "% off)\n";
             }
-            cout << "Total Payable    : RM " << fixed << setprecision(2) << finalPayable << "\n";
+            cout << "Total Payable    : RM " << fixed << setprecision(2) << finalCost.totalPayable << "\n";
             Util::printDivider(60, '-');
 
             if (!Util::confirm("Confirm return and complete payment? (y/n): ")) {
@@ -134,16 +135,16 @@ void RentalManagement::activeRental() {
                 cout << "Pick-up Station  : " << pickUpStationName << "\n";
                 cout << "Drop-off Station : " << dropOffStationName << "\n";
                 cout << "Start Time       : " << startTime << "\n";
-                cout << "Total Duration   : " << finalMinutes << " minute(s)\n";
+                cout << "Total Duration   : " << finalCost.billableMinutes << " minute(s)\n";
                 Util::printDivider(60, '-');
                 cout << "Standard Rate    : RM " << fixed << setprecision(2) << hourlyRate << " / hour\n";
-                cout << "Standard Charge  : RM " << fixed << setprecision(2) << finalStandardFee << "\n";
+                cout << "Standard Charge  : RM " << fixed << setprecision(2) << finalCost.standardFee << "\n";
                 if (isStudent) {
-                    cout << "Student Discount : -RM " << fixed << setprecision(2) << finalDiscount
+                    cout << "Student Discount : -RM " << fixed << setprecision(2) << finalCost.discount
                          << " (" << static_cast<int>(RentalManagement::STUDENT_DISCOUNT_PERCENT) << "% off)\n";
                 }
                 Util::printDivider(60, '-');
-                cout << "TOTAL AMOUNT PAID: RM " << fixed << setprecision(2) << finalPayable << "\n";
+                cout << "TOTAL AMOUNT PAID: RM " << fixed << setprecision(2) << finalCost.totalPayable << "\n";
                 Util::printDivider(60, '=');
                 cout << "Bike #" << bikeID << " docked at " << dropOffStationName
                      << " and state set to Low Battery ('L').\n\n";

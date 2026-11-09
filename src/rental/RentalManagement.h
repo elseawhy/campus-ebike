@@ -15,6 +15,15 @@ public:
     void rentBike();
     void activeRental();
 
+    struct RentalCost {
+        int billableMinutes;
+        double standardFee;
+        double discount;
+        double totalPayable;
+    };
+
+    RentalCost calculateCost(long long elapsedSeconds, double hourlyRate) const;
+
 private:
     Database& db;
     int currentUserID;

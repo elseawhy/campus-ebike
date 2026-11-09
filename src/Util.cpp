@@ -14,8 +14,10 @@ void Util::clearScreen() {
 }
 
 int Util::getChoice(const string& prompt) {
+    if (!prompt.empty()) {
+        cout << prompt;
+    }
     int choice;
-    cout << prompt;
     if (!(cin >> choice)) {
         if (cin.eof()) exit(0);
         cin.clear();
@@ -24,6 +26,21 @@ int Util::getChoice(const string& prompt) {
     }
     cin.ignore(numeric_limits<streamsize>::max(), '\n');
     return choice;
+}
+
+double Util::getDouble(const string& prompt) {
+    if (!prompt.empty()) {
+        cout << prompt;
+    }
+    double value;
+    if (!(cin >> value)) {
+        if (cin.eof()) exit(0);
+        cin.clear();
+        cin.ignore(numeric_limits<streamsize>::max(), '\n');
+        return -1.0;
+    }
+    cin.ignore(numeric_limits<streamsize>::max(), '\n');
+    return value;
 }
 
 string Util::readLine(const string& prompt) {
