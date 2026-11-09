@@ -6,14 +6,6 @@
 
 using namespace std;
 
-struct DBConfig {
-    string host = "localhost";
-    unsigned int port = 3306;
-    string dbName = "campus_ebike_db";
-    string user = "root";
-    string pass = "";
-};
-
 class Database {
 public:
     Database();
@@ -28,7 +20,6 @@ public:
 private:
     mysqlpp::Connection conn;
     bool connected;
-    DBConfig config;
 
     // Config method
     bool databaseConfig();

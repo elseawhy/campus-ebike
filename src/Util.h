@@ -50,7 +50,6 @@ public:
 
 private:
     Util() = delete;
-    static constexpr size_t PAGE_SIZE = 10;
 };
 
 #endif // UTIL_H

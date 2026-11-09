@@ -1,4 +1,5 @@
 #include "Database.h"
+#include "Config.h"
 #include <iostream>
 #include <fstream>
 
@@ -21,40 +22,9 @@ mysqlpp::Connection& Database::getConnection() {
 }
 
 bool Database::databaseConfig() {
-    ifstream file("db.conf");
-
-    // If config does not exist, prompt user and create it
-    if (!file.is_open()) {
+    if (!Config::load("config.ini")) {
         promptFirstBoot();
-
-        ofstream outFile("db.conf");
-        if (!outFile.is_open()) {
-            cerr << "[WARNING] Could not save db.conf to disk.\n";
-            return false;
-        }
-
-        outFile << "DB_HOST=" << config.host << "\n"
-                << "DB_PORT=" << config.port << "\n"
-                << "DB_NAME=" << config.dbName << "\n"
-                << "DB_USER=" << config.user << "\n"
-                << "DB_PASS=" << config.pass << "\n";
-        return true;
-    }
-
-    // Config exists: read settings
-    string line;
-    while (getline(file, line)) {
-        size_t eqPos = line.find('=');
-        if (eqPos == string::npos) continue;
-
-        string key = line.substr(0, eqPos);
-        string value = line.substr(eqPos + 1);
-
-        if (key == "DB_HOST") config.host = value;
-        else if (key == "DB_PORT") config.port = stoi(value);
-        else if (key == "DB_NAME") config.dbName = value;
-        else if (key == "DB_USER") config.user = value;
-        else if (key == "DB_PASS") config.pass = value;
+        return Config::save("config.ini");
     }
     return true;
 }
@@ -65,46 +35,48 @@ void Database::promptFirstBoot() {
     cout << "=====================================================\n";
     cout << "       CAMPUS E-BIKE SYSTEM - FIRST BOOT SETUP       \n";
     cout << "=====================================================\n";
-    cout << "No database configuration found. Please enter details\n";
+    cout << "No configuration found. Please enter database details\n";
     cout << "(Press Enter to accept [defaults]):\n\n";
 
     cout << "Database Host [localhost]: ";
     getline(cin, input);
-    if (!input.empty()) config.host = input;
+    if (!input.empty()) Config::dbHost = input;
 
     cout << "Database Port [3306]: ";
     getline(cin, input);
-    if (!input.empty()) config.port = stoi(input);
+    if (!input.empty()) {
+        try { Config::dbPort = static_cast<unsigned int>(stoul(input)); } catch (...) {}
+    }
 
     cout << "Database Name [campus_ebike_db]: ";
     getline(cin, input);
-    if (!input.empty()) config.dbName = input;
+    if (!input.empty()) Config::dbName = input;
 
     cout << "Database User [root]: ";
     getline(cin, input);
-    if (!input.empty()) config.user = input;
+    if (!input.empty()) Config::dbUser = input;
 
     cout << "Database Password: ";
     getline(cin, input);
-    config.pass = input;
+    Config::dbPass = input;
 
     cout << "=====================================================\n\n";
 }
 
 bool Database::connectToServer() {
     try {
-        cout << "Connecting to MariaDB server at " << config.host << ":" << config.port << "...\n";
+        cout << "Connecting to MariaDB server at " << Config::dbHost << ":" << Config::dbPort << "...\n";
 
         // Step 1: Connect to server without database
-        if (conn.connect("", config.host.c_str(), config.user.c_str(), config.pass.c_str(), config.port)) {
+        if (conn.connect("", Config::dbHost.c_str(), Config::dbUser.c_str(), Config::dbPass.c_str(), Config::dbPort)) {
             // Step 2: Create database if missing
             mysqlpp::Query query = conn.query();
-            query << "CREATE DATABASE IF NOT EXISTS " << config.dbName 
+            query << "CREATE DATABASE IF NOT EXISTS " << Config::dbName 
                   << " CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;";
             query.execute();
 
             // Step 3: Switch to database
-            if (conn.select_db(config.dbName.c_str())) {
+            if (conn.select_db(Config::dbName.c_str())) {
                 return true;
             } else {
                 cerr << "[ERROR] Failed to select database: " << conn.error() << "\n";

@@ -16,6 +16,7 @@ OBJ_DIR = obj
 TARGET = campus_ebike
 
 SRCS = $(SRC_DIR)/main.cpp \
+       $(SRC_DIR)/Config.cpp \
        $(SRC_DIR)/UI.cpp \
        $(SRC_DIR)/Database.cpp \
        $(SRC_DIR)/Util.cpp \

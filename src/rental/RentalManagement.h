@@ -2,13 +2,16 @@
 #define RENTAL_MANAGEMENT_H
 
 #include "Database.h"
+#include "Config.h"
 #include <string>
 
 using namespace std;
 
 class RentalManagement {
 public:
-    static constexpr double STUDENT_DISCOUNT_PERCENT = 40.0;
+    static double getStudentDiscountPercent() {
+        return Config::studentDiscountPercent;
+    }
 
     RentalManagement(Database& db, int userID, char role);
 

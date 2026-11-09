@@ -1,4 +1,5 @@
 #include "Util.h"
+#include "Config.h"
 #include <iostream>
 #include <iomanip>
 #include <limits>
@@ -76,12 +77,13 @@ int Util::paginate(const mysqlpp::StoreQueryResult& result,
                               : totalColumns;
     if (columnsToDisplay > 16) columnsToDisplay = 16;
 
-    size_t totalPages = (totalRows + PAGE_SIZE - 1) / PAGE_SIZE;
+    const size_t pageSize = (Config::pageSize > 0) ? Config::pageSize : 10;
+    size_t totalPages = (totalRows + pageSize - 1) / pageSize;
     if (totalPages == 0) totalPages = 1;
     if (currentPage >= totalPages) currentPage = totalPages - 1;
 
-    size_t startIndex = currentPage * PAGE_SIZE;
-    size_t endIndex = (startIndex + PAGE_SIZE < totalRows) ? (startIndex + PAGE_SIZE) : totalRows;
+    size_t startIndex = currentPage * pageSize;
+    size_t endIndex = (startIndex + pageSize < totalRows) ? (startIndex + pageSize) : totalRows;
 
     // Calculate dynamic column widths and total table width in a single pass
     size_t columnWidth[16] = {0};
