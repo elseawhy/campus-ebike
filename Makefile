@@ -26,7 +26,7 @@ SRCS = $(SRC_DIR)/main.cpp \
        $(SRC_DIR)/query/RepairQuery.cpp \
        $(SRC_DIR)/query/RentalQuery.cpp \
        $(SRC_DIR)/query/ReportQuery.cpp \
-       $(SRC_DIR)/report/ReportManagement.cpp \
+       $(SRC_DIR)/Report.cpp \
        $(SRC_DIR)/bike/BikeMenu.cpp \
        $(SRC_DIR)/bike/ViewSelectBike.cpp \
        $(SRC_DIR)/bike/AddBike.cpp \

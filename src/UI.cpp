@@ -3,7 +3,7 @@
 #include "bike/BikeManagement.h"
 #include "user/UserManagement.h"
 #include "rental/RentalManagement.h"
-#include "report/ReportManagement.h"
+#include "Report.h"
 #include "query/Query.h"
 #include "Util.h"
 #include <iostream>
@@ -159,7 +159,7 @@ void UI::mainMenu() {
             break;
         }
         case 5:
-            ReportManagement::viewDashboard(db);
+            Report::viewDashboard(db);
             break;
         case 6:
             Settings::manageSettings();

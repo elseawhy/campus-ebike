@@ -1,4 +1,4 @@
-#include "report/ReportManagement.h"
+#include "Report.h"
 #include "query/Query.h"
 #include "Util.h"
 #include <iostream>
@@ -7,7 +7,7 @@
 
 using namespace std;
 
-void ReportManagement::viewDashboard(Database& db) {
+void Report::viewDashboard(Database& db) {
     ReportPeriod currentPeriod = ReportPeriod::ALL_TIME;
 
     Util::clearScreen();
