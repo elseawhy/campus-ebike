@@ -8,9 +8,9 @@ using namespace std;
 
 int BikeManagement::selectModel(string* selectedModelName, 
                                 const string& customHeader,
-                                size_t* pageTracker) {
-    size_t localPage = 0;
-    size_t& currentPage = (pageTracker != nullptr) ? *pageTracker : localPage;
+                                int* pageTracker) {
+    int localPage = 0;
+    int& currentPage = (pageTracker != nullptr) ? *pageTracker : localPage;
     string title = customHeader.empty() ? "BIKE MODELS" : customHeader;
 
     Util::clearScreen();
@@ -48,7 +48,7 @@ int BikeManagement::selectModel(string* selectedModelName,
 }
 
 void BikeManagement::viewModel() {
-    size_t currentPage = 0;
+    int currentPage = 0;
     while (true) {
         string modelName;
         int selectedID = selectModel(&modelName, "BIKE MODELS", &currentPage);

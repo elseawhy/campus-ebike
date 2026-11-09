@@ -2,7 +2,6 @@
 #define CONFIG_H
 
 #include <string>
-#include <cstddef>
 
 class Config {
 public:
@@ -14,7 +13,7 @@ public:
     static std::string dbPass;
 
     // Application settings
-    static size_t pageSize;
+    static int pageSize;
     static double studentDiscountPercent;
 
     // Load from INI (with seamless migration from legacy db.conf if needed)

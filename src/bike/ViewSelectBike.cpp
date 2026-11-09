@@ -11,11 +11,11 @@ int BikeManagement::selectBike(int stationID,
                                string* selectedModelName, 
                                double* hourlyRate, 
                                const string& customHeader,
-                               size_t* pageTracker) {
-    size_t localPage = 0;
-    size_t& currentPage = (pageTracker != nullptr) ? *pageTracker : localPage;
+                               int* pageTracker) {
+    int localPage = 0;
+    int& currentPage = (pageTracker != nullptr) ? *pageTracker : localPage;
     string title = customHeader.empty() ? "ALL BIKES" : customHeader;
-    size_t displayColumns = (stationID > 0) ? 3 : 4;
+    int displayColumns = (stationID > 0) ? 3 : 4;
 
     Util::clearScreen();
     while (true) {
@@ -59,7 +59,7 @@ int BikeManagement::selectBike(int stationID,
 }
 
 void BikeManagement::viewSelectBike() {
-    size_t currentPage = 0;
+    int currentPage = 0;
     while (true) {
         int selectedID = selectBike(0, '\0', nullptr, nullptr, "ALL BIKES", &currentPage);
         if (selectedID <= 0) {

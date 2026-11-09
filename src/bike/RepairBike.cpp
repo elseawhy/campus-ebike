@@ -127,7 +127,7 @@ void BikeManagement::repairBike() {
                 inRepairMenu = false;
             } else {
                 // Damaged bikes at station (linking reporter issue description)
-                size_t currentPage = 0;
+                int currentPage = 0;
                 bool selectingBike = true;
 
                 Util::clearScreen();

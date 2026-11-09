@@ -7,7 +7,7 @@
 using namespace std;
 
 void UserManagement::viewSelectUser() {
-    size_t currentPage = 0;
+    int currentPage = 0;
 
     Util::clearScreen();
     while (true) {

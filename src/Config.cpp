@@ -11,7 +11,7 @@ string Config::dbName = "campus_ebike_db";
 string Config::dbUser = "root";
 string Config::dbPass = "";
 
-size_t Config::pageSize = 10;
+int Config::pageSize = 10;
 double Config::studentDiscountPercent = 40.0;
 
 string Config::trim(const string& str) {
@@ -102,7 +102,7 @@ bool Config::load(const string& filename) {
             try {
                 unsigned long parsedPageSize = stoul(val);
                 if (parsedPageSize >= 1 && parsedPageSize <= 100) {
-                    pageSize = static_cast<size_t>(parsedPageSize);
+                    pageSize = static_cast<int>(parsedPageSize);
                 }
             } catch (...) {}
         } else if (key == "studentdiscountpercent" || key == "discountpercent" || key == "discount") {

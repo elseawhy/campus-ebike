@@ -3,10 +3,7 @@
 
 #include <mysql++/mysql++.h>
 #include <iostream>
-#include <limits>
 #include <string>
-#include <cstddef>
-#include <cstdlib>
 
 class Util {
 public:
@@ -19,12 +16,12 @@ public:
         }
         T value{};
         if (!(std::cin >> value)) {
-            if (std::cin.eof()) std::exit(0);
+            if (std::cin.eof()) exit(0);
             std::cin.clear();
-            std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+            std::cin.ignore(1024, '\n');
             return T{-1};
         }
-        std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+        std::cin.ignore(1024, '\n');
         return value;
     }
 
@@ -42,11 +39,11 @@ public:
     //     0 : User chose to Cancel (Option 4, or entered 0)
     //    -1 : User navigated (Option 1 Prev, Option 2 Next, or invalid choice) -> loop continues
     static int paginate(const mysqlpp::StoreQueryResult& result,
-                        size_t& currentPage,
+                        int& currentPage,
                         const std::string& title,
                         const std::string& actionLabel = "Select Item",
                         const std::string& idPrompt = "Enter ID to select (or 0 to cancel): ",
-                        size_t displayColumnCount = 0);
+                        int displayColumnCount = 0);
 
 private:
     Util() = delete;

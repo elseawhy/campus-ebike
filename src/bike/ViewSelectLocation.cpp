@@ -9,9 +9,9 @@ using namespace std;
 int BikeManagement::selectLocation(string* selectedLocationName, 
                                    int* availableSlots, 
                                    const string& customHeader,
-                                   size_t* pageTracker) {
-    size_t localPage = 0;
-    size_t& currentPage = (pageTracker != nullptr) ? *pageTracker : localPage;
+                                   int* pageTracker) {
+    int localPage = 0;
+    int& currentPage = (pageTracker != nullptr) ? *pageTracker : localPage;
     string title = customHeader.empty() ? ((currentRole == 'A') ? "LOCATIONS" : "CAMPUS LOCATIONS") : customHeader;
 
     Util::clearScreen();
@@ -52,7 +52,7 @@ int BikeManagement::selectLocation(string* selectedLocationName,
 }
 
 void BikeManagement::viewLocation() {
-    size_t currentPage = 0;
+    int currentPage = 0;
     while (true) {
         string locationName;
         int selectedID = selectLocation(&locationName, nullptr, (currentRole == 'A') ? "LOCATIONS" : "CAMPUS LOCATIONS", &currentPage);

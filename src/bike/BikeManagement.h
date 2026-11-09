@@ -14,16 +14,16 @@ public:
     int selectLocation(string* selectedLocationName = nullptr, 
                        int* availableSlots = nullptr, 
                        const string& customHeader = "",
-                       size_t* pageTracker = nullptr);
+                       int* pageTracker = nullptr);
     int selectModel(string* selectedModelName = nullptr, 
                     const string& customHeader = "",
-                    size_t* pageTracker = nullptr);
+                    int* pageTracker = nullptr);
     int selectBike(int stationID = 0, 
                    char stateFilter = '\0', 
                    string* selectedModelName = nullptr, 
                    double* hourlyRate = nullptr, 
                    const string& customHeader = "",
-                   size_t* pageTracker = nullptr);
+                   int* pageTracker = nullptr);
 
 private:
     Database& db;
