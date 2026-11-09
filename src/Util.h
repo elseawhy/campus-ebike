@@ -10,6 +10,7 @@ public:
     static void clearScreen();
     static int getChoice(const std::string& prompt = "Enter your choice: ");
     static std::string readLine(const std::string& prompt = "");
+    static bool confirm(const std::string& prompt);
     static void invalidChoice();
     static void pause(const std::string& prompt = "Press Enter to continue...");
     static void printDivider(int width = 60, char ch = '-');

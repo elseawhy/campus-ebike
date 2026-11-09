@@ -212,9 +212,8 @@ void BikeManagement::viewLocation() {
                     }
 
                     Util::printHeader("Delete Location: " + locationName, 55, '-');
-                    string confirmation = Util::readLine("Are you sure you want to delete Location '" + locationName + "' (ID #" + to_string(selectedID) + ")? (y/n): ");
 
-                    if (!confirmation.empty() && (confirmation[0] == 'y' || confirmation[0] == 'Y')) {
+                    if (Util::confirm("Are you sure you want to delete Location '" + locationName + "' (ID #" + to_string(selectedID) + ")? (y/n): ")) {
                         try {
                             Query::deleteLocation(db, selectedID);
                             Util::clearScreen();

@@ -3,7 +3,6 @@
 #include "Util.h"
 #include <iostream>
 #include <iomanip>
-#include <limits>
 
 using namespace std;
 
@@ -249,12 +248,9 @@ void UserManagement::viewSelectUser() {
                             Util::pause();
                         } else {
                             cout << "WARNING: Deleting a user account is permanent.\n";
-                            cout << "Are you sure you want to delete user '"
-                                 << userResult[0]["Name"] << "' (" << userResult[0]["Username"] << ")? (y/n): ";
-                            char confirm;
-                            cin >> confirm;
-                            cin.ignore(numeric_limits<streamsize>::max(), '\n');
-                            if (confirm == 'y' || confirm == 'Y') {
+                            if (Util::confirm("Are you sure you want to delete user '"
+                                              + string(userResult[0]["Name"].c_str())
+                                              + "' (" + string(userResult[0]["Username"].c_str()) + ")? (y/n): ")) {
                                 try {
                                     Query::deleteUser(db, selectedID);
                                     Util::clearScreen();

@@ -203,9 +203,8 @@ void BikeManagement::viewModel() {
 
                     Util::printHeader("Delete Model: " + modelName, 55, '-');
                     cout << "WARNING: Deleting this model will also permanently remove its rate history.\n";
-                    string confirmation = Util::readLine("Are you sure you want to delete '" + modelName + "' (ID #" + to_string(selectedID) + ")? (y/n): ");
 
-                    if (!confirmation.empty() && (confirmation[0] == 'y' || confirmation[0] == 'Y')) {
+                    if (Util::confirm("Are you sure you want to delete '" + modelName + "' (ID #" + to_string(selectedID) + ")? (y/n): ")) {
                         try {
                             Query::deleteModel(db, selectedID);
                             Util::clearScreen();

@@ -46,8 +46,7 @@ void RentalManagement::rentBike() {
     }
     Util::printDivider(60, '-');
 
-    string confirmation = Util::readLine("Confirm checkout and start rental? (y/n): ");
-    if (confirmation.empty() || (confirmation[0] != 'y' && confirmation[0] != 'Y')) {
+    if (!Util::confirm("Confirm checkout and start rental? (y/n): ")) {
         Util::clearScreen();
         cout << "Rental checkout cancelled.\n\n";
         Util::pause();

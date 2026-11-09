@@ -39,6 +39,11 @@ string Util::readLine(const string& prompt) {
     return line;
 }
 
+bool Util::confirm(const string& prompt) {
+    string response = readLine(prompt);
+    return !response.empty() && (response[0] == 'y' || response[0] == 'Y');
+}
+
 void Util::invalidChoice() {
     clearScreen();
     cout << "Invalid choice. Please try again.\n\n";

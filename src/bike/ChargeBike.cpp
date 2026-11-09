@@ -97,8 +97,7 @@ void BikeManagement::chargeBike() {
                         }
                         Util::printDivider(65, '-');
 
-                        string confirmation = Util::readLine("Are you sure you want to plug in ALL " + to_string(lowBikes.size()) + " bike(s)? (y/n): ");
-                        if (!confirmation.empty() && (confirmation[0] == 'y' || confirmation[0] == 'Y')) {
+                        if (Util::confirm("Are you sure you want to plug in ALL " + to_string(lowBikes.size()) + " bike(s)? (y/n): ")) {
                             int rows = Query::batchUpdateBikeState(db, stationID, 'L', 'C');
                             Util::clearScreen();
                             cout << "[SUCCESS] " << rows << " bike(s) are now plugged in and charging (State: C)!\n\n";
@@ -169,8 +168,7 @@ void BikeManagement::chargeBike() {
                         }
                         Util::printDivider(65, '-');
 
-                        string confirmation = Util::readLine("Are you sure you want to unplug ALL " + to_string(charBikes.size()) + " bike(s)? (y/n): ");
-                        if (!confirmation.empty() && (confirmation[0] == 'y' || confirmation[0] == 'Y')) {
+                        if (Util::confirm("Are you sure you want to unplug ALL " + to_string(charBikes.size()) + " bike(s)? (y/n): ")) {
                             int rows = Query::batchUpdateBikeState(db, stationID, 'C', 'A');
                             Util::clearScreen();
                             cout << "[SUCCESS] " << rows << " bike(s) unplugged and set to Available (State: A)!\n\n";

@@ -96,10 +96,8 @@ void BikeManagement::repairBike() {
                         cout << "Repair Cost : RM " << fixed << setprecision(2) << repairCost << "\n";
                         Util::printDivider(55, '-');
 
-                        string confirmation = Util::readLine("Are you sure you want to finish this repair and mark Bike #"
-                                                             + to_string(bikeID) + " as Available? (y/n): ");
-
-                        if (!confirmation.empty() && (confirmation[0] == 'y' || confirmation[0] == 'Y')) {
+                        if (Util::confirm("Are you sure you want to finish this repair and mark Bike #"
+                                          + to_string(bikeID) + " as Available? (y/n): ")) {
                             try {
                                 Query::completeRepair(db, repairID, bikeID);
 
@@ -180,10 +178,8 @@ void BikeManagement::repairBike() {
                         cout << "Reported Issue: " << existingDescription << "\n";
                     }
 
-                    string confirmation = Util::readLine("Are you sure you want to start repairing Bike #"
-                                                         + to_string(selectedBikeID) + " (" + selectedModel + ")? (y/n): ");
-
-                    if (!confirmation.empty() && (confirmation[0] == 'y' || confirmation[0] == 'Y')) {
+                    if (Util::confirm("Are you sure you want to start repairing Bike #"
+                                      + to_string(selectedBikeID) + " (" + selectedModel + ")? (y/n): ")) {
                         try {
                             if (existingRepairID > 0) {
                                 Query::assignExistingRepair(db, existingRepairID, currentUserID, selectedBikeID);

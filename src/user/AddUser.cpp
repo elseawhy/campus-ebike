@@ -2,7 +2,6 @@
 #include "query/Query.h"
 #include "Util.h"
 #include <iostream>
-#include <limits>
 
 using namespace std;
 
@@ -83,12 +82,7 @@ bool UserManagement::collectAndCreateUser(Database& db, char roleChar, const str
         return false;
     }
 
-    cout << "\nConfirm registration for username '" << username << "' (" << getRoleDisplayName(roleChar) << ")? (y/n): ";
-    char confirm;
-    cin >> confirm;
-    cin.ignore(numeric_limits<streamsize>::max(), '\n');
-
-    if (confirm != 'y' && confirm != 'Y') {
+    if (!Util::confirm("\nConfirm registration for username '" + username + "' (" + getRoleDisplayName(roleChar) + ")? (y/n): ")) {
         Util::clearScreen();
         cout << "Registration cancelled.\n\n";
         return false;

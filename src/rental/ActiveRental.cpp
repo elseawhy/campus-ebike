@@ -116,8 +116,7 @@ void RentalManagement::activeRental() {
             cout << "Total Payable    : RM " << fixed << setprecision(2) << finalPayable << "\n";
             Util::printDivider(60, '-');
 
-            string confirmation = Util::readLine("Confirm return and complete payment? (y/n): ");
-            if (confirmation.empty() || (confirmation[0] != 'y' && confirmation[0] != 'Y')) {
+            if (!Util::confirm("Confirm return and complete payment? (y/n): ")) {
                 Util::clearScreen();
                 cout << "Bike return cancelled. Ride session remains active.\n\n";
                 Util::pause();

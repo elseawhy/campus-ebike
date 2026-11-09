@@ -155,9 +155,8 @@ void BikeManagement::viewSelectBike() {
                     Util::clearScreen();
                     Util::printHeader("Delete Bike: #" + to_string(selectedID), 55, '-');
                     cout << "WARNING: Deleting a bike is permanent.\n";
-                    string confirmation = Util::readLine("Are you sure you want to delete Bike #" + to_string(selectedID) + "? (y/n): ");
 
-                    if (!confirmation.empty() && (confirmation[0] == 'y' || confirmation[0] == 'Y')) {
+                    if (Util::confirm("Are you sure you want to delete Bike #" + to_string(selectedID) + "? (y/n): ")) {
                         try {
                             Query::deleteBike(db, selectedID);
                             Util::clearScreen();
