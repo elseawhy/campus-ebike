@@ -127,7 +127,7 @@ void BikeManagement::viewModel() {
                     // Update Hourly Rate (Admin Only, Effective dating)
                     Util::clearScreen();
                     cout << "Current Rate: RM " << fixed << setprecision(2) << currentRate << " / hour\n";
-                    auto newRate = Util::getInput<double>("Enter new Hourly Rate in RM (e.g. 6.00, or 0 to cancel): ");
+                    double newRate = Util::getInput<double>("Enter new Hourly Rate in RM (e.g. 6.00, or 0 to cancel): ");
                     if (newRate <= 0.0) {
                         Util::clearScreen();
                         cout << "Rate update cancelled.\n\n";

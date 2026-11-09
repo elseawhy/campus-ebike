@@ -60,7 +60,7 @@ void BikeManagement::repairBike() {
                     if (hasRepairCost) {
                         cout << "Current Cost: RM " << fixed << setprecision(2) << repairCost << "\n\n";
                     }
-                    auto inputCost = Util::getInput<double>("Enter repair cost in RM (e.g. 15.50 or 0 for free): ");
+                    double inputCost = Util::getInput<double>("Enter repair cost in RM (e.g. 15.50 or 0 for free): ");
                     if (inputCost < 0.0) {
                         Util::clearScreen();
                         cout << "[ERROR] Invalid amount entered.\n\n";
