@@ -13,7 +13,7 @@ string Settings::dbUser = "root";
 string Settings::dbPass = "";
 
 int Settings::pageSize = 10;
-double Settings::studentDiscountPercent = 40.0;
+double Settings::discount = 40.0;
 
 string Settings::trim(const string& str) {
     size_t first = 0;
@@ -116,11 +116,11 @@ bool Settings::load(const string& filename) {
                     pageSize = static_cast<int>(parsedPageSize);
                 }
             } catch (...) {}
-        } else if (key == "studentdiscountpercent" || key == "discountpercent" || key == "discount") {
+        } else if (key == "discount" || key == "discountpercent" || key == "studentdiscountpercent") {
             try {
                 double parsedDiscount = stod(val);
                 if (parsedDiscount >= 0.0 && parsedDiscount <= 100.0) {
-                    studentDiscountPercent = parsedDiscount;
+                    discount = parsedDiscount;
                 }
             } catch (...) {}
         }
@@ -146,7 +146,7 @@ bool Settings::save(const string& filename) {
             << "# Number of items per page in tabular listings\n"
             << "page_size = " << pageSize << "\n"
             << "# Student rental discount percentage (0.0 to 100.0)\n"
-            << "student_discount_percent = " << studentDiscountPercent << "\n";
+            << "discount = " << discount << "\n";
 
     return true;
 }
@@ -161,7 +161,7 @@ void Settings::manageSettings() {
         cout << "  [4] Database Username:         " << dbUser << "\n";
         cout << "  [5] Database Password:         " << (dbPass.empty() ? "(not set)" : "********") << "\n";
         cout << "  [6] Page Size:                 " << pageSize << "\n";
-        cout << "  [7] Student Discount (%):      " << studentDiscountPercent << "%\n";
+        cout << "  [7] Student Discount (%):      " << discount << "%\n";
         Util::printDivider(55, '-');
         cout << "1. Update Settings\n";
         cout << "2. Return to Main Menu\n";
@@ -295,9 +295,9 @@ void Settings::manageSettings() {
                     case 7: {
                         Util::clearScreen();
                         Util::printHeader("Change Student Discount", 55, '-');
-                        cout << "Current Student Discount: " << studentDiscountPercent << "%\n\n";
+                        cout << "Current Student Discount: " << discount << "%\n\n";
                         double newDiscount = Util::getInput<double>("Enter new student discount percentage (0-100, or negative to cancel): ");
-                        if (newDiscount < 0.0 || newDiscount == studentDiscountPercent) {
+                        if (newDiscount < 0.0 || newDiscount == discount) {
                             Util::clearScreen();
                             cout << "No changes made.\n\n";
                         } else if (newDiscount > 100.0) {
@@ -305,7 +305,7 @@ void Settings::manageSettings() {
                             cout << "[ERROR] Student discount percentage cannot exceed 100%.\n\n";
                             Util::pause();
                         } else {
-                            studentDiscountPercent = newDiscount;
+                            discount = newDiscount;
                             save();
                             Util::clearScreen();
                             cout << "[SUCCESS] Student discount updated successfully!\n\n";

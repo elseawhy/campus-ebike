@@ -9,8 +9,8 @@ using namespace std;
 
 class RentalManagement {
 public:
-    static double getStudentDiscountPercent() {
-        return Settings::studentDiscountPercent;
+    static double getDiscount() {
+        return Settings::discount;
     }
 
     RentalManagement(Database& db, int userID, char role);

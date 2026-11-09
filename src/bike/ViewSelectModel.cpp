@@ -6,12 +6,12 @@
 
 using namespace std;
 
-int BikeManagement::selectModel(string* selectedModelName, 
-                                const string& customHeader,
-                                int* pageTracker) {
+int BikeManagement::selectModel(string* modelName, 
+                                const string& header,
+                                int* page) {
     int localPage = 0;
-    int& currentPage = (pageTracker != nullptr) ? *pageTracker : localPage;
-    string title = customHeader.empty() ? "BIKE MODELS" : customHeader;
+    int& currentPage = (page != nullptr) ? *page : localPage;
+    string title = header.empty() ? "BIKE MODELS" : header;
 
     Util::clearScreen();
     while (true) {
@@ -37,8 +37,8 @@ int BikeManagement::selectModel(string* selectedModelName,
         if (selectedID > 0) {
             for (size_t i = 0; i < result.size(); ++i) {
                 if (static_cast<int>(result[i][0]) == selectedID) {
-                    if (selectedModelName != nullptr) {
-                        *selectedModelName = result[i][1].c_str();
+                    if (modelName != nullptr) {
+                        *modelName = result[i][1].c_str();
                     }
                     return selectedID;
                 }

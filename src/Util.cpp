@@ -64,17 +64,17 @@ int Util::paginate(const mysqlpp::StoreQueryResult& result,
                    const string& title,
                    const string& actionLabel,
                    const string& idPrompt,
-                   int displayColumnCount) {
+                   int columnCount) {
     if (!result || result.empty()) {
         return 0;
     }
 
     int totalRows = static_cast<int>(result.size());
     int totalColumns = static_cast<int>(result.num_fields());
-    int columnsToDisplay = (displayColumnCount > 0 && displayColumnCount <= totalColumns)
-                          ? displayColumnCount
-                          : totalColumns;
-    if (columnsToDisplay > 16) columnsToDisplay = 16;
+    int displayCols = (columnCount > 0 && columnCount <= totalColumns)
+                      ? columnCount
+                      : totalColumns;
+    if (displayCols > 16) displayCols = 16;
 
     const int pageSize = (Settings::pageSize > 0) ? Settings::pageSize : 10;
     int totalPages = (totalRows + pageSize - 1) / pageSize;
@@ -87,7 +87,7 @@ int Util::paginate(const mysqlpp::StoreQueryResult& result,
     // Calculate dynamic column widths and total table width in a single pass
     int columnWidth[16] = {0};
     int tableWidth = 0;
-    for (int col = 0; col < columnsToDisplay; ++col) {
+    for (int col = 0; col < displayCols; ++col) {
         columnWidth[col] = static_cast<int>(result.field_name(col).length());
         for (int row = startIndex; row < endIndex; ++row) {
             int cellLength = result[row][col].is_null() ? 1 : static_cast<int>(result[row][col].length());
@@ -98,20 +98,20 @@ int Util::paginate(const mysqlpp::StoreQueryResult& result,
         tableWidth += columnWidth[col] + 2;
     }
 
-    int minimumNavWidth = static_cast<int>(26 + actionLabel.length()); // [1] Prev | [2] Next | [3] <actionLabel> | [4] Cancel
-    if (minimumNavWidth < 70) minimumNavWidth = 70;
-    int totalWidth = tableWidth > minimumNavWidth ? tableWidth : minimumNavWidth;
+    int minWidth = static_cast<int>(26 + actionLabel.length()); // [1] Prev | [2] Next | [3] <actionLabel> | [4] Cancel
+    if (minWidth < 70) minWidth = 70;
+    int totalWidth = tableWidth > minWidth ? tableWidth : minWidth;
 
-    static string noticeMessage = "";
+    static string notice = "";
 
     // Print Header
     clearScreen();
-    if (!noticeMessage.empty()) {
-        cout << noticeMessage << "\n";
-        noticeMessage = "";
+    if (!notice.empty()) {
+        cout << notice << "\n";
+        notice = "";
     }
     printHeader(title + " (Page " + to_string(currentPage + 1) + "/" + to_string(totalPages) + ")", totalWidth, '=');
-    for (int col = 0; col < columnsToDisplay; ++col) {
+    for (int col = 0; col < displayCols; ++col) {
         cout << left << setw(columnWidth[col] + 2) << result.field_name(col);
     }
     cout << "\n";
@@ -119,7 +119,7 @@ int Util::paginate(const mysqlpp::StoreQueryResult& result,
 
     // Print Rows
     for (int row = startIndex; row < endIndex; ++row) {
-        for (int col = 0; col < columnsToDisplay; ++col) {
+        for (int col = 0; col < displayCols; ++col) {
             cout << left << setw(columnWidth[col] + 2) 
                  << (result[row][col].is_null() ? "-" : result[row][col].c_str());
         }
@@ -136,43 +136,43 @@ int Util::paginate(const mysqlpp::StoreQueryResult& result,
             if (currentPage > 0) {
                 currentPage--;
             } else {
-                noticeMessage = "Notice: You are already on the first page.\n";
+                notice = "Notice: You are already on the first page.\n";
             }
             return -1;
         case 2:
             if (currentPage + 1 < totalPages) {
                 currentPage++;
             } else {
-                noticeMessage = "Notice: You are already on the last page.\n";
+                notice = "Notice: You are already on the last page.\n";
             }
             return -1;
         case 3: {
-            int selectedID = getInput(idPrompt);
-            if (selectedID <= 0) {
+            int id = getInput(idPrompt);
+            if (id <= 0) {
                 return -1;
             }
             // Check if entered ID exists in column 0
             bool exists = false;
             for (int row = 0; row < totalRows; ++row) {
-                if (static_cast<int>(result[row][0]) == selectedID) {
+                if (static_cast<int>(result[row][0]) == id) {
                     exists = true;
                     break;
                 }
             }
             if (!exists) {
                 clearScreen();
-                cout << "[ERROR] ID #" << selectedID << " does not exist. Please select from the list.\n\n";
+                cout << "[ERROR] ID #" << id << " does not exist. Please select from the list.\n\n";
                 pause();
                 return -1;
             }
             clearScreen();
-            return selectedID;
+            return id;
         }
         case 4:
             clearScreen();
             return 0;
         default:
-            noticeMessage = "Invalid choice. Please try again.\n";
+            notice = "Invalid choice. Please try again.\n";
             return -1;
     }
 }

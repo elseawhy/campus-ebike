@@ -6,13 +6,13 @@
 
 using namespace std;
 
-int BikeManagement::selectLocation(string* selectedLocationName, 
+int BikeManagement::selectLocation(string* locationName, 
                                    int* availableSlots, 
-                                   const string& customHeader,
-                                   int* pageTracker) {
+                                   const string& header,
+                                   int* page) {
     int localPage = 0;
-    int& currentPage = (pageTracker != nullptr) ? *pageTracker : localPage;
-    string title = customHeader.empty() ? ((currentRole == 'A') ? "LOCATIONS" : "CAMPUS LOCATIONS") : customHeader;
+    int& currentPage = (page != nullptr) ? *page : localPage;
+    string title = header.empty() ? ((currentRole == 'A') ? "LOCATIONS" : "CAMPUS LOCATIONS") : header;
 
     Util::clearScreen();
     while (true) {
@@ -38,8 +38,8 @@ int BikeManagement::selectLocation(string* selectedLocationName,
         if (selectedID > 0) {
             for (size_t i = 0; i < result.size(); ++i) {
                 if (static_cast<int>(result[i][0]) == selectedID) {
-                    if (selectedLocationName != nullptr) {
-                        *selectedLocationName = result[i][1].c_str();
+                    if (locationName != nullptr) {
+                        *locationName = result[i][1].c_str();
                     }
                     if (availableSlots != nullptr) {
                         *availableSlots = static_cast<int>(result[i][4]);

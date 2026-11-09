@@ -12,7 +12,7 @@ RentalManagement::RentalCost RentalManagement::calculateCost(long long elapsedSe
     if (billableMinutes < 1) billableMinutes = 1;
 
     double standardFee = (billableMinutes / 60.0) * hourlyRate;
-    double discount = (currentRole == 'S') ? (standardFee * (Settings::studentDiscountPercent / 100.0)) : 0.0;
+    double discount = (currentRole == 'S') ? (standardFee * (Settings::discount / 100.0)) : 0.0;
     double totalPayable = standardFee - discount;
 
     return { billableMinutes, standardFee, discount, totalPayable };
@@ -61,7 +61,7 @@ void RentalManagement::activeRental() {
          << cost.billableMinutes << " minute(s) billable)\n";
     cout << "Hourly Rate     : RM " << fixed << setprecision(2) << hourlyRate << " / hour\n";
     if (isStudent) {
-        cout << "Pricing Tier    : Student (" << static_cast<int>(Settings::studentDiscountPercent) << "% Discount Applied)\n";
+        cout << "Pricing Tier    : Student (" << static_cast<int>(Settings::discount) << "% Discount Applied)\n";
         cout << "Estimated Cost  : RM " << fixed << setprecision(2) << cost.totalPayable
              << " (Standard: RM " << cost.standardFee << ", Discount: -RM " << cost.discount << ")\n";
     } else {
@@ -112,7 +112,7 @@ void RentalManagement::activeRental() {
             cout << "Standard Charge  : RM " << fixed << setprecision(2) << finalCost.standardFee << "\n";
             if (isStudent) {
                 cout << "Student Discount : -RM " << fixed << setprecision(2) << finalCost.discount
-                     << " (" << static_cast<int>(Settings::studentDiscountPercent) << "% off)\n";
+                     << " (" << static_cast<int>(Settings::discount) << "% off)\n";
             }
             cout << "Total Payable    : RM " << fixed << setprecision(2) << finalCost.totalPayable << "\n";
             Util::printDivider(60, '-');
@@ -141,7 +141,7 @@ void RentalManagement::activeRental() {
                 cout << "Standard Charge  : RM " << fixed << setprecision(2) << finalCost.standardFee << "\n";
                 if (isStudent) {
                     cout << "Student Discount : -RM " << fixed << setprecision(2) << finalCost.discount
-                         << " (" << static_cast<int>(Settings::studentDiscountPercent) << "% off)\n";
+                         << " (" << static_cast<int>(Settings::discount) << "% off)\n";
                 }
                 Util::printDivider(60, '-');
                 cout << "TOTAL AMOUNT PAID: RM " << fixed << setprecision(2) << finalCost.totalPayable << "\n";

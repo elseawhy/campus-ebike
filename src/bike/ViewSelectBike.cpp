@@ -8,14 +8,14 @@ using namespace std;
 
 int BikeManagement::selectBike(int stationID, 
                                char stateFilter, 
-                               string* selectedModelName, 
+                               string* modelName, 
                                double* hourlyRate, 
-                               const string& customHeader,
-                               int* pageTracker) {
+                               const string& header,
+                               int* page) {
     int localPage = 0;
-    int& currentPage = (pageTracker != nullptr) ? *pageTracker : localPage;
-    string title = customHeader.empty() ? "ALL BIKES" : customHeader;
-    int displayColumns = (stationID > 0) ? 3 : 4;
+    int& currentPage = (page != nullptr) ? *page : localPage;
+    string title = header.empty() ? "ALL BIKES" : header;
+    int displayCols = (stationID > 0) ? 3 : 4;
 
     Util::clearScreen();
     while (true) {
@@ -38,15 +38,15 @@ int BikeManagement::selectBike(int stationID,
             return 0;
         }
 
-        int selectedID = Util::paginate(result, currentPage, title, "Select Bike", "Enter Bike ID to select (or 0 to cancel): ", displayColumns);
+        int selectedID = Util::paginate(result, currentPage, title, "Select Bike", "Enter Bike ID to select (or 0 to cancel): ", displayCols);
         if (selectedID == 0) {
             return 0;
         }
         if (selectedID > 0) {
             for (size_t i = 0; i < result.size(); ++i) {
                 if (static_cast<int>(result[i][0]) == selectedID) {
-                    if (selectedModelName != nullptr) {
-                        *selectedModelName = result[i]["Model Name"].c_str();
+                    if (modelName != nullptr) {
+                        *modelName = result[i]["Model Name"].c_str();
                     }
                     if (hourlyRate != nullptr) {
                         *hourlyRate = static_cast<double>(result[i]["RawHourlyRate"]);

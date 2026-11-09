@@ -46,20 +46,20 @@ void BikeManagement::chargeBike() {
                 case 1: {
                     // Plug In Individual Bike ('L' -> 'C')
                     while (true) {
-                        string selectedModelName;
-                        int selectedBikeID = selectBike(stationID, 'L', &selectedModelName, nullptr, "Low Battery Bikes at " + stationName);
-                        if (selectedBikeID <= 0) {
+                        string modelName;
+                        int bikeID = selectBike(stationID, 'L', &modelName, nullptr, "Low Battery Bikes at " + stationName);
+                        if (bikeID <= 0) {
                             break;
                         }
 
                         try {
-                            int rows = Query::batchUpdateBikeState(db, stationID, 'L', 'C', selectedBikeID);
+                            int rows = Query::batchUpdateBikeState(db, stationID, 'L', 'C', bikeID);
                             Util::clearScreen();
                             if (rows > 0) {
-                                cout << "[SUCCESS] Bike #" << selectedBikeID << " (" << selectedModelName
+                                cout << "[SUCCESS] Bike #" << bikeID << " (" << modelName
                                      << ") is now plugged in and charging (State: C)!\n\n";
                             } else {
-                                cout << "[ERROR] Bike #" << selectedBikeID << " could not be updated.\n\n";
+                                cout << "[ERROR] Bike #" << bikeID << " could not be updated.\n\n";
                             }
                             Util::pause();
                         } catch (const mysqlpp::Exception& exception) {
@@ -117,20 +117,20 @@ void BikeManagement::chargeBike() {
                 case 3: {
                     // Unplug Individual Bike ('C' -> 'A')
                     while (true) {
-                        string selectedModelName;
-                        int selectedBikeID = selectBike(stationID, 'C', &selectedModelName, nullptr, "Charging Bikes at " + stationName);
-                        if (selectedBikeID <= 0) {
+                        string modelName;
+                        int bikeID = selectBike(stationID, 'C', &modelName, nullptr, "Charging Bikes at " + stationName);
+                        if (bikeID <= 0) {
                             break;
                         }
 
                         try {
-                            int rows = Query::batchUpdateBikeState(db, stationID, 'C', 'A', selectedBikeID);
+                            int rows = Query::batchUpdateBikeState(db, stationID, 'C', 'A', bikeID);
                             Util::clearScreen();
                             if (rows > 0) {
-                                cout << "[SUCCESS] Bike #" << selectedBikeID << " (" << selectedModelName
+                                cout << "[SUCCESS] Bike #" << bikeID << " (" << modelName
                                      << ") unplugged and is now Available (State: A)!\n\n";
                             } else {
-                                cout << "[ERROR] Bike #" << selectedBikeID << " could not be updated.\n\n";
+                                cout << "[ERROR] Bike #" << bikeID << " could not be updated.\n\n";
                             }
                             Util::pause();
                         } catch (const mysqlpp::Exception& exception) {

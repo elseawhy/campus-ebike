@@ -14,7 +14,7 @@ public:
 
     // Application settings
     static int pageSize;
-    static double studentDiscountPercent;
+    static double discount;
 
     // Load from INI (with seamless migration from config.ini or legacy db.conf)
     static bool load(const std::string& filename = "settings.ini");

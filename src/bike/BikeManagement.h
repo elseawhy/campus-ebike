@@ -11,19 +11,19 @@ public:
     BikeManagement(Database& db, int userID, char role);
 
     void menu();
-    int selectLocation(string* selectedLocationName = nullptr, 
+    int selectLocation(string* locationName = nullptr, 
                        int* availableSlots = nullptr, 
-                       const string& customHeader = "",
-                       int* pageTracker = nullptr);
-    int selectModel(string* selectedModelName = nullptr, 
-                    const string& customHeader = "",
-                    int* pageTracker = nullptr);
+                       const string& header = "",
+                       int* page = nullptr);
+    int selectModel(string* modelName = nullptr, 
+                    const string& header = "",
+                    int* page = nullptr);
     int selectBike(int stationID = 0, 
                    char stateFilter = '\0', 
-                   string* selectedModelName = nullptr, 
+                   string* modelName = nullptr, 
                    double* hourlyRate = nullptr, 
-                   const string& customHeader = "",
-                   int* pageTracker = nullptr);
+                   const string& header = "",
+                   int* page = nullptr);
 
 private:
     Database& db;

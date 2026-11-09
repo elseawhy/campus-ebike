@@ -43,7 +43,7 @@ public:
                         const std::string& title,
                         const std::string& actionLabel = "Select Item",
                         const std::string& idPrompt = "Enter ID to select (or 0 to cancel): ",
-                        int displayColumnCount = 0);
+                        int columnCount = 0);
 
 private:
     Util() = delete;

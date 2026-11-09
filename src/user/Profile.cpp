@@ -23,10 +23,10 @@ void UserManagement::manageProfile(Database& db, int userID, string& currentUser
             return;
         }
 
-        string currentName = userResult[0]["Name"].c_str();
-        string currentUsername = userResult[0]["Username"].c_str();
-        string currentEmail = userResult[0]["Email"].c_str();
-        string currentPhone = userResult[0]["PhoneNumber"].c_str();
+        string name = userResult[0]["Name"].c_str();
+        string username = userResult[0]["Username"].c_str();
+        string email = userResult[0]["Email"].c_str();
+        string phone = userResult[0]["PhoneNumber"].c_str();
         char role = userResult[0]["Role"].c_str()[0];
         bool isStudent = (role == 'S');
 
@@ -35,14 +35,14 @@ void UserManagement::manageProfile(Database& db, int userID, string& currentUser
         cout << "  Role:           " << getRoleDisplayName(role)
              << " (" << role << ")\n";
         Util::printDivider(55, '-');
-        cout << "  [1] Full Name:      " << currentName << "\n";
-        cout << "  [2] Username:       " << currentUsername << "\n";
-        cout << "  [3] Email Address:  " << currentEmail;
+        cout << "  [1] Full Name:      " << name << "\n";
+        cout << "  [2] Username:       " << username << "\n";
+        cout << "  [3] Email Address:  " << email;
         if (isStudent) {
             cout << " (Institutional - Read Only)";
         }
         cout << "\n";
-        cout << "  [4] Phone Number:   " << currentPhone << "\n";
+        cout << "  [4] Phone Number:   " << phone << "\n";
         cout << "  [5] Password:       ********\n";
         Util::printDivider(55, '-');
         cout << "1. Update Profile\n";
@@ -51,26 +51,26 @@ void UserManagement::manageProfile(Database& db, int userID, string& currentUser
 
         switch (Util::getInput()) {
             case 1: {
-                int selectedRow = Util::getInput("Enter row number to edit (1-5, or 0 to cancel): ");
-                if (selectedRow <= 0) {
+                int row = Util::getInput("Enter row number to edit (1-5, or 0 to cancel): ");
+                if (row <= 0) {
                     Util::clearScreen();
                     cout << "No changes made.\n\n";
                     break;
                 }
-                if (selectedRow == 3 && isStudent) {
+                if (row == 3 && isStudent) {
                     Util::clearScreen();
                     cout << "[ERROR] Institutional email addresses cannot be modified.\n\n";
                     Util::pause();
                     break;
                 }
 
-                switch (selectedRow) {
+                switch (row) {
                     case 1: {
                 Util::clearScreen();
                 Util::printHeader("Change Name", 55, '-');
-                cout << "Current Name: " << currentName << "\n\n";
+                cout << "Current Name: " << name << "\n\n";
                 string newName = Util::readLine("Enter new full name (or press Enter to cancel): ");
-                if (newName.empty() || newName == currentName) {
+                if (newName.empty() || newName == name) {
                     Util::clearScreen();
                     cout << "No changes made.\n\n";
                 } else {
@@ -89,9 +89,9 @@ void UserManagement::manageProfile(Database& db, int userID, string& currentUser
             case 2: {
                 Util::clearScreen();
                 Util::printHeader("Change Username", 55, '-');
-                cout << "Current Username: " << currentUsername << "\n\n";
+                cout << "Current Username: " << username << "\n\n";
                 string newUsername = Util::readLine("Enter new username (or press Enter to cancel): ");
-                if (newUsername.empty() || newUsername == currentUsername) {
+                if (newUsername.empty() || newUsername == username) {
                     Util::clearScreen();
                     cout << "No changes made.\n\n";
                 } else {
@@ -115,9 +115,9 @@ void UserManagement::manageProfile(Database& db, int userID, string& currentUser
             case 3: {
                 Util::clearScreen();
                 Util::printHeader("Change Email", 55, '-');
-                cout << "Current Email: " << currentEmail << "\n\n";
+                cout << "Current Email: " << email << "\n\n";
                 string newEmail = Util::readLine("Enter new email address (or press Enter to cancel): ");
-                if (newEmail.empty() || newEmail == currentEmail) {
+                if (newEmail.empty() || newEmail == email) {
                     Util::clearScreen();
                     cout << "No changes made.\n\n";
                 } else {
@@ -141,9 +141,9 @@ void UserManagement::manageProfile(Database& db, int userID, string& currentUser
             case 4: {
                 Util::clearScreen();
                 Util::printHeader("Change Phone Number", 55, '-');
-                cout << "Current Phone Number: " << currentPhone << "\n\n";
+                cout << "Current Phone Number: " << phone << "\n\n";
                 string newPhone = Util::readLine("Enter new phone number (or press Enter to cancel): ");
-                if (newPhone.empty() || newPhone == currentPhone) {
+                if (newPhone.empty() || newPhone == phone) {
                     Util::clearScreen();
                     cout << "No changes made.\n\n";
                 } else {
