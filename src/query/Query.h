@@ -4,6 +4,56 @@
 #include "Database.h"
 #include <mysql++.h>
 #include <string>
+#include <vector>
+
+enum class ReportPeriod {
+    ALL_TIME = 1,
+    TODAY = 2,
+    PAST_7_DAYS = 3,
+    PAST_30_DAYS = 4
+};
+
+struct ModelTripStat {
+    std::string modelName;
+    int trips = 0;
+    double revenue = 0.0;
+};
+
+struct ReportData {
+    ReportPeriod period = ReportPeriod::ALL_TIME;
+    std::string periodLabel = "All-Time";
+
+    // Financial
+    double grossRevenue = 0.0;
+    int completedTrips = 0;
+    int totalTripMinutes = 0;
+    double repairCosts = 0.0;
+    int completedRepairs = 0;
+    int ongoingRepairs = 0;
+    double netProfit = 0.0;
+
+    // Fleet & Utilization
+    int activeRentals = 0;
+    int totalBikes = 0;
+    int totalStations = 0;
+    int totalCapacity = 0;
+    int availableBikes = 0;
+    int inUseBikes = 0;
+    int lowBatteryBikes = 0;
+    int chargingBikes = 0;
+    int damagedBikes = 0;
+    int underRepairBikes = 0;
+
+    // Most popular models
+    std::vector<ModelTripStat> popularModels;
+
+    // User demographics
+    int totalUsers = 0;
+    int studentCount = 0;
+    int nonStudentCount = 0;
+    int staffCount = 0;
+    int adminCount = 0;
+};
 
 struct BikeDashboardStats {
     int totalBikes = 0;
@@ -78,6 +128,9 @@ public:
     static mysqlpp::StoreQueryResult getActiveRentalForUser(Database& db, int userID);
     static int createRental(Database& db, int userID, int bikeID);
     static void returnBike(Database& db, int rentalID, int bikeID, int dropOffStationID, char newState = 'L');
+
+    // --- Report & Analytics Queries (implemented in ReportQuery.cpp) ---
+    static ReportData generateReport(Database& db, ReportPeriod period);
 };
 
 #endif // QUERY_H

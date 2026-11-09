@@ -3,6 +3,7 @@
 #include "bike/BikeManagement.h"
 #include "user/UserManagement.h"
 #include "rental/RentalManagement.h"
+#include "report/ReportManagement.h"
 #include "query/Query.h"
 #include "Util.h"
 #include <iostream>
@@ -117,6 +118,7 @@ void UI::mainMenu() {
     }
     if (currentRole == 'A') {
         cout << optionNumber++ << ". User Management\n";
+        cout << optionNumber++ << ". Analytics & Reports\n";
         cout << optionNumber++ << ". System Settings\n";
     }
     cout << optionNumber++ << ". Logout\n";
@@ -124,13 +126,13 @@ void UI::mainMenu() {
 
     int action = Util::getInput();
     if (currentRole != 'A' && currentRole != 'E') {
-        if (action == 3) action = 6;      // Logout
+        if (action == 3) action = 7;      // Logout
         else if (action > 3) action = -1; // Invalid
     } else if (currentRole == 'E') {
-        if (action == 4) action = 6;      // Logout
+        if (action == 4) action = 7;      // Logout
         else if (action > 4) action = -1; // Invalid
     } else if (currentRole == 'A') {
-        if (action > 6) action = -1;      // Invalid
+        if (action > 7) action = -1;      // Invalid
     }
 
     switch (action) {
@@ -157,9 +159,12 @@ void UI::mainMenu() {
             break;
         }
         case 5:
-            Settings::manageSettings();
+            ReportManagement::viewDashboard(db);
             break;
         case 6:
+            Settings::manageSettings();
+            break;
+        case 7:
             logout();
             return;
         default:
