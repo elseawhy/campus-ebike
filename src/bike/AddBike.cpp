@@ -27,7 +27,7 @@ void BikeManagement::addBike() {
 
     // 2. Select model (Model SECOND)
     string selectedModelName;
-    int selectedModelID = selectModel(&selectedModelName, nullptr, "Add Bike(s) - Select Model");
+    int selectedModelID = selectModel(&selectedModelName, "Add Bike(s) - Select Model");
     if (selectedModelID <= 0) {
         return;
     }

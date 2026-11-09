@@ -8,7 +8,7 @@ using namespace std;
 
 class UserManagement {
 public:
-    UserManagement(Database& db, int userID, char role);
+    UserManagement(Database& db, int userID);
 
     // Admin-only User Management subsystem menu
     void menu();
@@ -25,7 +25,6 @@ public:
 private:
     Database& db;
     int currentUserID;
-    char currentRole; // Strictly 'A' for UserManagement instance
 
     void viewSelectUser();
     void addUser();

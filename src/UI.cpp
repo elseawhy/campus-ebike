@@ -150,7 +150,7 @@ void UI::mainMenu() {
             break;
         }
         case 4: {
-            UserManagement userManagement(db, currentUserID, currentRole);
+            UserManagement userManagement(db, currentUserID);
             userManagement.menu();
             break;
         }

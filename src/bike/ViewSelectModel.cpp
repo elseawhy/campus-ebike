@@ -8,7 +8,6 @@
 using namespace std;
 
 int BikeManagement::selectModel(string* selectedModelName, 
-                                double* hourlyRate, 
                                 const string& customHeader,
                                 size_t* pageTracker) {
     size_t localPage = 0;
@@ -42,9 +41,6 @@ int BikeManagement::selectModel(string* selectedModelName,
                     if (selectedModelName != nullptr) {
                         *selectedModelName = result[i][1].c_str();
                     }
-                    if (hourlyRate != nullptr) {
-                        *hourlyRate = static_cast<double>(result[i]["RawHourlyRate"]);
-                    }
                     return selectedID;
                 }
             }
@@ -56,7 +52,7 @@ void BikeManagement::viewModel() {
     size_t currentPage = 0;
     while (true) {
         string modelName;
-        int selectedID = selectModel(&modelName, nullptr, "BIKE MODELS", &currentPage);
+        int selectedID = selectModel(&modelName, "BIKE MODELS", &currentPage);
         if (selectedID <= 0) {
             break;
         }

@@ -16,7 +16,6 @@ public:
                        const string& customHeader = "",
                        size_t* pageTracker = nullptr);
     int selectModel(string* selectedModelName = nullptr, 
-                    double* hourlyRate = nullptr, 
                     const string& customHeader = "",
                     size_t* pageTracker = nullptr);
     int selectBike(int stationID = 0, 

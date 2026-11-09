@@ -5,8 +5,8 @@
 
 using namespace std;
 
-UserManagement::UserManagement(Database& db, int userID, char role)
-    : db(db), currentUserID(userID), currentRole(role) {}
+UserManagement::UserManagement(Database& db, int userID)
+    : db(db), currentUserID(userID) {}
 
 string UserManagement::getRoleDisplayName(char role) {
     switch (role) {
