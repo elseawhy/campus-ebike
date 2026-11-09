@@ -27,7 +27,6 @@ public:
     static bool emailExists(Database& db, const std::string& email, int excludeUserID = 0);
     static int createUser(Database& db, const std::string& name, const std::string& email, const std::string& username, const std::string& phone, const std::string& password, char role);
     static void updateUserRole(Database& db, int userID, char newRole);
-    static void updateUserProfile(Database& db, int userID, const std::string& name, const std::string& email, const std::string& phone);
     static void updateUserName(Database& db, int userID, const std::string& name);
     static void updateUserUsername(Database& db, int userID, const std::string& username);
     static void updateUserEmail(Database& db, int userID, const std::string& email);
@@ -51,7 +50,6 @@ public:
     // --- Bike Fleet & Location Queries (implemented in BikeQuery.cpp) ---
     static BikeDashboardStats getBikeDashboardStats(Database& db);
     static mysqlpp::StoreQueryResult getStationsWithCounts(Database& db);
-    static mysqlpp::StoreQueryResult getAllStations(Database& db);
     static bool locationExists(Database& db, const std::string& locationName);
     static int addLocation(Database& db, const std::string& locationName, int capacity);
     static void updateLocationName(Database& db, int locationID, const std::string& newName);
@@ -60,7 +58,6 @@ public:
     static void deleteLocation(Database& db, int locationID);
     static int insertBikes(Database& db, int modelID, int locationID, int quantity);
     static mysqlpp::StoreQueryResult getBikes(Database& db, int stationID = 0, char stateFilter = '\0');
-    static mysqlpp::StoreQueryResult getAllBikes(Database& db);
     static mysqlpp::StoreQueryResult getBikeDetails(Database& db, int bikeID);
     static void updateBikeLocation(Database& db, int bikeID, int newLocationID);
     static void updateBikeState(Database& db, int bikeID, char newState);

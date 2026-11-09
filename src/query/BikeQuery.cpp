@@ -51,12 +51,6 @@ mysqlpp::StoreQueryResult Query::getStationsWithCounts(Database& db) {
     return query.store();
 }
 
-mysqlpp::StoreQueryResult Query::getAllStations(Database& db) {
-    mysqlpp::Query query = db.getConnection().query();
-    query << "SELECT LocationID, LocationName, Capacity FROM LOCATION ORDER BY LocationID ASC;";
-    return query.store();
-}
-
 bool Query::locationExists(Database& db, const std::string& locationName) {
     mysqlpp::Query query = db.getConnection().query();
     query << "SELECT LocationID FROM LOCATION WHERE LocationName = " << mysqlpp::quote << locationName << ";";
@@ -156,10 +150,6 @@ mysqlpp::StoreQueryResult Query::getBikes(Database& db, int stationID, char stat
         query << "ORDER BY b.BikeID ASC;";
     }
     return query.store();
-}
-
-mysqlpp::StoreQueryResult Query::getAllBikes(Database& db) {
-    return getBikes(db, 0, '\0');
 }
 
 mysqlpp::StoreQueryResult Query::getBikeDetails(Database& db, int bikeID) {

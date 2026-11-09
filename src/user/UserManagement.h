@@ -29,6 +29,9 @@ private:
 
     void viewSelectUser();
     void addUser();
+
+    // Shared helper for account creation workflow
+    static bool collectAndCreateUser(Database& db, char roleChar, const string& headerTitle);
 };
 
 #endif // USER_MANAGEMENT_H

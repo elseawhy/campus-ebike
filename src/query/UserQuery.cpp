@@ -75,15 +75,6 @@ void Query::updateUserRole(Database& db, int userID, char newRole) {
     query.execute();
 }
 
-void Query::updateUserProfile(Database& db, int userID, const std::string& name, const std::string& email, const std::string& phone) {
-    mysqlpp::Query query = db.getConnection().query();
-    query << "UPDATE USER SET Name = " << mysqlpp::quote << name
-          << ", Email = " << mysqlpp::quote << email
-          << ", PhoneNumber = " << mysqlpp::quote << phone
-          << " WHERE UserID = " << userID << ";";
-    query.execute();
-}
-
 void Query::updateUserName(Database& db, int userID, const std::string& name) {
     mysqlpp::Query query = db.getConnection().query();
     query << "UPDATE USER SET Name = " << mysqlpp::quote << name
