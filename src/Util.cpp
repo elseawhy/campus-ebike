@@ -110,7 +110,10 @@ int Util::paginate(const mysqlpp::StoreQueryResult& result,
         cout << notice << "\n";
         notice = "";
     }
-    printHeader(title + " (Page " + to_string(currentPage + 1) + "/" + to_string(totalPages) + ")", totalWidth, '=');
+    string headerTitle = (totalPages > 1)
+        ? (title + " (Page " + to_string(currentPage + 1) + "/" + to_string(totalPages) + ")")
+        : title;
+    printHeader(headerTitle, totalWidth, '=');
     for (int col = 0; col < displayCols; ++col) {
         cout << left << setw(columnWidth[col] + 2) << result.field_name(col);
     }
@@ -128,10 +131,21 @@ int Util::paginate(const mysqlpp::StoreQueryResult& result,
 
     // Print Navigation Footer
     printDivider(totalWidth, '-');
-    cout << "[1] Previous Page | [2] Next Page | [3] " << actionLabel << " | [4] Cancel\n";
+    if (totalPages > 1) {
+        cout << "[1] Previous Page | [2] Next Page | [3] " << actionLabel << " | [4] Cancel\n";
+    } else {
+        cout << "[1] " << actionLabel << " | [2] Cancel\n";
+    }
     printDivider(totalWidth, '=');
 
-    switch (getInput()) {
+    int choice = getInput();
+    if (totalPages <= 1) {
+        if (choice == 1) choice = 3;
+        else if (choice == 2) choice = 4;
+        else choice = -1;
+    }
+
+    switch (choice) {
         case 1:
             if (currentPage > 0) {
                 currentPage--;
