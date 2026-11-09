@@ -156,111 +156,56 @@ void BikeManagement::repairBike() {
                         break;
                     }
 
-                    size_t totalBikes = bikeResult.size();
-                    size_t totalPages = (totalBikes + Util::PAGE_SIZE - 1) / Util::PAGE_SIZE;
-                    if (currentPage >= totalPages) currentPage = totalPages - 1;
-
-                    size_t startIndex = currentPage * Util::PAGE_SIZE;
-                    size_t endIndex = (startIndex + Util::PAGE_SIZE < totalBikes) ? (startIndex + Util::PAGE_SIZE) : totalBikes;
-
-                    Util::printHeader("DAMAGED BIKES - " + stationName + " (Page " + to_string(currentPage + 1) + "/" + to_string(totalPages) + ")", 75, '=');
-                    cout << left << setw(9) << "Bike ID"
-                         << setw(22) << "Model Name"
-                         << setw(44) << "Reported Issue / Description" << "\n";
-                    Util::printDivider(75, '-');
-
-                    for (size_t i = startIndex; i < endIndex; ++i) {
-                        string issueDescription = bikeResult[i]["Description"].is_null() ? "Awaiting inspection" : string(bikeResult[i]["Description"]);
-                        if (issueDescription.length() > 41) issueDescription = issueDescription.substr(0, 38) + "...";
-
-                        cout << left << setw(9) << bikeResult[i]["BikeID"]
-                             << setw(22) << bikeResult[i]["ModelName"]
-                             << setw(44) << issueDescription << "\n";
+                    int selectedBikeID = Util::paginate(bikeResult, currentPage, "DAMAGED BIKES - " + stationName, "Start Repair on Bike", "Enter Damaged Bike ID to repair (or 0 to cancel): ", 3);
+                    if (selectedBikeID <= 0) {
+                        selectingBike = false;
+                        break;
                     }
-                    Util::printDivider(75, '-');
-                    cout << "[1] Previous Page | [2] Next Page | [3] Start Repair on Bike | [4] Back\n";
-                    Util::printDivider(75, '=');
 
-                    switch (Util::getChoice()) {
-                        case 1:
-                            Util::clearScreen();
-                            if (currentPage > 0) currentPage--;
-                            else { cout << "Notice: You are on the first page.\n\n"; }
-                            break;
-                        case 2:
-                            Util::clearScreen();
-                            if (currentPage + 1 < totalPages) currentPage++;
-                            else { cout << "Notice: You are on the last page.\n\n"; }
-                            break;
-                        case 3: {
-                            int selectedBikeID = Util::getChoice("Enter Damaged Bike ID to repair (or 0 to cancel): ");
-                            if (selectedBikeID > 0) {
-                                bool exists = false;
-                                string selectedModel = "";
-                                int existingRepairID = -1;
-                                string existingDescription = "";
+                    string selectedModel = "";
+                    int existingRepairID = -1;
+                    string existingDescription = "";
 
-                                for (size_t i = 0; i < bikeResult.size(); ++i) {
-                                    if (static_cast<int>(bikeResult[i]["BikeID"]) == selectedBikeID) {
-                                        exists = true;
-                                        selectedModel = bikeResult[i]["ModelName"].c_str();
-                                        if (!bikeResult[i]["RepairID"].is_null()) {
-                                            existingRepairID = static_cast<int>(bikeResult[i]["RepairID"]);
-                                            existingDescription = bikeResult[i]["Description"].c_str();
-                                        }
-                                        break;
-                                    }
-                                }
-
-                                if (exists) {
-                                    if (!existingDescription.empty()) {
-                                        cout << "Reported Issue: " << existingDescription << "\n";
-                                    }
-
-                                    string confirmation = Util::readLine("Are you sure you want to start repairing Bike #"
-                                                                         + to_string(selectedBikeID) + " (" + selectedModel + ")? (y/n): ");
-
-                                    if (!confirmation.empty() && (confirmation[0] == 'y' || confirmation[0] == 'Y')) {
-                                        try {
-                                            if (existingRepairID > 0) {
-                                                Query::assignExistingRepair(db, existingRepairID, currentUserID, selectedBikeID);
-                                            } else {
-                                                // No existing ticket found; prompt staff for reported issue
-                                                string reportedIssue = Util::readLine("Enter reported issue (what went wrong): ");
-                                                Query::createNewRepair(db, currentUserID, selectedBikeID, reportedIssue);
-                                            }
-
-                                            Util::clearScreen();
-                                            cout << "[SUCCESS] Repair started for Bike #" << selectedBikeID << "!\n";
-                                            cout << "Bike state updated to Under Repair ('R').\n\n";
-                                            Util::pause();
-
-                                            selectingBike = false;
-                                            // Outer loop will now display the Ongoing Repair ticket!
-                                        } catch (const mysqlpp::Exception& exception) {
-                                            cerr << "[ERROR] Failed to start repair: " << exception.what() << "\n\n";
-                                            Util::pause();
-                                        }
-                                    } else {
-                                        Util::clearScreen();
-                                        cout << "Repair start cancelled.\n\n";
-                                    }
-                                } else {
-                                    Util::clearScreen();
-                                    cout << "[ERROR] Bike #" << selectedBikeID << " is not in the damaged list at this station.\n\n";
-                                    Util::pause();
-                                }
-                            } else {
-                                Util::clearScreen();
-                            }
+                    for (size_t i = 0; i < bikeResult.size(); ++i) {
+                        if (static_cast<int>(bikeResult[i][0]) == selectedBikeID) {
+                            selectedModel = bikeResult[i][1].c_str();
+                            existingDescription = bikeResult[i][2].c_str();
+                            existingRepairID = static_cast<int>(bikeResult[i]["RawRepairID"]);
                             break;
                         }
-                        case 4:
+                    }
+
+                    if (!existingDescription.empty() && existingDescription != "Awaiting inspection") {
+                        cout << "Reported Issue: " << existingDescription << "\n";
+                    }
+
+                    string confirmation = Util::readLine("Are you sure you want to start repairing Bike #"
+                                                         + to_string(selectedBikeID) + " (" + selectedModel + ")? (y/n): ");
+
+                    if (!confirmation.empty() && (confirmation[0] == 'y' || confirmation[0] == 'Y')) {
+                        try {
+                            if (existingRepairID > 0) {
+                                Query::assignExistingRepair(db, existingRepairID, currentUserID, selectedBikeID);
+                            } else {
+                                // No existing ticket found; prompt staff for reported issue
+                                string reportedIssue = Util::readLine("Enter reported issue (what went wrong): ");
+                                Query::createNewRepair(db, currentUserID, selectedBikeID, reportedIssue);
+                            }
+
                             Util::clearScreen();
+                            cout << "[SUCCESS] Repair started for Bike #" << selectedBikeID << "!\n";
+                            cout << "Bike state updated to Under Repair ('R').\n\n";
+                            Util::pause();
+
                             selectingBike = false;
-                            break;
-                        default:
-                            Util::invalidChoice();
+                            // Outer loop will now display the Ongoing Repair ticket!
+                        } catch (const mysqlpp::Exception& exception) {
+                            cerr << "[ERROR] Failed to start repair: " << exception.what() << "\n\n";
+                            Util::pause();
+                        }
+                    } else {
+                        Util::clearScreen();
+                        cout << "Repair start cancelled.\n\n";
                     }
                 }
                 Util::clearScreen();

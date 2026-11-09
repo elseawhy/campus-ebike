@@ -33,7 +33,10 @@ void Query::completeRepair(Database& db, int repairID, int bikeID) {
 
 mysqlpp::StoreQueryResult Query::getDamagedBikesByStation(Database& db, int stationID) {
     mysqlpp::Query query = db.getConnection().query();
-    query << "SELECT b.BikeID, m.ModelName, r.RepairID, r.Description "
+    query << "SELECT b.BikeID AS 'Bike ID', "
+          << "       m.ModelName AS 'Model Name', "
+          << "       COALESCE(r.Description, 'Awaiting inspection') AS 'Reported Issue', "
+          << "       COALESCE(r.RepairID, 0) AS RawRepairID "
           << "FROM BIKE b "
           << "JOIN MODEL m ON b.ModelID = m.ModelID "
           << "LEFT JOIN REPAIR r ON b.BikeID = r.BikeID AND r.DateFixed IS NULL "

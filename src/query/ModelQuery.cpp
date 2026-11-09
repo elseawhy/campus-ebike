@@ -3,9 +3,11 @@
 
 mysqlpp::StoreQueryResult Query::getAllModelsWithRates(Database& db) {
     mysqlpp::Query query = db.getConnection().query();
-    query << "SELECT m.ModelID, m.ModelName, "
-          << "       COALESCE(r.HourlyRate, 0.00) AS HourlyRate, "
-          << "       r.StartDate "
+    query << "SELECT m.ModelID AS 'Model ID', "
+          << "       m.ModelName AS 'Model Name', "
+          << "       CONCAT('RM ', FORMAT(COALESCE(r.HourlyRate, 0.00), 2)) AS 'Rate (RM/hr)', "
+          << "       COALESCE(DATE_FORMAT(r.StartDate, '%Y-%m-%d'), 'N/A') AS 'Effective Date', "
+          << "       COALESCE(r.HourlyRate, 0.00) AS RawHourlyRate "
           << "FROM MODEL m "
           << "LEFT JOIN RATE_HISTORY r ON m.ModelID = r.ModelID AND r.EndDate IS NULL "
           << "ORDER BY m.ModelID ASC;";

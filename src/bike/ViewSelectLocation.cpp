@@ -22,131 +22,27 @@ int BikeManagement::selectLocation(string* selectedLocationName, int* availableS
         }
 
         if (!result || result.empty()) {
-            Util::printDivider(60, '-');
             cout << "No campus locations currently configured in the system.\n";
-            Util::printDivider(60, '-');
             Util::pause();
             return 0;
         }
 
-        size_t totalLocations = result.size();
-        size_t totalPages = (totalLocations + Util::PAGE_SIZE - 1) / Util::PAGE_SIZE;
-        if (currentPage >= totalPages) currentPage = totalPages - 1;
-
-        size_t startIndex = currentPage * Util::PAGE_SIZE;
-        size_t endIndex = (startIndex + Util::PAGE_SIZE < totalLocations) ? (startIndex + Util::PAGE_SIZE) : totalLocations;
-
-        // Dynamic column width calculation for current page
-        size_t columnIdLength       = string("Location ID").length();
-        size_t columnNameLength     = string("Location Name").length();
-        size_t columnCapacityLength = string("Capacity").length();
-        size_t columnParkedLength   = string("Parked Bikes").length();
-        size_t columnFreeLength     = string("Free Slots").length();
-
-        for (size_t i = startIndex; i < endIndex; ++i) {
-            if (result[i]["LocationID"].length() > columnIdLength) columnIdLength = result[i]["LocationID"].length();
-            if (result[i]["LocationName"].length() > columnNameLength) columnNameLength = result[i]["LocationName"].length();
-            if (result[i]["Capacity"].length() > columnCapacityLength) columnCapacityLength = result[i]["Capacity"].length();
-            if (result[i]["CurrentBikes"].length() > columnParkedLength) columnParkedLength = result[i]["CurrentBikes"].length();
-
-            int capacity = static_cast<int>(result[i]["Capacity"]);
-            int parkedBikes = static_cast<int>(result[i]["CurrentBikes"]);
-            size_t freeLength = to_string(capacity > parkedBikes ? capacity - parkedBikes : 0).length();
-            if (freeLength > columnFreeLength) columnFreeLength = freeLength;
+        string title = customHeader.empty() ? ((currentRole == 'A') ? "LOCATIONS" : "CAMPUS LOCATIONS") : customHeader;
+        int selectedID = Util::paginate(result, currentPage, title, "Select Location", "Enter Location ID to select (or 0 to cancel): ");
+        if (selectedID <= 0) {
+            return 0;
         }
 
-        size_t padId       = columnIdLength + 2;
-        size_t padName     = columnNameLength + 2;
-        size_t padCapacity = columnCapacityLength + 2;
-        size_t padParked   = columnParkedLength + 2;
-        size_t padFree     = columnFreeLength;
-
-        size_t tableWidth = padId + padName + padCapacity + padParked + padFree;
-        size_t minimumNavWidth = 72; // "[1] Previous Page | [2] Next Page | [3] Select Location | [4] Cancel"
-        int totalWidth = static_cast<int>(tableWidth > minimumNavWidth ? tableWidth : minimumNavWidth);
-
-        string headerTitle = customHeader.empty() ? ((currentRole == 'A') ? "LOCATIONS" : "CAMPUS LOCATIONS") : customHeader;
-        headerTitle += " (Page " + to_string(currentPage + 1) + "/" + to_string(totalPages) + ")";
-
-        Util::printHeader(headerTitle, totalWidth, '=');
-        cout << left << setw(padId)       << "Location ID"
-             << setw(padName)     << "Location Name"
-             << setw(padCapacity) << "Capacity"
-             << setw(padParked)   << "Parked Bikes"
-             << setw(padFree)     << "Free Slots" << "\n";
-        Util::printDivider(totalWidth, '-');
-
-        for (size_t i = startIndex; i < endIndex; ++i) {
-            int capacity = static_cast<int>(result[i]["Capacity"]);
-            int parkedBikes = static_cast<int>(result[i]["CurrentBikes"]);
-            int freeSlots = (capacity > parkedBikes) ? (capacity - parkedBikes) : 0;
-
-            cout << left << setw(padId)       << result[i]["LocationID"]
-                 << setw(padName)     << result[i]["LocationName"]
-                 << setw(padCapacity) << capacity
-                 << setw(padParked)   << parkedBikes
-                 << setw(padFree)     << freeSlots << "\n";
-        }
-        Util::printDivider(totalWidth, '-');
-        cout << "[1] Previous Page | [2] Next Page | [3] Select Location | [4] Cancel\n";
-        Util::printDivider(totalWidth, '=');
-
-        switch (Util::getChoice()) {
-            case 1:
-                Util::clearScreen();
-                if (currentPage > 0) {
-                    currentPage--;
-                } else {
-                    cout << "Notice: You are already on the first page.\n\n";
-                }
-                break;
-            case 2:
-                Util::clearScreen();
-                if (currentPage + 1 < totalPages) {
-                    currentPage++;
-                } else {
-                    cout << "Notice: You are already on the last page.\n\n";
-                }
-                break;
-            case 3: {
-                int selectedID = Util::getChoice("Enter Location ID to select (or 0 to cancel): ");
-                if (selectedID <= 0) {
-                    Util::clearScreen();
-                    break;
-                }
-
-                int foundIndex = -1;
-                for (size_t i = 0; i < totalLocations; ++i) {
-                    if (static_cast<int>(result[i]["LocationID"]) == selectedID) {
-                        foundIndex = static_cast<int>(i);
-                        break;
-                    }
-                }
-
-                if (foundIndex < 0) {
-                    Util::clearScreen();
-                    cout << "[ERROR] Location ID #" << selectedID << " does not exist. Please select from the list.\n\n";
-                    Util::pause();
-                    break;
-                }
-
+        for (size_t i = 0; i < result.size(); ++i) {
+            if (static_cast<int>(result[i][0]) == selectedID) {
                 if (selectedLocationName != nullptr) {
-                    *selectedLocationName = result[foundIndex]["LocationName"].c_str();
+                    *selectedLocationName = result[i][1].c_str();
                 }
                 if (availableSlots != nullptr) {
-                    int capacity = static_cast<int>(result[foundIndex]["Capacity"]);
-                    int parkedBikes = static_cast<int>(result[foundIndex]["CurrentBikes"]);
-                    *availableSlots = (capacity > parkedBikes) ? (capacity - parkedBikes) : 0;
+                    *availableSlots = static_cast<int>(result[i][4]);
                 }
-
-                Util::clearScreen();
                 return selectedID;
             }
-            case 4:
-                Util::clearScreen();
-                return 0;
-            default:
-                Util::invalidChoice();
         }
     }
 }
@@ -172,7 +68,7 @@ void BikeManagement::viewLocation() {
 
             int foundIndex = -1;
             for (size_t i = 0; i < locationResult.size(); ++i) {
-                if (static_cast<int>(locationResult[i]["LocationID"]) == selectedID) {
+                if (static_cast<int>(locationResult[i][0]) == selectedID) {
                     foundIndex = static_cast<int>(i);
                     break;
                 }
@@ -184,10 +80,10 @@ void BikeManagement::viewLocation() {
                 break;
             }
 
-            locationName = locationResult[foundIndex]["LocationName"].c_str();
-            int capacity = static_cast<int>(locationResult[foundIndex]["Capacity"]);
-            int parkedBikes = static_cast<int>(locationResult[foundIndex]["CurrentBikes"]);
-            int freeSlots = (capacity > parkedBikes) ? (capacity - parkedBikes) : 0;
+            locationName = locationResult[foundIndex][1].c_str();
+            int capacity = static_cast<int>(locationResult[foundIndex][2]);
+            int parkedBikes = static_cast<int>(locationResult[foundIndex][3]);
+            int freeSlots = static_cast<int>(locationResult[foundIndex][4]);
 
             Util::printHeader("Selected Location: " + locationName, 55, '=');
             cout << "Location ID:   #" << selectedID << "\n";

@@ -39,8 +39,11 @@ BikeDashboardStats Query::getBikeDashboardStats(Database& db) {
 
 mysqlpp::StoreQueryResult Query::getStationsWithCounts(Database& db) {
     mysqlpp::Query query = db.getConnection().query();
-    query << "SELECT l.LocationID, l.LocationName, l.Capacity, "
-          << "       COUNT(b.BikeID) AS CurrentBikes "
+    query << "SELECT l.LocationID AS 'Location ID', "
+          << "       l.LocationName AS 'Location Name', "
+          << "       l.Capacity AS 'Capacity', "
+          << "       COUNT(b.BikeID) AS 'Parked Bikes', "
+          << "       GREATEST(0, l.Capacity - COUNT(b.BikeID)) AS 'Free Slots' "
           << "FROM LOCATION l "
           << "LEFT JOIN BIKE b ON l.LocationID = b.LocationID "
           << "GROUP BY l.LocationID, l.LocationName, l.Capacity "
@@ -113,20 +116,45 @@ int Query::insertBikes(Database& db, int modelID, int locationID, int quantity) 
 
 mysqlpp::StoreQueryResult Query::getBikes(Database& db, int stationID, char stateFilter) {
     mysqlpp::Query query = db.getConnection().query();
-    query << "SELECT b.BikeID, m.ModelName, l.LocationName, b.State, "
-          << "       COALESCE(r.HourlyRate, 0.00) AS HourlyRate "
-          << "FROM BIKE b "
-          << "JOIN MODEL m ON b.ModelID = m.ModelID "
-          << "JOIN LOCATION l ON b.LocationID = l.LocationID "
-          << "LEFT JOIN RATE_HISTORY r ON m.ModelID = r.ModelID AND r.EndDate IS NULL "
-          << "WHERE 1 = 1 ";
     if (stationID > 0) {
-        query << "AND b.LocationID = " << stationID << " ";
+        query << "SELECT b.BikeID AS 'Bike ID', "
+              << "       m.ModelName AS 'Model Name', "
+              << "       CONCAT('RM ', FORMAT(COALESCE(r.HourlyRate, 0.00), 2)) AS 'Rate (RM/hr)', "
+              << "       COALESCE(r.HourlyRate, 0.00) AS RawHourlyRate "
+              << "FROM BIKE b "
+              << "JOIN MODEL m ON b.ModelID = m.ModelID "
+              << "JOIN LOCATION l ON b.LocationID = l.LocationID "
+              << "LEFT JOIN RATE_HISTORY r ON m.ModelID = r.ModelID AND r.EndDate IS NULL "
+              << "WHERE b.LocationID = " << stationID << " ";
+        if (stateFilter != '\0') {
+            query << "AND b.State = " << mysqlpp::quote << std::string(1, stateFilter) << " ";
+        }
+        query << "ORDER BY b.BikeID ASC;";
+    } else {
+        query << "SELECT b.BikeID AS 'Bike ID', "
+              << "       m.ModelName AS 'Model Name', "
+              << "       l.LocationName AS 'Current Location', "
+              << "       CASE b.State "
+              << "           WHEN 'A' THEN 'Available' "
+              << "           WHEN 'I' THEN 'In Use' "
+              << "           WHEN 'L' THEN 'Low Battery' "
+              << "           WHEN 'C' THEN 'Charging' "
+              << "           WHEN 'D' THEN 'Damaged' "
+              << "           WHEN 'R' THEN 'Under Repair' "
+              << "           ELSE b.State "
+              << "       END AS 'State', "
+              << "       b.State AS RawState, "
+              << "       COALESCE(r.HourlyRate, 0.00) AS RawHourlyRate "
+              << "FROM BIKE b "
+              << "JOIN MODEL m ON b.ModelID = m.ModelID "
+              << "JOIN LOCATION l ON b.LocationID = l.LocationID "
+              << "LEFT JOIN RATE_HISTORY r ON m.ModelID = r.ModelID AND r.EndDate IS NULL "
+              << "WHERE 1 = 1 ";
+        if (stateFilter != '\0') {
+            query << "AND b.State = " << mysqlpp::quote << std::string(1, stateFilter) << " ";
+        }
+        query << "ORDER BY b.BikeID ASC;";
     }
-    if (stateFilter != '\0') {
-        query << "AND b.State = " << mysqlpp::quote << std::string(1, stateFilter) << " ";
-    }
-    query << "ORDER BY b.BikeID ASC;";
     return query.store();
 }
 

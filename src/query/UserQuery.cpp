@@ -11,7 +11,19 @@ mysqlpp::StoreQueryResult Query::authenticate(Database& db, const std::string& u
 
 mysqlpp::StoreQueryResult Query::getAllUsers(Database& db) {
     mysqlpp::Query query = db.getConnection().query();
-    query << "SELECT UserID, Name, Email, Username, PhoneNumber, Role FROM USER ORDER BY UserID ASC;";
+    query << "SELECT u.UserID AS 'User ID', "
+          << "       CASE u.Role "
+          << "           WHEN 'S' THEN 'Student' "
+          << "           WHEN 'N' THEN 'Non-Student' "
+          << "           WHEN 'E' THEN 'Staff' "
+          << "           WHEN 'A' THEN 'Admin' "
+          << "           ELSE u.Role "
+          << "       END AS 'Role', "
+          << "       u.Username AS 'Username', "
+          << "       u.Name AS 'Full Name', "
+          << "       u.Email AS 'Email Address' "
+          << "FROM USER u "
+          << "ORDER BY u.UserID ASC;";
     return query.store();
 }
 

@@ -9,10 +9,9 @@ using namespace std;
 
 void UserManagement::viewSelectUser() {
     size_t currentPage = 0;
-    bool running = true;
 
     Util::clearScreen();
-    while (running) {
+    while (true) {
         mysqlpp::StoreQueryResult result;
 
         try {
@@ -24,92 +23,18 @@ void UserManagement::viewSelectUser() {
         }
 
         if (!result || result.empty()) {
-            Util::printDivider(60, '-');
-            cout << "No users registered in the system.\n";
-            Util::printDivider(60, '-');
+            cout << "No users registered in the system.\n\n";
             Util::pause();
             break;
         }
 
-        size_t totalUsers = result.size();
-        size_t totalPages = (totalUsers + Util::PAGE_SIZE - 1) / Util::PAGE_SIZE;
-        if (currentPage >= totalPages) currentPage = totalPages - 1;
-
-        size_t startIndex = currentPage * Util::PAGE_SIZE;
-        size_t endIndex = (startIndex + Util::PAGE_SIZE < totalUsers) ? (startIndex + Util::PAGE_SIZE) : totalUsers;
-
-        // Dynamic column width calculation for current page
-        size_t colId = string("User ID").length();
-        size_t colRole = string("Role").length();
-        size_t colUser = string("Username").length();
-        size_t colName = string("Full Name").length();
-        size_t colEmail = string("Email Address").length();
-
-        for (size_t i = startIndex; i < endIndex; ++i) {
-            if (result[i]["UserID"].length() > colId) colId = result[i]["UserID"].length();
-            if (getRoleDisplayName(result[i]["Role"].c_str()[0]).length() > colRole)
-                colRole = getRoleDisplayName(result[i]["Role"].c_str()[0]).length();
-            if (result[i]["Username"].length() > colUser) colUser = result[i]["Username"].length();
-            if (result[i]["Name"].length() > colName) colName = result[i]["Name"].length();
-            if (result[i]["Email"].length() > colEmail) colEmail = result[i]["Email"].length();
+        int selectedID = Util::paginate(result, currentPage, "ALL USERS", "Select User", "Enter User ID to select (or 0 to cancel): ");
+        if (selectedID <= 0) {
+            break;
         }
 
-        size_t padId    = colId + 2;
-        size_t padRole  = colRole + 2;
-        size_t padUser  = colUser + 2;
-        size_t padName  = colName + 2;
-        size_t padEmail = colEmail;
-
-        size_t tableWidth = padId + padRole + padUser + padName + padEmail;
-        size_t minNavWidth = 66; // "[1] Previous Page | [2] Next Page | [3] Select User | [4] Go Back"
-        int totalWidth = static_cast<int>(tableWidth > minNavWidth ? tableWidth : minNavWidth);
-
-        Util::printHeader("ALL USERS (Page " + to_string(currentPage + 1) + "/" + to_string(totalPages) + ")", totalWidth, '=');
-        cout << left << setw(padId)    << "User ID"
-             << setw(padRole)  << "Role"
-             << setw(padUser)  << "Username"
-             << setw(padName)  << "Full Name"
-             << setw(padEmail) << "Email Address" << "\n";
-        Util::printDivider(totalWidth, '-');
-
-        for (size_t i = startIndex; i < endIndex; ++i) {
-            cout << left << setw(padId)    << result[i]["UserID"]
-                 << setw(padRole)  << getRoleDisplayName(result[i]["Role"].c_str()[0])
-                 << setw(padUser)  << result[i]["Username"]
-                 << setw(padName)  << result[i]["Name"]
-                 << setw(padEmail) << result[i]["Email"] << "\n";
-        }
-        Util::printDivider(totalWidth, '-');
-        cout << "[1] Previous Page | [2] Next Page | [3] Select User | [4] Go Back\n";
-        Util::printDivider(totalWidth, '=');
-
-        switch (Util::getChoice()) {
-            case 1:
-                Util::clearScreen();
-                if (currentPage > 0) {
-                    currentPage--;
-                } else {
-                    cout << "Notice: You are already on the first page.\n\n";
-                }
-                break;
-            case 2:
-                Util::clearScreen();
-                if (currentPage + 1 < totalPages) {
-                    currentPage++;
-                } else {
-                    cout << "Notice: You are already on the last page.\n\n";
-                }
-                break;
-            case 3: {
-                int selectedID = Util::getChoice("Enter User ID to select (or 0 to cancel): ");
-                if (selectedID <= 0) {
-                    Util::clearScreen();
-                    break;
-                }
-
-                Util::clearScreen();
-                bool userSelected = true;
-                while (userSelected) {
+        bool userSelected = true;
+        while (userSelected) {
                     mysqlpp::StoreQueryResult userResult;
                     try {
                         userResult = Query::getUserDetails(db, selectedID);
@@ -353,14 +278,5 @@ void UserManagement::viewSelectUser() {
                     }
                 }
                 Util::clearScreen();
-                break;
-            }
-            case 4:
-                Util::clearScreen();
-                running = false;
-                break;
-            default:
-                Util::invalidChoice();
-        }
     }
 }
