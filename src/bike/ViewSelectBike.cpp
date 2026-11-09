@@ -37,19 +37,20 @@ int BikeManagement::selectBike(int stationID,
         }
 
         int selectedID = Util::paginate(result, currentPage, title, "Select Bike", "Enter Bike ID to select (or 0 to cancel): ", displayColumns);
-        if (selectedID <= 0) {
+        if (selectedID == 0) {
             return 0;
         }
-
-        for (size_t i = 0; i < result.size(); ++i) {
-            if (static_cast<int>(result[i][0]) == selectedID) {
-                if (selectedModelName != nullptr) {
-                    *selectedModelName = result[i]["Model Name"].c_str();
+        if (selectedID > 0) {
+            for (size_t i = 0; i < result.size(); ++i) {
+                if (static_cast<int>(result[i][0]) == selectedID) {
+                    if (selectedModelName != nullptr) {
+                        *selectedModelName = result[i]["Model Name"].c_str();
+                    }
+                    if (hourlyRate != nullptr) {
+                        *hourlyRate = static_cast<double>(result[i]["RawHourlyRate"]);
+                    }
+                    return selectedID;
                 }
-                if (hourlyRate != nullptr) {
-                    *hourlyRate = static_cast<double>(result[i]["RawHourlyRate"]);
-                }
-                return selectedID;
             }
         }
     }

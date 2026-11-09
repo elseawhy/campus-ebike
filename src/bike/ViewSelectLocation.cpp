@@ -29,19 +29,20 @@ int BikeManagement::selectLocation(string* selectedLocationName, int* availableS
         }
 
         int selectedID = Util::paginate(result, currentPage, title, "Select Location", "Enter Location ID to select (or 0 to cancel): ");
-        if (selectedID <= 0) {
+        if (selectedID == 0) {
             return 0;
         }
-
-        for (size_t i = 0; i < result.size(); ++i) {
-            if (static_cast<int>(result[i][0]) == selectedID) {
-                if (selectedLocationName != nullptr) {
-                    *selectedLocationName = result[i][1].c_str();
+        if (selectedID > 0) {
+            for (size_t i = 0; i < result.size(); ++i) {
+                if (static_cast<int>(result[i][0]) == selectedID) {
+                    if (selectedLocationName != nullptr) {
+                        *selectedLocationName = result[i][1].c_str();
+                    }
+                    if (availableSlots != nullptr) {
+                        *availableSlots = static_cast<int>(result[i][4]);
+                    }
+                    return selectedID;
                 }
-                if (availableSlots != nullptr) {
-                    *availableSlots = static_cast<int>(result[i][4]);
-                }
-                return selectedID;
             }
         }
     }

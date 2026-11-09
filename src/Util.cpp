@@ -113,8 +113,14 @@ int Util::paginate(const mysqlpp::StoreQueryResult& result,
     if (minimumNavWidth < 70) minimumNavWidth = 70;
     int totalWidth = static_cast<int>(tableWidth > minimumNavWidth ? tableWidth : minimumNavWidth);
 
+    static string noticeMessage = "";
+
     // Print Header
     clearScreen();
+    if (!noticeMessage.empty()) {
+        cout << noticeMessage << "\n";
+        noticeMessage = "";
+    }
     printHeader(title + " (Page " + to_string(currentPage + 1) + "/" + to_string(totalPages) + ")", totalWidth, '=');
     for (size_t col = 0; col < columnsToDisplay && col < 16; ++col) {
         cout << left << setw(columnWidth[col] + 2) << result.field_name(static_cast<int>(col));
@@ -138,25 +144,22 @@ int Util::paginate(const mysqlpp::StoreQueryResult& result,
 
     switch (getChoice()) {
         case 1:
-            clearScreen();
             if (currentPage > 0) {
                 currentPage--;
             } else {
-                cout << "Notice: You are already on the first page.\n\n";
+                noticeMessage = "Notice: You are already on the first page.\n";
             }
             return -1;
         case 2:
-            clearScreen();
             if (currentPage + 1 < totalPages) {
                 currentPage++;
             } else {
-                cout << "Notice: You are already on the last page.\n\n";
+                noticeMessage = "Notice: You are already on the last page.\n";
             }
             return -1;
         case 3: {
             int selectedID = getChoice(idPrompt.c_str());
             if (selectedID <= 0) {
-                clearScreen();
                 return -1;
             }
             // Check if entered ID exists in column 0
@@ -173,14 +176,13 @@ int Util::paginate(const mysqlpp::StoreQueryResult& result,
                 pause();
                 return -1;
             }
-            clearScreen();
             return selectedID;
         }
         case 4:
             clearScreen();
             return 0;
         default:
-            invalidChoice();
+            noticeMessage = "Invalid choice. Please try again.\n";
             return -1;
     }
 }

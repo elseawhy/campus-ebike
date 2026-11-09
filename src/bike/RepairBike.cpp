@@ -158,12 +158,12 @@ void BikeManagement::repairBike() {
                     }
 
                     int selectedBikeID = Util::paginate(bikeResult, currentPage, damagedTitle, "Start Repair on Bike", "Enter Damaged Bike ID to repair (or 0 to cancel): ", 3);
-                    if (selectedBikeID <= 0) {
+                    if (selectedBikeID == 0) {
                         selectingBike = false;
                         break;
                     }
-
-                    string selectedModel = "";
+                    if (selectedBikeID > 0) {
+                        string selectedModel = "";
                     int existingRepairID = -1;
                     string existingDescription = "";
 
@@ -214,3 +214,4 @@ void BikeManagement::repairBike() {
         }
         }
     }
+}

@@ -29,12 +29,12 @@ void UserManagement::viewSelectUser() {
         }
 
         int selectedID = Util::paginate(result, currentPage, "ALL USERS", "Select User", "Enter User ID to select (or 0 to cancel): ");
-        if (selectedID <= 0) {
+        if (selectedID == 0) {
             break;
         }
-
-        bool userSelected = true;
-        while (userSelected) {
+        if (selectedID > 0) {
+            bool userSelected = true;
+            while (userSelected) {
                     mysqlpp::StoreQueryResult userResult;
                     try {
                         userResult = Query::getUserDetails(db, selectedID);
@@ -278,5 +278,6 @@ void UserManagement::viewSelectUser() {
                     }
                 }
                 Util::clearScreen();
+            }
+        }
     }
-}
