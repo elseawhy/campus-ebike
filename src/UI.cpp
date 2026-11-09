@@ -113,6 +113,7 @@ void UI::mainMenu() {
     } else {
         cout << optionNumber++ << ". Rent a Bike\n";
     }
+    cout << optionNumber++ << ". Rental History\n";
     if (currentRole == 'E' || currentRole == 'A') {
         cout << optionNumber++ << ". Bike Management\n";
     }
@@ -126,13 +127,13 @@ void UI::mainMenu() {
 
     int action = Util::getInput();
     if (currentRole != 'A' && currentRole != 'E') {
-        if (action == 3) action = 7;      // Logout
-        else if (action > 3) action = -1; // Invalid
-    } else if (currentRole == 'E') {
-        if (action == 4) action = 7;      // Logout
+        if (action == 4) action = 8;      // Logout
         else if (action > 4) action = -1; // Invalid
+    } else if (currentRole == 'E') {
+        if (action == 5) action = 8;      // Logout
+        else if (action > 5) action = -1; // Invalid
     } else if (currentRole == 'A') {
-        if (action > 7) action = -1;      // Invalid
+        if (action > 8) action = -1;      // Invalid
     }
 
     switch (action) {
@@ -148,23 +149,29 @@ void UI::mainMenu() {
             }
             break;
         }
-        case 3: {
+        case 3:
+            Util::clearScreen();
+            Util::printHeader("Rental History", 55, '=');
+            cout << "\n[INFO] Rental History feature is under development.\n\n";
+            Util::pause();
+            break;
+        case 4: {
             BikeManagement bikeManagement(db, currentUserID, currentRole);
             bikeManagement.menu();
             break;
         }
-        case 4: {
+        case 5: {
             UserManagement userManagement(db, currentUserID);
             userManagement.menu();
             break;
         }
-        case 5:
+        case 6:
             Report::viewDashboard(db);
             break;
-        case 6:
+        case 7:
             Settings::manageSettings();
             break;
-        case 7:
+        case 8:
             logout();
             return;
         default:
