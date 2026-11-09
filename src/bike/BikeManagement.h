@@ -13,15 +13,18 @@ public:
     void menu();
     int selectLocation(string* selectedLocationName = nullptr, 
                        int* availableSlots = nullptr, 
-                       const string& customHeader = "");
+                       const string& customHeader = "",
+                       size_t* pageTracker = nullptr);
     int selectModel(string* selectedModelName = nullptr, 
                     double* hourlyRate = nullptr, 
-                    const string& customHeader = "");
+                    const string& customHeader = "",
+                    size_t* pageTracker = nullptr);
     int selectBike(int stationID = 0, 
                    char stateFilter = '\0', 
                    string* selectedModelName = nullptr, 
                    double* hourlyRate = nullptr, 
-                   const string& customHeader = "");
+                   const string& customHeader = "",
+                   size_t* pageTracker = nullptr);
 
 private:
     Database& db;

@@ -176,6 +176,7 @@ int Util::paginate(const mysqlpp::StoreQueryResult& result,
                 pause();
                 return -1;
             }
+            clearScreen();
             return selectedID;
         }
         case 4:

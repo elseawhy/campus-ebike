@@ -7,8 +7,12 @@
 
 using namespace std;
 
-int BikeManagement::selectModel(string* selectedModelName, double* hourlyRate, const string& customHeader) {
-    size_t currentPage = 0;
+int BikeManagement::selectModel(string* selectedModelName, 
+                                double* hourlyRate, 
+                                const string& customHeader,
+                                size_t* pageTracker) {
+    size_t localPage = 0;
+    size_t& currentPage = (pageTracker != nullptr) ? *pageTracker : localPage;
     string title = customHeader.empty() ? "BIKE MODELS" : customHeader;
 
     Util::clearScreen();
@@ -49,9 +53,10 @@ int BikeManagement::selectModel(string* selectedModelName, double* hourlyRate, c
 }
 
 void BikeManagement::viewModel() {
+    size_t currentPage = 0;
     while (true) {
         string modelName;
-        int selectedID = selectModel(&modelName, nullptr, "BIKE MODELS");
+        int selectedID = selectModel(&modelName, nullptr, "BIKE MODELS", &currentPage);
         if (selectedID <= 0) {
             break;
         }
@@ -181,6 +186,7 @@ void BikeManagement::viewModel() {
                         cerr << "[ERROR] Query failed: " << exception.what() << "\n\n";
                     }
                     Util::pause();
+                    Util::clearScreen();
                     break;
                 }
                 case 4: {
