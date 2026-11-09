@@ -8,6 +8,7 @@ using namespace std;
 
 
 void BikeManagement::chargeBike() {
+    const size_t pageSize = 10;
     bool inChargeMenu = true;
 
     Util::clearScreen();
@@ -66,11 +67,11 @@ void BikeManagement::chargeBike() {
                         }
 
                         size_t total = bikeRes.size();
-                        size_t totalPages = (total + Util::PAGE_SIZE - 1) / Util::PAGE_SIZE;
+                        size_t totalPages = (total + pageSize - 1) / pageSize;
                         if (curPage >= totalPages) curPage = totalPages - 1;
 
-                        size_t startIdx = curPage * Util::PAGE_SIZE;
-                        size_t endIdx = (startIdx + Util::PAGE_SIZE < total) ? (startIdx + Util::PAGE_SIZE) : total;
+                        size_t startIdx = curPage * pageSize;
+                        size_t endIdx = (startIdx + pageSize < total) ? (startIdx + pageSize) : total;
 
                         Util::printHeader("LOW BATTERY BIKES - " + stationName + " (Page " + to_string(curPage + 1) + "/" + to_string(totalPages) + ")", 68, '=');
                         cout << left << setw(10) << "Bike ID"
@@ -176,11 +177,11 @@ void BikeManagement::chargeBike() {
                         }
 
                         size_t total = bikeRes.size();
-                        size_t totalPages = (total + Util::PAGE_SIZE - 1) / Util::PAGE_SIZE;
+                        size_t totalPages = (total + pageSize - 1) / pageSize;
                         if (curPage >= totalPages) curPage = totalPages - 1;
 
-                        size_t startIdx = curPage * Util::PAGE_SIZE;
-                        size_t endIdx = (startIdx + Util::PAGE_SIZE < total) ? (startIdx + Util::PAGE_SIZE) : total;
+                        size_t startIdx = curPage * pageSize;
+                        size_t endIdx = (startIdx + pageSize < total) ? (startIdx + pageSize) : total;
 
                         Util::printHeader("CHARGING BIKES - " + stationName + " (Page " + to_string(curPage + 1) + "/" + to_string(totalPages) + ")", 68, '=');
                         cout << left << setw(10) << "Bike ID"

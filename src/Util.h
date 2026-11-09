@@ -7,8 +7,6 @@
 
 class Util {
 public:
-    static constexpr size_t PAGE_SIZE = 10;
-
     static void clearScreen();
     static int getChoice(const std::string& prompt = "Enter your choice: ");
     static std::string readLine(const std::string& prompt = "");
@@ -32,6 +30,7 @@ public:
 
 private:
     Util() = delete;
+    static constexpr size_t PAGE_SIZE = 10;
 };
 
 #endif // UTIL_H

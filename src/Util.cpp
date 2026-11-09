@@ -82,6 +82,7 @@ int Util::paginate(const mysqlpp::StoreQueryResult& result,
     size_t columnsToDisplay = (displayColumnCount > 0 && displayColumnCount <= totalColumns)
                               ? displayColumnCount
                               : totalColumns;
+    if (columnsToDisplay > 16) columnsToDisplay = 16;
 
     size_t totalPages = (totalRows + PAGE_SIZE - 1) / PAGE_SIZE;
     if (totalPages == 0) totalPages = 1;
@@ -90,25 +91,20 @@ int Util::paginate(const mysqlpp::StoreQueryResult& result,
     size_t startIndex = currentPage * PAGE_SIZE;
     size_t endIndex = (startIndex + PAGE_SIZE < totalRows) ? (startIndex + PAGE_SIZE) : totalRows;
 
-    // Calculate dynamic column widths (fixed stack array, max 16 columns)
+    // Calculate dynamic column widths and total table width in a single pass
     size_t columnWidth[16] = {0};
-    for (size_t col = 0; col < columnsToDisplay && col < 16; ++col) {
+    size_t tableWidth = 0;
+    for (size_t col = 0; col < columnsToDisplay; ++col) {
         columnWidth[col] = result.field_name(static_cast<int>(col)).length();
-    }
-    for (size_t row = startIndex; row < endIndex; ++row) {
-        for (size_t col = 0; col < columnsToDisplay && col < 16; ++col) {
+        for (size_t row = startIndex; row < endIndex; ++row) {
             size_t cellLength = result[row][col].is_null() ? 1 : result[row][col].length();
             if (cellLength > columnWidth[col]) {
                 columnWidth[col] = cellLength;
             }
         }
-    }
-
-    // Calculate total table width
-    size_t tableWidth = 0;
-    for (size_t col = 0; col < columnsToDisplay && col < 16; ++col) {
         tableWidth += columnWidth[col] + 2;
     }
+
     size_t minimumNavWidth = 26 + actionLabel.length(); // [1] Prev | [2] Next | [3] <actionLabel> | [4] Cancel
     if (minimumNavWidth < 70) minimumNavWidth = 70;
     int totalWidth = static_cast<int>(tableWidth > minimumNavWidth ? tableWidth : minimumNavWidth);
@@ -122,7 +118,7 @@ int Util::paginate(const mysqlpp::StoreQueryResult& result,
         noticeMessage = "";
     }
     printHeader(title + " (Page " + to_string(currentPage + 1) + "/" + to_string(totalPages) + ")", totalWidth, '=');
-    for (size_t col = 0; col < columnsToDisplay && col < 16; ++col) {
+    for (size_t col = 0; col < columnsToDisplay; ++col) {
         cout << left << setw(columnWidth[col] + 2) << result.field_name(static_cast<int>(col));
     }
     cout << "\n";
@@ -130,9 +126,9 @@ int Util::paginate(const mysqlpp::StoreQueryResult& result,
 
     // Print Rows
     for (size_t row = startIndex; row < endIndex; ++row) {
-        for (size_t col = 0; col < columnsToDisplay && col < 16; ++col) {
-            string cellValue = result[row][col].is_null() ? "-" : result[row][col].c_str();
-            cout << left << setw(columnWidth[col] + 2) << cellValue;
+        for (size_t col = 0; col < columnsToDisplay; ++col) {
+            cout << left << setw(columnWidth[col] + 2) 
+                 << (result[row][col].is_null() ? "-" : result[row][col].c_str());
         }
         cout << "\n";
     }
