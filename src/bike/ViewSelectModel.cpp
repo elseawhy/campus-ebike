@@ -81,13 +81,12 @@ void BikeManagement::viewModel() {
 
             modelName = modelResult[0]["ModelName"].c_str();
             double currentRate = static_cast<double>(modelResult[0]["HourlyRate"]);
-            string effectiveDate = modelResult[0]["StartDate"].is_null() ? "N/A" : modelResult[0]["StartDate"].c_str();
 
             Util::printHeader("Selected Model: " + modelName, 55, '=');
             cout << "Model ID:       #" << selectedID << "\n";
             cout << "Model Name:     " << modelName << "\n";
             cout << "Current Rate:   RM " << fixed << setprecision(2) << currentRate << " / hour\n";
-            cout << "Effective Date: " << effectiveDate << "\n";
+            cout << "Effective Date: " << (modelResult[0]["StartDate"].is_null() ? "N/A" : modelResult[0]["StartDate"].c_str()) << "\n";
             Util::printDivider(55, '-');
             int optionNumber = 1;
             if (currentRole == 'A') {
@@ -101,11 +100,10 @@ void BikeManagement::viewModel() {
             cout << optionNumber++ << ". Return to Model List\n";
             Util::printDivider(55, '=');
 
-            int choice = Util::getChoice();
-            int action = choice;
+            int action = Util::getChoice();
             if (currentRole != 'A') {
-                if (choice == 1) action = 3;      // View Rate History
-                else if (choice == 2) action = 5; // Return to Model List
+                if (action == 1) action = 3;      // View Rate History
+                else if (action == 2) action = 5; // Return to Model List
                 else action = -1;
             }
 

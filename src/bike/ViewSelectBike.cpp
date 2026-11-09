@@ -84,13 +84,11 @@ void BikeManagement::viewSelectBike() {
                 break;
             }
 
-            string modelName = bikeResult[0]["ModelName"].c_str();
-            string locationName = bikeResult[0]["LocationName"].c_str();
             char currentState = bikeResult[0]["State"].c_str()[0];
 
             Util::printHeader("Selected Bike #" + to_string(selectedID), 55, '=');
-            cout << "Model:            " << modelName << "\n";
-            cout << "Current Location: " << locationName << "\n";
+            cout << "Model:            " << bikeResult[0]["ModelName"] << "\n";
+            cout << "Current Location: " << bikeResult[0]["LocationName"] << "\n";
             cout << "Current State:    " << getStateDisplayName(currentState) << " (" << currentState << ")\n";
             Util::printDivider(55, '-');
             int optionNumber = 1;
@@ -102,11 +100,10 @@ void BikeManagement::viewSelectBike() {
             cout << optionNumber++ << ". Return to Bike List\n";
             Util::printDivider(55, '=');
 
-            int choice = Util::getChoice();
-            int action = choice;
+            int action = Util::getChoice();
             if (currentRole != 'A') {
-                if (choice == 3) action = 4;      // Return to Bike List
-                else if (choice > 3) action = -1; // Invalid choice
+                if (action == 3) action = 4;      // Return to Bike List
+                else if (action > 3) action = -1; // Invalid choice
             }
 
             switch (action) {

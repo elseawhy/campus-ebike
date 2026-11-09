@@ -89,14 +89,13 @@ void BikeManagement::viewLocation() {
             locationName = locationResult[foundIndex][1].c_str();
             int capacity = static_cast<int>(locationResult[foundIndex][2]);
             int parkedBikes = static_cast<int>(locationResult[foundIndex][3]);
-            int freeSlots = static_cast<int>(locationResult[foundIndex][4]);
 
             Util::printHeader("Selected Location: " + locationName, 55, '=');
             cout << "Location ID:   #" << selectedID << "\n";
             cout << "Location Name: " << locationName << "\n";
             cout << "Dock Capacity: " << capacity << " bike(s)\n";
             cout << "Parked Bikes:  " << parkedBikes << " bike(s)\n";
-            cout << "Free Slots:    " << freeSlots << " slot(s)\n";
+            cout << "Free Slots:    " << locationResult[foundIndex][4] << " slot(s)\n";
             Util::printDivider(55, '-');
             int optionNumber = 1;
             cout << optionNumber++ << ". View Bikes at Location\n";
@@ -108,11 +107,10 @@ void BikeManagement::viewLocation() {
             cout << optionNumber++ << ". Return to Location List\n";
             Util::printDivider(55, '=');
 
-            int choice = Util::getChoice();
-            int action = choice;
+            int action = Util::getChoice();
             if (currentRole != 'A') {
-                if (choice == 2) action = 5;      // Return to Location List
-                else if (choice > 2) action = -1; // Invalid choice
+                if (action == 2) action = 5;      // Return to Location List
+                else if (action > 2) action = -1; // Invalid choice
             }
 
             switch (action) {

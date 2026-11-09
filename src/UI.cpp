@@ -122,14 +122,13 @@ void UI::mainMenu() {
     cout << optionNumber++ << ". Logout\n";
     Util::printDivider(55, '=');
 
-    int choice = Util::getChoice();
-    int action = choice;
+    int action = Util::getChoice();
     if (currentRole != 'A' && currentRole != 'E') {
-        if (choice == 3) action = 5;      // Logout
-        else if (choice > 3) action = -1; // Invalid
+        if (action == 3) action = 5;      // Logout
+        else if (action > 3) action = -1; // Invalid
     } else if (currentRole == 'E') {
-        if (choice == 4) action = 5;      // Logout
-        else if (choice > 4) action = -1; // Invalid
+        if (action == 4) action = 5;      // Logout
+        else if (action > 4) action = -1; // Invalid
     }
 
     switch (action) {
