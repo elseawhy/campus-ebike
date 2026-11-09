@@ -12,6 +12,8 @@ int BikeManagement::selectBike(int stationID,
                                double* hourlyRate, 
                                const string& customHeader) {
     size_t currentPage = 0;
+    string title = customHeader.empty() ? "ALL BIKES" : customHeader;
+    size_t displayColumns = (stationID > 0) ? 3 : 4;
 
     Util::clearScreen();
     while (true) {
@@ -34,8 +36,6 @@ int BikeManagement::selectBike(int stationID,
             return 0;
         }
 
-        string title = customHeader.empty() ? "ALL BIKES" : customHeader;
-        size_t displayColumns = (stationID > 0) ? 3 : 4;
         int selectedID = Util::paginate(result, currentPage, title, "Select Bike", "Enter Bike ID to select (or 0 to cancel): ", displayColumns);
         if (selectedID <= 0) {
             return 0;

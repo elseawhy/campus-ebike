@@ -138,6 +138,7 @@ void BikeManagement::repairBike() {
                 bool selectingBike = true;
 
                 Util::clearScreen();
+                string damagedTitle = "DAMAGED BIKES - " + stationName;
                 while (selectingBike) {
                     mysqlpp::StoreQueryResult bikeResult;
                     try {
@@ -156,7 +157,7 @@ void BikeManagement::repairBike() {
                         break;
                     }
 
-                    int selectedBikeID = Util::paginate(bikeResult, currentPage, "DAMAGED BIKES - " + stationName, "Start Repair on Bike", "Enter Damaged Bike ID to repair (or 0 to cancel): ", 3);
+                    int selectedBikeID = Util::paginate(bikeResult, currentPage, damagedTitle, "Start Repair on Bike", "Enter Damaged Bike ID to repair (or 0 to cancel): ", 3);
                     if (selectedBikeID <= 0) {
                         selectingBike = false;
                         break;

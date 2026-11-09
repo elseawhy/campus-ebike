@@ -9,6 +9,7 @@ using namespace std;
 
 int BikeManagement::selectModel(string* selectedModelName, double* hourlyRate, const string& customHeader) {
     size_t currentPage = 0;
+    string title = customHeader.empty() ? "BIKE MODELS" : customHeader;
 
     Util::clearScreen();
     while (true) {
@@ -27,7 +28,6 @@ int BikeManagement::selectModel(string* selectedModelName, double* hourlyRate, c
             return 0;
         }
 
-        string title = customHeader.empty() ? "BIKE MODELS" : customHeader;
         int selectedID = Util::paginate(result, currentPage, title, "Select Model", "Enter Model ID to select (or 0 to cancel): ", 4);
         if (selectedID <= 0) {
             return 0;

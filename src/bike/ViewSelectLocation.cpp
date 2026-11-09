@@ -9,6 +9,7 @@ using namespace std;
 
 int BikeManagement::selectLocation(string* selectedLocationName, int* availableSlots, const string& customHeader) {
     size_t currentPage = 0;
+    string title = customHeader.empty() ? ((currentRole == 'A') ? "LOCATIONS" : "CAMPUS LOCATIONS") : customHeader;
 
     Util::clearScreen();
     while (true) {
@@ -27,7 +28,6 @@ int BikeManagement::selectLocation(string* selectedLocationName, int* availableS
             return 0;
         }
 
-        string title = customHeader.empty() ? ((currentRole == 'A') ? "LOCATIONS" : "CAMPUS LOCATIONS") : customHeader;
         int selectedID = Util::paginate(result, currentPage, title, "Select Location", "Enter Location ID to select (or 0 to cancel): ");
         if (selectedID <= 0) {
             return 0;
