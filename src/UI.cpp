@@ -6,8 +6,6 @@
 #include "Util.h"
 #include <iostream>
 
-
-
 UI::UI(Database& db) 
     : db(db), loggedIn(false), currentUserID(-1), currentRole('\0'), currentUserName("") {}
 

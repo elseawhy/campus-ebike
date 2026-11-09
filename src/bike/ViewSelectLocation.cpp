@@ -146,7 +146,6 @@ void BikeManagement::viewLocation() {
                     Util::clearScreen();
                     cout << "Current Name: " << locationName << "\n";
                     string newName = Util::readLine("Enter new Location Name (or 0 to cancel): ");
-
                     if (!newName.empty() && newName != "0") {
                         try {
                             if (Query::locationExists(db, newName)) {

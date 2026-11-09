@@ -108,7 +108,6 @@ void BikeManagement::viewModel() {
                     Util::clearScreen();
                     cout << "Current Name: " << modelName << "\n";
                     string newName = Util::readLine("Enter new Model Name (or 0 to cancel): ");
-
                     if (!newName.empty() && newName != "0") {
                         try {
                             Query::updateModelName(db, selectedID, newName);

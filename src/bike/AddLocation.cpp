@@ -10,7 +10,6 @@ void BikeManagement::addLocation() {
     Util::printHeader("Add New Campus Location", 55, '=');
 
     string locationName = Util::readLine("Enter Location Name (or 0 to cancel): ");
-
     if (locationName.empty() || locationName == "0") {
         Util::clearScreen();
         cout << "Add Location cancelled.\n\n";

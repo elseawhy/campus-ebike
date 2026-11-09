@@ -6,7 +6,6 @@
 
 using namespace std;
 
-
 void BikeManagement::addBike() {
     Util::clearScreen();
 

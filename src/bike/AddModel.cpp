@@ -11,7 +11,6 @@ void BikeManagement::addModel() {
     Util::printHeader("Add New Bike Model", 55, '=');
 
     string modelName = Util::readLine("Enter Model Name (or 0 to cancel): ");
-
     if (modelName.empty() || modelName == "0") {
         Util::clearScreen();
         cout << "Add Model cancelled.\n\n";
