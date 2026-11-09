@@ -3,6 +3,7 @@
 #include "Util.h"
 #include <iostream>
 #include <iomanip>
+#include <string>
 #include <ctime>
 
 using namespace std;
@@ -44,15 +45,16 @@ void Report::viewDashboard(Database& db) {
         cout << "    Active Rentals Now:      " << data.activeRentals << " bike(s) currently on the road\n";
         cout << "    Fleet Size:              " << data.totalBikes << " bike(s) across "
              << data.totalStations << " station(s) (Total Capacity: " << data.totalCapacity << ")\n";
-        cout << "    Fleet Status:            Available: " << data.availableBikes
-             << " | In Use: " << data.inUseBikes
-             << " | Charging: " << data.chargingBikes
-             << " | Low Battery: " << data.lowBatteryBikes
-             << " | Damaged: " << data.damagedBikes;
-        if (data.underRepairBikes > 0) {
-            cout << " | Under Repair: " << data.underRepairBikes;
-        }
-        cout << "\n\n";
+        string availStr = "Available: " + to_string(data.availableBikes);
+        string chargingStr = "Charging: " + to_string(data.chargingBikes);
+        string damagedStr = "Damaged: " + to_string(data.damagedBikes);
+
+        cout << "    Fleet Status:            " << left << setw(17) << availStr
+             << " | In Use: " << data.inUseBikes << "\n";
+        cout << "                             " << left << setw(17) << chargingStr
+             << " | Low Battery: " << data.lowBatteryBikes << "\n";
+        cout << "                             " << left << setw(17) << damagedStr
+             << " | Under Repair: " << data.underRepairBikes << right << "\n\n";
 
         // 3. MOST POPULAR BIKE MODELS
         cout << "  MOST POPULAR BIKE MODELS\n";
