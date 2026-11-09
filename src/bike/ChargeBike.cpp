@@ -42,7 +42,7 @@ void BikeManagement::chargeBike() {
             cout << "6. Return to Bike Management\n";
             Util::printDivider(60, '=');
 
-            switch (Util::getChoice()) {
+            switch (Util::getInput()) {
                 case 1: {
                     // Plug In Individual Bike ('L' -> 'C')
                     while (true) {

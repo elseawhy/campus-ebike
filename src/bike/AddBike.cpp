@@ -40,7 +40,7 @@ void BikeManagement::addBike() {
     cout << "Available Slots : " << availableSlots << " bike(s)\n";
     Util::printDivider(60, '-');
 
-    int quantity = Util::getChoice("Enter amount of bikes to add (1 - " + to_string(availableSlots) + ", or 0 to cancel): ");
+    int quantity = Util::getInput("Enter amount of bikes to add (1 - " + to_string(availableSlots) + ", or 0 to cancel): ");
     if (quantity <= 0) {
         Util::clearScreen();
         cout << "Add Bike cancelled.\n\n";

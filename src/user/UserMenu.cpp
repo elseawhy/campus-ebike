@@ -50,7 +50,7 @@ void UserManagement::menu() {
         cout << "3. Return to Main Menu\n";
         Util::printDivider(68, '=');
 
-        switch (Util::getChoice()) {
+        switch (Util::getInput()) {
             case 1:
                 viewSelectUser();
                 Util::clearScreen();

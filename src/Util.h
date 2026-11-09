@@ -2,14 +2,32 @@
 #define UTIL_H
 
 #include <mysql++/mysql++.h>
+#include <iostream>
+#include <limits>
 #include <string>
 #include <cstddef>
+#include <cstdlib>
 
 class Util {
 public:
     static void clearScreen();
-    static int getChoice(const std::string& prompt = "Enter your choice: ");
-    static double getDouble(const std::string& prompt = "Enter value: ");
+
+    template <typename T = int>
+    static T getInput(const std::string& prompt = "Enter your choice: ") {
+        if (!prompt.empty()) {
+            std::cout << prompt;
+        }
+        T value{};
+        if (!(std::cin >> value)) {
+            if (std::cin.eof()) std::exit(0);
+            std::cin.clear();
+            std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+            return T{-1};
+        }
+        std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+        return value;
+    }
+
     static std::string readLine(const std::string& prompt = "");
     static bool confirm(const std::string& prompt);
     static void invalidChoice();

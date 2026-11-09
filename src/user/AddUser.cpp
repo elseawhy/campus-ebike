@@ -154,7 +154,7 @@ void UserManagement::addUser() {
     cout << "  [3] Staff (E)\n";
     cout << "  [4] Admin (A)\n";
     cout << "  [5] Cancel\n";
-    int roleChoice = Util::getChoice("Choice: ");
+    int roleChoice = Util::getInput("Choice: ");
 
     char roleChar = (roleChoice == 1) ? 'S' : (roleChoice == 2) ? 'N' : (roleChoice == 3) ? 'E' : (roleChoice == 4) ? 'A' : '\0';
 

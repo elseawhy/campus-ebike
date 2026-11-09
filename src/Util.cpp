@@ -13,36 +13,6 @@ void Util::clearScreen() {
 #endif
 }
 
-int Util::getChoice(const string& prompt) {
-    if (!prompt.empty()) {
-        cout << prompt;
-    }
-    int choice;
-    if (!(cin >> choice)) {
-        if (cin.eof()) exit(0);
-        cin.clear();
-        cin.ignore(numeric_limits<streamsize>::max(), '\n');
-        return -1;
-    }
-    cin.ignore(numeric_limits<streamsize>::max(), '\n');
-    return choice;
-}
-
-double Util::getDouble(const string& prompt) {
-    if (!prompt.empty()) {
-        cout << prompt;
-    }
-    double value;
-    if (!(cin >> value)) {
-        if (cin.eof()) exit(0);
-        cin.clear();
-        cin.ignore(numeric_limits<streamsize>::max(), '\n');
-        return -1.0;
-    }
-    cin.ignore(numeric_limits<streamsize>::max(), '\n');
-    return value;
-}
-
 string Util::readLine(const string& prompt) {
     if (!prompt.empty()) {
         cout << prompt;
@@ -160,7 +130,7 @@ int Util::paginate(const mysqlpp::StoreQueryResult& result,
     cout << "[1] Previous Page | [2] Next Page | [3] " << actionLabel << " | [4] Cancel\n";
     printDivider(totalWidth, '=');
 
-    switch (getChoice()) {
+    switch (getInput()) {
         case 1:
             if (currentPage > 0) {
                 currentPage--;
@@ -176,7 +146,7 @@ int Util::paginate(const mysqlpp::StoreQueryResult& result,
             }
             return -1;
         case 3: {
-            int selectedID = getChoice(idPrompt.c_str());
+            int selectedID = getInput(idPrompt);
             if (selectedID <= 0) {
                 return -1;
             }

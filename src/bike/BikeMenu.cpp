@@ -82,7 +82,7 @@ void BikeManagement::menu() {
         cout << optionNumber++ << ". Return to Main Menu\n";
         Util::printDivider(75, '=');
 
-        int action = Util::getChoice();
+        int action = Util::getInput();
         if (currentRole != 'A') {
             if (action == 6) action = 7;
             else if (action == 7) action = 9;

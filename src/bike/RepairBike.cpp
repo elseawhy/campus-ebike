@@ -53,14 +53,14 @@ void BikeManagement::repairBike() {
             cout << "3. Go Back\n";
             Util::printDivider(58, '=');
 
-            switch (Util::getChoice()) {
+            switch (Util::getInput()) {
                 case 1: {
                     Util::clearScreen();
                     Util::printHeader("Enter Repair Cost", 50, '-');
                     if (hasRepairCost) {
                         cout << "Current Cost: RM " << fixed << setprecision(2) << repairCost << "\n\n";
                     }
-                    double inputCost = Util::getDouble("Enter repair cost in RM (e.g. 15.50 or 0 for free): ");
+                    auto inputCost = Util::getInput<double>("Enter repair cost in RM (e.g. 15.50 or 0 for free): ");
                     if (inputCost < 0.0) {
                         Util::clearScreen();
                         cout << "[ERROR] Invalid amount entered.\n\n";

@@ -54,7 +54,7 @@ void UserManagement::manageProfile(Database& db, int userID, string& currentUser
         cout << optionNumber++ << ". Return to Main Menu\n";
         Util::printDivider(55, '=');
 
-        int action = Util::getChoice();
+        int action = Util::getInput();
         if (isStudent && action >= 3) {
             action = (action <= 5) ? (action + 1) : -1;
         }

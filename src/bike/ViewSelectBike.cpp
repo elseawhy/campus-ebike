@@ -100,7 +100,7 @@ void BikeManagement::viewSelectBike() {
             cout << optionNumber++ << ". Return to Bike List\n";
             Util::printDivider(55, '=');
 
-            int action = Util::getChoice();
+            int action = Util::getInput();
             if (currentRole != 'A') {
                 if (action == 3) action = 4;      // Return to Bike List
                 else if (action > 3) action = -1; // Invalid choice
@@ -133,7 +133,7 @@ void BikeManagement::viewSelectBike() {
                     cout << "  [4] Damaged (D)\n";
                     cout << "  [5] Cancel\n";
 
-                    int stateChoice = Util::getChoice("Choice: ");
+                    int stateChoice = Util::getInput("Choice: ");
                     char newState = (stateChoice == 1) ? 'A' : (stateChoice == 2) ? 'L' : (stateChoice == 3) ? 'C' : (stateChoice == 4) ? 'D' : '\0';
                     if (newState != '\0') {
                         try {

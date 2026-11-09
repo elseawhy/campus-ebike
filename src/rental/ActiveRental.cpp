@@ -73,7 +73,7 @@ void RentalManagement::activeRental() {
     cout << "2. Return to Main Menu\n";
     Util::printDivider(60, '=');
 
-    switch (Util::getChoice()) {
+    switch (Util::getInput()) {
         case 1: {
             // Select Drop-off Station
             BikeManagement bikeManagement(db, currentUserID, currentRole);

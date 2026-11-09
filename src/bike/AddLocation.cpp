@@ -30,7 +30,7 @@ void BikeManagement::addLocation() {
         return;
     }
 
-    int capacity = Util::getChoice("Enter Docking Capacity (e.g. 20, or 0 to cancel): ");
+    int capacity = Util::getInput("Enter Docking Capacity (e.g. 20, or 0 to cancel): ");
     if (capacity <= 0) {
         Util::clearScreen();
         cout << "Add Location cancelled.\n\n";

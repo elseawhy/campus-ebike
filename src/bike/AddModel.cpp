@@ -31,7 +31,7 @@ void BikeManagement::addModel() {
         return;
     }
 
-    double hourlyRate = Util::getDouble("Enter Initial Hourly Rate in RM (e.g., 3.50, or 0 to cancel): ");
+    auto hourlyRate = Util::getInput<double>("Enter Initial Hourly Rate in RM (e.g., 3.50, or 0 to cancel): ");
     if (hourlyRate <= 0.0) {
         Util::clearScreen();
         cout << "Add Model cancelled.\n\n";

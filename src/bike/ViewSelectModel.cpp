@@ -95,7 +95,7 @@ void BikeManagement::viewModel() {
             cout << optionNumber++ << ". Return to Model List\n";
             Util::printDivider(55, '=');
 
-            int action = Util::getChoice();
+            int action = Util::getInput();
             if (currentRole != 'A') {
                 if (action == 1) action = 3;      // View Rate History
                 else if (action == 2) action = 5; // Return to Model List
@@ -127,7 +127,7 @@ void BikeManagement::viewModel() {
                     // Update Hourly Rate (Admin Only, Effective dating)
                     Util::clearScreen();
                     cout << "Current Rate: RM " << fixed << setprecision(2) << currentRate << " / hour\n";
-                    double newRate = Util::getDouble("Enter new Hourly Rate in RM (e.g. 6.00, or 0 to cancel): ");
+                    auto newRate = Util::getInput<double>("Enter new Hourly Rate in RM (e.g. 6.00, or 0 to cancel): ");
                     if (newRate <= 0.0) {
                         Util::clearScreen();
                         cout << "Rate update cancelled.\n\n";

@@ -74,7 +74,7 @@ void UserManagement::viewSelectUser() {
                     cout << "8. Return to User List\n";
                     Util::printDivider(65, '=');
 
-                    int userChoice = Util::getChoice();
+                    int userChoice = Util::getInput();
                     if (userChoice == 1) {
                         // Update User Role
                         Util::clearScreen();
@@ -86,7 +86,7 @@ void UserManagement::viewSelectUser() {
                         cout << "  [3] Staff (E)\n";
                         cout << "  [4] Admin (A)\n";
                         cout << "  [5] Cancel\n";
-                        int roleChoice = Util::getChoice("Choice: ");
+                        int roleChoice = Util::getInput("Choice: ");
 
                         char newRole = '\0';
                         if (roleChoice == 1) newRole = 'S';

@@ -106,7 +106,7 @@ void BikeManagement::viewLocation() {
             cout << optionNumber++ << ". Return to Location List\n";
             Util::printDivider(55, '=');
 
-            int action = Util::getChoice();
+            int action = Util::getInput();
             if (currentRole != 'A') {
                 if (action == 2) action = 5;      // Return to Location List
                 else if (action > 2) action = -1; // Invalid choice
@@ -172,7 +172,7 @@ void BikeManagement::viewLocation() {
                     Util::clearScreen();
                     cout << "Location: " << locationName << "\n";
                     cout << "Current Capacity: " << capacity << " bike(s) (" << parkedBikes << " currently parked)\n";
-                    int newCapacity = Util::getChoice("Enter new Capacity (minimum " + to_string(parkedBikes) + ", or 0 to cancel): ");
+                    int newCapacity = Util::getInput("Enter new Capacity (minimum " + to_string(parkedBikes) + ", or 0 to cancel): ");
                     if (newCapacity <= 0) {
                         Util::clearScreen();
                     } else if (newCapacity < parkedBikes) {

@@ -35,7 +35,7 @@ void UI::authMenu() {
     cout << "3. Exit\n";
     Util::printDivider(50, '=');
 
-    switch (Util::getChoice()) {
+    switch (Util::getInput()) {
         case 1:
             login();
             break;
@@ -122,7 +122,7 @@ void UI::mainMenu() {
     cout << optionNumber++ << ". Logout\n";
     Util::printDivider(55, '=');
 
-    int action = Util::getChoice();
+    int action = Util::getInput();
     if (currentRole != 'A' && currentRole != 'E') {
         if (action == 3) action = 5;      // Logout
         else if (action > 3) action = -1; // Invalid
