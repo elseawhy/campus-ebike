@@ -10,11 +10,11 @@
 #include <custom_conf.h>
 #else
 #define PROTOCOL_VERSION		10
-#define MARIADB_CLIENT_VERSION_STR	"10.11.19"
-#define MARIADB_BASE_VERSION		"mariadb-10.11"
-#define MARIADB_VERSION_ID		101119
+#define MARIADB_CLIENT_VERSION_STR	"13.0.2"
+#define MARIADB_BASE_VERSION		"mariadb-13.0"
+#define MARIADB_VERSION_ID		130002
 #define MARIADB_PORT	        	3306
-#define MARIADB_UNIX_ADDR               "/tmp/mysql.sock"
+#define MARIADB_UNIX_ADDR               "/run/mysqld/mysqld.sock"
 #ifndef MYSQL_UNIX_ADDR
 #define MYSQL_UNIX_ADDR MARIADB_UNIX_ADDR
 #endif
@@ -23,14 +23,14 @@
 #endif
 
 #define MYSQL_CONFIG_NAME               "my"
-#define MYSQL_VERSION_ID                101119
-#define MYSQL_SERVER_VERSION            "10.11.19-MariaDB"
+#define MYSQL_VERSION_ID                130002
+#define MYSQL_SERVER_VERSION            "13.0.2-MariaDB"
 
-#define MARIADB_PACKAGE_VERSION "3.3.20"
-#define MARIADB_PACKAGE_VERSION_ID 30320
-#define MARIADB_SYSTEM_TYPE "Windows"
-#define MARIADB_MACHINE_TYPE "AMD64"
-#define MARIADB_PLUGINDIR "C:/Program Files/MySQL/lib/plugin"
+#define MARIADB_PACKAGE_VERSION "3.4.10"
+#define MARIADB_PACKAGE_VERSION_ID 30410
+#define MARIADB_SYSTEM_TYPE "Linux"
+#define MARIADB_MACHINE_TYPE "x86_64"
+#define MARIADB_PLUGINDIR "/usr/lib/mysql/plugin"
 
 /* mysqld compile time options */
 #ifndef MYSQL_CHARSET
@@ -39,6 +39,6 @@
 #endif
 
 /* Source information */
-#define CC_SOURCE_REVISION ""
+#define CC_SOURCE_REVISION "8153da40fe720b1d25db12aa3f993918da15bd3b"
 
 #endif /* _mariadb_version_h_ */
