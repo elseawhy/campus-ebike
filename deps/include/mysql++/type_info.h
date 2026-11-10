@@ -50,7 +50,7 @@ class MYSQLPP_EXPORT mysql_ti_sql_type_info_lookup;
 class MYSQLPP_EXPORT mysql_ti_sql_type_info
 {
 public:
-#if __cplusplus >= 201103L
+#if MYSQLPP_CPLUSPLUS >= 201103L
 	// Do not allow copy by assignment.  (C++11+ version.)
 	mysql_ti_sql_type_info& operator=(const mysql_ti_sql_type_info&) =
 			delete;
@@ -67,7 +67,7 @@ private:
 	friend class mysql_type_info;
 	friend class mysql_ti_sql_type_info_lookup;
 
-#if __cplusplus < 201103L
+#if MYSQLPP_CPLUSPLUS < 201103L
 	// Pre-C++11 alternative to no-assign declaration above.
 	mysql_ti_sql_type_info& operator=(
 			const mysql_ti_sql_type_info& b);

@@ -59,7 +59,7 @@ public:
 	/// ConnectionPool::grab(), but we can call safe_grab() instead.
 	explicit ScopedConnection(ConnectionPool& pool, bool safe = false);
 
-#if __cplusplus >= 201103L
+#if MYSQLPP_CPLUSPLUS >= 201103L
 	// ScopedConnection objects cannot be copied.  We want them to be
 	// tightly scoped to their use point, not put in containers or
 	// passed around promiscuously.
@@ -83,7 +83,7 @@ public:
 	operator void*() const { return connection_; }
 
 private:
-#if __cplusplus < 201103L
+#if MYSQLPP_CPLUSPLUS < 201103L
 	// Pre C++11 alternative to no-copies ctors above.
 	ScopedConnection(const ScopedConnection& no_copies);
 	const ScopedConnection& operator=(const ScopedConnection& no_copies);
