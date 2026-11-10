@@ -7,3 +7,20 @@ obj/
 campus_ebike
 campus_ebike.exe
 
+# Visual Studio & Windows Build Artifacts
+.vs/
+x64/
+x86/
+Debug/
+Release/
+*.vcxproj.user
+*.user
+*.suo
+*.pdb
+*.idb
+*.ilk
+*.tlog
+*.log
+*.obj
+
+
