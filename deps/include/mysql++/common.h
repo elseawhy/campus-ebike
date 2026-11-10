@@ -52,8 +52,16 @@
 	// Windows compiler support.  Tested with Microsoft Visual C++,
 	// Borland C++ Builder, and MinGW GCC.
 
-	// Don't let windows.h (via Connector/C) #define min/max
-	#define NOMINMAX
+	// Don't let windows.h define min/max
+	#ifndef NOMINMAX
+	#	define NOMINMAX
+	#endif
+	#ifndef WIN32_LEAN_AND_MEAN
+	#	define WIN32_LEAN_AND_MEAN
+	#endif
+	#include <winsock2.h>
+	#include <ws2tcpip.h>
+	#include <windows.h>
 
 	// Stuff for Visual C++ only
 #	if defined(_MSC_VER)

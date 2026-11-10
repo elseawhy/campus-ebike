@@ -11,15 +11,19 @@ deps/
 ├── bin/
 │   └── x64/
 │       ├── libmariadb.dll       # MariaDB C Connector 64-bit runtime DLL
-│       └── libmysql.dll         # Compatibility alias
+│       ├── libmysql.dll         # Compatibility alias
+│       └── mysqlpp.dll          # MySQL++ 64-bit runtime DLL
 ├── include/
 │   ├── mysql/                   # MariaDB / MySQL C Connector headers (mysql.h, etc.)
 │   └── mysql++/                 # MySQL++ C++ wrapper headers (mysql++.h, etc.)
-└── lib/
-    └── x64/
-        ├── libmariadb.lib       # MariaDB import library
-        ├── libmysql.lib         # Compatibility alias
-        └── mariadbclient.lib    # MariaDB static client library
+├── lib/
+│   └── x64/
+│       ├── libmariadb.lib       # MariaDB import library
+│       ├── libmysql.lib         # Compatibility alias
+│       ├── mariadbclient.lib    # MariaDB static client library
+│       └── mysqlpp.lib          # MySQL++ import library
+└── mysqlpp/                     # Full MySQL++ C++ sources and headers
+    └── src/
 ```
 
 ---
