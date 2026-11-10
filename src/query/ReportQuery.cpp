@@ -160,7 +160,7 @@ ReportData Query::generateReport(Database& db, ReportPeriod period) {
             }
         }
 
-    } catch (const mysqlpp::Exception& exception) {
+    } catch (const mysqlpp::Exception&) {
         // Fall back gracefully with partial/zeroed data on query error
     }
 
