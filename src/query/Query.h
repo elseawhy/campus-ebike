@@ -67,6 +67,15 @@ struct BikeDashboardStats {
     int totalCapacity = 0;
 };
 
+struct UserRentalSummary {
+    int totalCompletedRides = 0;
+    bool hasLastRide = false;
+    int lastBikeID = 0;
+    std::string lastModelName;
+    int lastMinutes = 0;
+    double lastFee = 0.0;
+};
+
 class Query {
 public:
     // --- User Queries (implemented in UserQuery.cpp) ---
@@ -85,6 +94,7 @@ public:
     static bool verifyPassword(Database& db, int userID, const std::string& password);
     static void checkUserDependencies(Database& db, int userID, int& activeRentals, int& activeRepairs);
     static void deleteUser(Database& db, int userID);
+    static int countTotalUsers(Database& db);
 
     // --- Model & Pricing Queries (implemented in ModelQuery.cpp) ---
     static mysqlpp::StoreQueryResult getAllModelsWithRates(Database& db);
@@ -128,6 +138,7 @@ public:
     static mysqlpp::StoreQueryResult getActiveRentalForUser(Database& db, int userID);
     static int createRental(Database& db, int userID, int bikeID);
     static void returnBike(Database& db, int rentalID, int bikeID, int dropOffStationID, char newState = 'L');
+    static UserRentalSummary getUserRentalSummary(Database& db, int userID, char role);
 
     // --- Report & Analytics Queries (implemented in ReportQuery.cpp) ---
     static ReportData generateReport(Database& db, ReportPeriod period);

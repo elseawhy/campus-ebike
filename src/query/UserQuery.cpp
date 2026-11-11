@@ -143,3 +143,15 @@ void Query::deleteUser(Database& db, int userID) {
     query << "DELETE FROM USER WHERE UserID = " << userID << ";";
     query.execute();
 }
+
+int Query::countTotalUsers(Database& db) {
+    try {
+        mysqlpp::Query query = db.getConnection().query();
+        query << "SELECT COUNT(*) AS total FROM USER;";
+        mysqlpp::StoreQueryResult res = query.store();
+        if (res && !res.empty()) {
+            return static_cast<int>(res[0]["total"]);
+        }
+    } catch (...) {}
+    return 0;
+}

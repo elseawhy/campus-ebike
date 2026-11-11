@@ -7,6 +7,7 @@
 #include "query/Query.h"
 #include "Util.h"
 #include <iostream>
+#include <iomanip>
 
 UI::UI(Database& db) 
     : db(db), loggedIn(false), currentUserID(-1), currentRole('\0'), currentUserName("") {}
@@ -90,11 +91,78 @@ void UI::login() {
     }
 }
 
+void UI::displayDashboardHeader(bool hasActiveRental, const mysqlpp::StoreQueryResult& activeRentalResult) {
+    Util::printDivider(60, '-');
+
+    if (currentRole == 'S' || currentRole == 'N') {
+        if (hasActiveRental && !activeRentalResult.empty()) {
+            int bikeID = static_cast<int>(activeRentalResult[0]["BikeID"]);
+            string model = activeRentalResult[0]["ModelName"].c_str();
+            string pickup = activeRentalResult[0]["LocationName"].c_str();
+            long long elapsedSec = static_cast<long long>(activeRentalResult[0]["ElapsedSeconds"]);
+            double rate = static_cast<double>(activeRentalResult[0]["HourlyRate"]);
+            int elapsedMins = static_cast<int>((elapsedSec + 59) / 60);
+            if (elapsedMins < 1) elapsedMins = 1;
+            double fee = (elapsedMins / 60.0) * rate;
+            if (currentRole == 'S') fee *= (1.0 - (Settings::discount / 100.0));
+
+            cout << " [ACTIVE TRIP]  Bike #" << bikeID << " (" << model << ")\n";
+            cout << " [PICK-UP]      " << pickup << "\n";
+            cout << " [ELAPSED]      " << (elapsedSec / 60) << " min(s) elapsed | Current Est: RM "
+                 << fixed << setprecision(2) << fee << "\n";
+        } else {
+            UserRentalSummary userStats = Query::getUserRentalSummary(db, currentUserID, currentRole);
+            BikeDashboardStats bikeStats = Query::getBikeDashboardStats(db);
+
+            cout << " [MY STATS]   Total Rides : " << userStats.totalCompletedRides << " trip(s) completed\n";
+            if (userStats.hasLastRide) {
+                cout << " [LAST RIDE]  Bike #" << userStats.lastBikeID << " (" << userStats.lastModelName
+                     << ") | " << userStats.lastMinutes << " mins | RM "
+                     << fixed << setprecision(2) << userStats.lastFee << "\n";
+            } else {
+                cout << " [LAST RIDE]  No past trips yet. Ready for your first ride!\n";
+            }
+            cout << " [CAMPUS]     " << bikeStats.availableCount << " bike(s) available across "
+                 << bikeStats.totalLocations << " station(s)\n";
+        }
+    } else if (currentRole == 'E') {
+        BikeDashboardStats bikeStats = Query::getBikeDashboardStats(db);
+        mysqlpp::StoreQueryResult activeRepair;
+        try {
+            activeRepair = Query::getActiveRepairForStaff(db, currentUserID);
+        } catch (...) {}
+
+        cout << " [WORK QUEUE]   " << bikeStats.lowBatteryCount << " bike(s) need charging | "
+             << bikeStats.damagedCount << " damaged bike(s)\n";
+        if (activeRepair && !activeRepair.empty()) {
+            cout << " [MY TICKET]    Ongoing Repair: Bike #" << activeRepair[0]["BikeID"]
+                 << " (" << activeRepair[0]["ModelName"] << ")\n";
+        } else {
+            cout << " [MY TICKET]    No active repair ticket assigned\n";
+        }
+        int operational = bikeStats.availableCount + bikeStats.inUseCount;
+        int readyPct = (bikeStats.totalBikes > 0) ? (operational * 100 / bikeStats.totalBikes) : 0;
+        cout << " [FLEET STATUS] " << bikeStats.availableCount << " / " << bikeStats.totalBikes
+             << " bikes available (" << readyPct << "% operational)\n";
+    } else if (currentRole == 'A') {
+        BikeDashboardStats bikeStats = Query::getBikeDashboardStats(db);
+        int totalUsers = Query::countTotalUsers(db);
+        int attentionNeeded = bikeStats.lowBatteryCount + bikeStats.chargingCount +
+                              bikeStats.damagedCount + bikeStats.repairCount;
+
+        cout << " [ACTIVE RENTALS] " << bikeStats.inUseCount << " active rental(s) on campus right now\n";
+        cout << " [FLEET HEALTH]   " << bikeStats.availableCount << " Available | "
+             << attentionNeeded << " Need Attention | " << bikeStats.totalBikes << " Total\n";
+        cout << " [USER BASE]      " << totalUsers << " registered account(s)\n";
+    }
+}
+
 void UI::mainMenu() {
     bool hasActiveRental = false;
     int activeBikeID = 0;
+    mysqlpp::StoreQueryResult activeRentalResult;
     try {
-        mysqlpp::StoreQueryResult activeRentalResult = Query::getActiveRentalForUser(db, currentUserID);
+        activeRentalResult = Query::getActiveRentalForUser(db, currentUserID);
         if (activeRentalResult && !activeRentalResult.empty()) {
             hasActiveRental = true;
             activeBikeID = static_cast<int>(activeRentalResult[0]["BikeID"]);
@@ -103,9 +171,16 @@ void UI::mainMenu() {
         // Fallback silently if query fails
     }
 
-    Util::printHeader("Campus E-Bike Rental System", 55, '=');
-    cout << "Logged in as: " << currentUserName << " (" << getRoleDisplayName() << ")\n";
-    Util::printDivider(55, '-');
+    Util::printHeader("Campus E-Bike Rental System", 60, '=');
+    cout << "Logged in as: " << currentUserName << " (" << getRoleDisplayName();
+    if (currentRole == 'S') {
+        cout << " - " << static_cast<int>(Settings::discount) << "% Discount";
+    }
+    cout << ")\n";
+
+    displayDashboardHeader(hasActiveRental, activeRentalResult);
+
+    Util::printDivider(60, '-');
     int optionNumber = 1;
     cout << optionNumber++ << ". Manage Profile\n";
     if (hasActiveRental) {
@@ -123,7 +198,7 @@ void UI::mainMenu() {
         cout << optionNumber++ << ". System Settings\n";
     }
     cout << optionNumber++ << ". Logout\n";
-    Util::printDivider(55, '=');
+    Util::printDivider(60, '=');
 
     int action = Util::getInput();
     if (currentRole != 'A' && currentRole != 'E') {

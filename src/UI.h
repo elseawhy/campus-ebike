@@ -25,6 +25,7 @@ private:
 
     void login();
     void logout();
+    void displayDashboardHeader(bool hasActiveRental, const mysqlpp::StoreQueryResult& activeRentalResult);
 };
 
 #endif
