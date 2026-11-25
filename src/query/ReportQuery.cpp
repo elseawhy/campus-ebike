@@ -134,7 +134,6 @@ ReportData Query::generateReport(Database& db, ReportPeriod period) {
                 else if (state == 'C') data.chargingBikes = count;
                 else if (state == 'D') data.damagedBikes = count;
                 else if (state == 'R') data.underRepairBikes = count;
-                else if (state == 'X') data.deletedBikes = count;
             }
         }
 

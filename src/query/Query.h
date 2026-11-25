@@ -43,7 +43,6 @@ struct ReportData {
     int chargingBikes = 0;
     int damagedBikes = 0;
     int underRepairBikes = 0;
-    int deletedBikes = 0;
 
     // Most popular models
     std::vector<ModelTripStat> popularModels;

@@ -2,42 +2,17 @@
 #include <cstdio>
 #include <iostream>
 
-#ifdef _WIN32
-#include <conio.h>
-#else
-#include <termios.h>
-#include <unistd.h>
-#endif
-
 using namespace std;
 
-void Util::clearScreen() {
 #ifdef _WIN32
+#include <conio.h>
+
+void Util::clearScreen() {
     if (system("cls") != 0) {}
-#else
-    if (system("clear") != 0) {}
-#endif
 }
 
 bool Util::isInteractive() {
-#ifdef _WIN32
     return true;
-#else
-    return isatty(STDIN_FILENO) != 0;
-#endif
-}
-
-string Util::readLine(const string& prompt) {
-    if (!prompt.empty()) {
-        cout << prompt;
-    }
-    string line;
-    if (!getline(cin, line)) {
-        if (cin.eof()) exit(0);
-        cin.clear();
-        return "";
-    }
-    return line;
 }
 
 string Util::readPassword(const string& prompt) {
@@ -45,7 +20,6 @@ string Util::readPassword(const string& prompt) {
         cout << prompt << flush;
     }
 
-#ifdef _WIN32
     string password;
     char character;
     while ((character = _getch()) != '\r' && character != '\n') {
@@ -63,7 +37,41 @@ string Util::readPassword(const string& prompt) {
     }
     cout << "\n";
     return password;
+}
+
+int Util::readKey() {
+    int input = _getch();
+    if (input == 0 || input == 224) {
+        int code = _getch();
+        if (code == 72) return KEY_UP;
+        if (code == 80) return KEY_DOWN;
+        if (code == 75) return KEY_LEFT;
+        if (code == 77) return KEY_RIGHT;
+        return 0;
+    }
+    if (input == '\r' || input == '\n') return KEY_ENTER;
+    if (input == 27) return KEY_ESCAPE;
+    if (input == 3) exit(0); // Ctrl+C
+    return 0;
+}
+
 #else
+#include <termios.h>
+#include <unistd.h>
+
+void Util::clearScreen() {
+    if (system("clear") != 0) {}
+}
+
+bool Util::isInteractive() {
+    return isatty(STDIN_FILENO) != 0;
+}
+
+string Util::readPassword(const string& prompt) {
+    if (!prompt.empty()) {
+        cout << prompt << flush;
+    }
+
     if (!isatty(STDIN_FILENO)) {
         return readLine();
     }
@@ -104,25 +112,9 @@ string Util::readPassword(const string& prompt) {
     tcsetattr(STDIN_FILENO, TCSANOW, &oldTerminal);
     cout << "\n";
     return password;
-#endif
 }
 
 int Util::readKey() {
-#ifdef _WIN32
-    int input = _getch();
-    if (input == 0 || input == 224) {
-        int code = _getch();
-        if (code == 72) return KEY_UP;
-        if (code == 80) return KEY_DOWN;
-        if (code == 75) return KEY_LEFT;
-        if (code == 77) return KEY_RIGHT;
-        return 0;
-    }
-    if (input == '\r' || input == '\n') return KEY_ENTER;
-    if (input == 27) return KEY_ESCAPE;
-    if (input == 3) exit(0); // Ctrl+C
-    return 0;
-#else
     if (!isatty(STDIN_FILENO)) {
         return 0;
     }
@@ -169,7 +161,20 @@ int Util::readKey() {
 
     tcsetattr(STDIN_FILENO, TCSANOW, &oldTerminal);
     return result;
+}
 #endif
+
+string Util::readLine(const string& prompt) {
+    if (!prompt.empty()) {
+        cout << prompt;
+    }
+    string line;
+    if (!getline(cin, line)) {
+        if (cin.eof()) exit(0);
+        cin.clear();
+        return "";
+    }
+    return line;
 }
 
 bool Util::confirm(const string& prompt) {
