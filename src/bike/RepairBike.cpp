@@ -1,6 +1,6 @@
 #include "bike/BikeManagement.h"
 #include "query/Query.h"
-#include "Util.h"
+#include "util/Util.h"
 #include <iostream>
 #include <iomanip>
 
@@ -9,7 +9,6 @@ using namespace std;
 void BikeManagement::repairBike() {
     bool inRepairMenu = true;
 
-    Util::clearScreen();
     while (inRepairMenu) {
         // 1. Check if the current staff member has an ongoing repair
         mysqlpp::StoreQueryResult activeRepairResult;
@@ -33,28 +32,22 @@ void BikeManagement::repairBike() {
             bool hasRepairCost = !activeRepairResult[0]["RepairCost"].is_null();
             double repairCost = hasRepairCost ? static_cast<double>(activeRepairResult[0]["RepairCost"]) : 0.0;
 
-            Util::printHeader("Ongoing Bike Repair", 58, '=');
-            cout << "Repair ID        : #" << repairID << "\n";
-            cout << "Bike ID          : #" << bikeID << " (" << modelName << ")\n";
-            cout << "Location         : " << locationName << "\n";
-            cout << "Bike State       : " << getStateDisplayName(bikeState) << "\n";
-            cout << "Date Reported    : " << dateReported << "\n";
-            cout << "Issue Description: " << description << "\n";
-            cout << "Repair Cost      : ";
-            if (hasRepairCost) {
-                cout << "RM " << fixed << setprecision(2) << repairCost << "\n";
-            } else {
-                cout << "Not entered yet\n";
-            }
-            Util::printDivider(58, '-');
-            cout << "1. " << (hasRepairCost ? "Update Repair Cost" : "Input Repair Cost") << "\n";
-            cout << "2. Finish Repair\n";
-            cout << "3. Go Back\n";
-            Util::printDivider(58, '=');
+            string info = "Repair ID        : #" + to_string(repairID) + "\n"
+                        + "Bike ID          : #" + to_string(bikeID) + " (" + modelName + ")\n"
+                        + "Location         : " + locationName + "\n"
+                        + "Bike State       : " + getStateDisplayName(bikeState) + "\n"
+                        + "Date Reported    : " + dateReported + "\n"
+                        + "Issue Description: " + description + "\n"
+                        + "Repair Cost      : " + (hasRepairCost ? ("RM " + Util::formatMoney(repairCost)) : "Not entered yet") + "\n";
 
-            switch (Util::getInput()) {
+            const string options[] = {
+                hasRepairCost ? "Update Repair Cost" : "Input Repair Cost",
+                "Finish Repair",
+                "Go Back"
+            };
+
+            switch (Util::selectMenu("Ongoing Bike Repair", options, 58, info)) {
                 case 1: {
-                    Util::clearScreen();
                     Util::printHeader("Enter Repair Cost", 50, '-');
                     if (hasRepairCost) {
                         cout << "Current Cost: RM " << fixed << setprecision(2) << repairCost << "\n\n";
@@ -75,16 +68,13 @@ void BikeManagement::repairBike() {
                             Util::pause();
                         }
                     }
-                    Util::clearScreen();
                     break;
                 }
                 case 2: {
                     if (!hasRepairCost) {
-                        Util::clearScreen();
                         cout << "[ERROR] You must enter the repair cost before finishing the repair!\n\n";
                         Util::pause();
                     } else {
-                        Util::clearScreen();
                         Util::printHeader("Finish Repair Confirmation", 55, '-');
                         cout << "Bike ID     : #" << bikeID << " (" << modelName << ")\n";
                         cout << "Location    : " << locationName << "\n";
@@ -113,11 +103,8 @@ void BikeManagement::repairBike() {
                     break;
                 }
                 case 3:
-                    Util::clearScreen();
                     inRepairMenu = false;
                     break;
-                default:
-                    Util::invalidChoice();
             }
         } else {
             // Branch B: No ongoing repair ticket -> Select Location first
@@ -150,7 +137,7 @@ void BikeManagement::repairBike() {
                         break;
                     }
 
-                    int bikeID = Util::paginate(bikeResult, currentPage, damagedTitle, "Start Repair on Bike", "Enter Damaged Bike ID to repair (or 0 to cancel): ", 3);
+                    int bikeID = Util::paginate(bikeResult, currentPage, damagedTitle, "Start Repair on Bike", 3);
                     if (bikeID == 0) {
                         selectingBike = false;
                         break;

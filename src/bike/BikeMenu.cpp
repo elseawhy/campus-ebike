@@ -1,8 +1,6 @@
 #include "bike/BikeManagement.h"
 #include "query/Query.h"
-#include "Util.h"
-#include <iostream>
-#include <iomanip>
+#include "util/Util.h"
 
 using namespace std;
 
@@ -10,7 +8,6 @@ BikeManagement::BikeManagement(Database& db, int userID, char role)
     : db(db), currentUserID(userID), currentRole(role) {}
 
 void BikeManagement::menu() {
-    Util::clearScreen();
     while (true) {
         BikeDashboardStats stats = Query::getBikeDashboardStats(db);
 
@@ -18,20 +15,24 @@ void BikeManagement::menu() {
             return "- " + label + ": " + to_string(count) + (count == 1 ? " bike" : " bikes");
         };
 
-        Util::printHeader("Bike Management", 75, '=');
-        cout << " Total Inventory: " << stats.totalBikes << " Bikes across "
-             << stats.totalLocations << " Locations (" << stats.totalCapacity << " Docking Slots)\n";
-        Util::printDivider(75, '-');
-        cout << "  " << left << setw(26) << "[READY TO RIDE]"
-             << setw(26) << "[BATTERY & POWER]"
-             << setw(20) << "[MAINTENANCE]" << "\n";
-        cout << "  " << left << setw(26) << formatCount("Available", stats.availableCount)
-             << setw(26) << formatCount("Low Battery", stats.lowBatteryCount)
-             << setw(20) << formatCount("Damaged", stats.damagedCount) << "\n";
-        cout << "  " << left << setw(26) << formatCount("In Use", stats.inUseCount)
-             << setw(26) << formatCount("Charging", stats.chargingCount)
-             << setw(20) << formatCount("Under Repair", stats.repairCount) << "\n";
-        Util::printDivider(75, '-');
+        auto pad = [](string text, int width) {
+            if (static_cast<int>(text.length()) < width) {
+                text += string(width - text.length(), ' ');
+            }
+            return text;
+        };
+
+        string info = " Total Inventory: " + to_string(stats.totalBikes) + " Bikes across "
+                    + to_string(stats.totalLocations) + " Locations (" + to_string(stats.totalCapacity) + " Docking Slots)\n"
+                    + string(75, '-') + "\n"
+                    + "  " + pad("[READY TO RIDE]", 26) + pad("[BATTERY & POWER]", 26) + pad("[MAINTENANCE]", 20) + "\n"
+                    + "  " + pad(formatCount("Available", stats.availableCount), 26)
+                    + pad(formatCount("Low Battery", stats.lowBatteryCount), 26)
+                    + pad(formatCount("Damaged", stats.damagedCount), 20) + "\n"
+                    + "  " + pad(formatCount("In Use", stats.inUseCount), 26)
+                    + pad(formatCount("Charging", stats.chargingCount), 26)
+                    + pad(formatCount("Under Repair", stats.repairCount), 20) + "\n"
+                    + string(75, '-') + "\n";
 
         bool hasActiveRepair = false;
         int activeBikeID = 0;
@@ -46,87 +47,81 @@ void BikeManagement::menu() {
         }
 
         if (hasActiveRepair) {
-            cout << " Notice: You have an ongoing repair ticket for Bike #" << activeBikeID << "!\n";
+            info += " Notice: You have an ongoing repair ticket for Bike #" + to_string(activeBikeID) + "!\n";
         } else if (stats.lowBatteryCount > 0 && stats.damagedCount > 0) {
-            cout << " Notice: " << stats.lowBatteryCount << " bike(s) need charging | "
-                 << stats.damagedCount << " damaged bike(s) awaiting repair!\n";
+            info += " Notice: " + to_string(stats.lowBatteryCount) + " bike(s) need charging | "
+                 + to_string(stats.damagedCount) + " damaged bike(s) awaiting repair!\n";
         } else if (stats.lowBatteryCount > 0) {
-            cout << " Notice: " << stats.lowBatteryCount << " bike(s) need charging!\n";
+            info += " Notice: " + to_string(stats.lowBatteryCount) + " bike(s) need charging!\n";
         } else if (stats.damagedCount > 0) {
-            cout << " Notice: " << stats.damagedCount << " damaged bike(s) awaiting repair!\n";
+            info += " Notice: " + to_string(stats.damagedCount) + " damaged bike(s) awaiting repair!\n";
         } else if (stats.totalBikes == 0) {
-            cout << " Notice: No bikes currently in the system. Use option 2 to add bikes.\n";
+            info += " Notice: No bikes currently in the system. Select 'Add Bike' below to add bikes.\n";
         } else {
-            cout << " Notice: All bikes are charged and operational.\n";
+            info += " Notice: All bikes are charged and operational.\n";
         }
-        Util::printDivider(75, '=');
 
-        int optionNumber = 1;
-        cout << optionNumber++ << ". View & Select Bike\n";
-        cout << optionNumber++ << ". Add Bike\n";
-        cout << optionNumber++ << ". Charge Bike\n";
-        if (hasActiveRepair) {
-            cout << optionNumber++ << ". Active Repair (Bike #" << activeBikeID << ")\n";
-        } else {
-            cout << optionNumber++ << ". Repair Bike\n";
-        }
+        int action = 0;
         if (currentRole == 'A') {
-            cout << optionNumber++ << ". View & Update Model\n";
-            cout << optionNumber++ << ". Add Model\n";
-            cout << optionNumber++ << ". View & Update Location\n";
-            cout << optionNumber++ << ". Add Location\n";
+            const string options[] = {
+                "View & Select Bike",
+                "Charge Bike",
+                hasActiveRepair ? ("Active Repair (Bike #" + to_string(activeBikeID) + ")") : "Repair Bike",
+                "Add Bike",
+                "View Deleted Bike",
+                "View & Update Model",
+                "Add Model",
+                "View & Update Location",
+                "Add Location",
+                "Return to Main Menu"
+            };
+            action = Util::selectMenu("Bike Management", options, 75, info);
         } else {
-            cout << optionNumber++ << ". View Bike Models\n";
-            cout << optionNumber++ << ". View Locations\n";
-        }
-        cout << optionNumber++ << ". Return to Main Menu\n";
-        Util::printDivider(75, '=');
-
-        int action = Util::getInput();
-        if (currentRole != 'A') {
-            if (action == 6) action = 7;
-            else if (action == 7) action = 9;
-            else if (action > 7) action = -1;
+            const string options[] = {
+                "View & Select Bike",
+                "Charge Bike",
+                hasActiveRepair ? ("Active Repair (Bike #" + to_string(activeBikeID) + ")") : "Repair Bike",
+                "Add Bike",
+                "View Bike Models",
+                "View Locations",
+                "Return to Main Menu"
+            };
+            action = Util::selectMenu("Bike Management", options, 75, info);
+            if (action == 5) action = 6;
+            else if (action == 6) action = 8;
+            else if (action == 7) action = 10;
         }
 
         switch (action) {
             case 1:
                 viewSelectBike();
-                Util::clearScreen();
                 break;
             case 2:
-                addBike();
-                Util::clearScreen();
+                chargeBike();
                 break;
             case 3:
-                chargeBike();
-                Util::clearScreen();
+                repairBike();
                 break;
             case 4:
-                repairBike();
-                Util::clearScreen();
+                addBike();
                 break;
             case 5:
-                viewModel();
-                Util::clearScreen();
+                viewDeletedBike();
                 break;
             case 6:
-                addModel();
-                Util::clearScreen();
+                viewModel();
                 break;
             case 7:
-                viewLocation();
-                Util::clearScreen();
+                addModel();
                 break;
             case 8:
-                addLocation();
-                Util::clearScreen();
+                viewLocation();
                 break;
             case 9:
-                Util::clearScreen();
+                addLocation();
+                break;
+            case 10:
                 return;
-            default:
-                Util::invalidChoice();
         }
     }
 }
@@ -139,6 +134,7 @@ string BikeManagement::getStateDisplayName(char state) const {
         case 'C': return "Charging";
         case 'D': return "Damaged";
         case 'R': return "Under Repair";
+        case 'X': return "Disposed";
         default:  return string(1, state);
     }
 }
