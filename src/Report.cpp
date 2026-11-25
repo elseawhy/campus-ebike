@@ -50,13 +50,9 @@ void Report::viewDashboard(Database& db) {
         reportInfo += "    Active Rentals Now:      " + to_string(data.activeRentals) + " bike(s) currently on the road\n";
         reportInfo += "    Fleet Size:              " + to_string(data.totalBikes) + " bike(s) across "
                     + to_string(data.totalStations) + " station(s) (Total Capacity: " + to_string(data.totalCapacity) + ")\n";
-        string availStr = "Available: " + to_string(data.availableBikes);
-        string chargingStr = "Charging: " + to_string(data.chargingBikes);
-        string damagedStr = "Damaged: " + to_string(data.damagedBikes);
-
-        reportInfo += "    Fleet Status:            " + pad(availStr, 17) + " | In Use: " + to_string(data.inUseBikes) + "\n";
-        reportInfo += "                             " + pad(chargingStr, 17) + " | Low Battery: " + to_string(data.lowBatteryBikes) + "\n";
-        reportInfo += "                             " + pad(damagedStr, 17) + " | Under Repair: " + to_string(data.underRepairBikes) + "\n\n";
+        reportInfo += "    Fleet Status:            " + pad("Available: " + to_string(data.availableBikes), 17) + " | In Use: " + to_string(data.inUseBikes) + "\n";
+        reportInfo += "                             " + pad("Charging: " + to_string(data.chargingBikes), 17) + " | Low Battery: " + to_string(data.lowBatteryBikes) + "\n";
+        reportInfo += "                             " + pad("Damaged: " + to_string(data.damagedBikes), 17) + " | Under Repair: " + to_string(data.underRepairBikes) + "\n\n";
 
         // 3. MOST POPULAR BIKE MODELS
         reportInfo += "  MOST POPULAR BIKE MODELS\n";

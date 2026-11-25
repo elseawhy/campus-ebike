@@ -39,11 +39,10 @@ void UserManagement::manageProfile(Database& db, int userID, string& currentUser
             info += "  Status:         " + statusMessage + "\n";
         }
 
-        string emailOption = "Email Address:  " + email + (isStudent ? " (Read Only)" : "");
         const string options[] = {
             "Full Name:      " + name,
             "Username:       " + username,
-            emailOption,
+            "Email Address:  " + email + (isStudent ? " (Read Only)" : ""),
             "Phone Number:   " + phone,
             "Password:       ********",
             "Return to Main Menu"

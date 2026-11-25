@@ -6,13 +6,11 @@
 using namespace std;
 
 void BikeManagement::chargeBike() {
-    bool inChargeMenu = true;
-
-    while (inChargeMenu) {
+    while (true) {
         string stationName;
         int stationID = selectLocation(&stationName, nullptr, "Select Station to Charge Bikes");
         if (stationID <= 0) {
-            break;
+            return;
         }
 
         // Station Charging Hub Loop
@@ -43,11 +41,11 @@ void BikeManagement::chargeBike() {
             auto handleSingle = [&](bool plugIn) {
                 char oldState = plugIn ? 'L' : 'C';
                 char newState = plugIn ? 'C' : 'A';
-                string listTitle = (plugIn ? "Low Battery Bikes at " : "Charging Bikes at ") + stationName;
 
                 while (true) {
                     string modelName;
-                    int bikeID = selectBike(stationID, oldState, &modelName, nullptr, listTitle);
+                    int bikeID = selectBike(stationID, oldState, &modelName, nullptr,
+                        (plugIn ? "Low Battery Bikes at " : "Charging Bikes at ") + stationName);
                     if (bikeID <= 0) {
                         break;
                     }
@@ -72,12 +70,11 @@ void BikeManagement::chargeBike() {
             };
 
             auto handleBatch = [&](bool plugIn) {
-                long long count = plugIn ? lowCount : charCount;
                 char oldState = plugIn ? 'L' : 'C';
                 char newState = plugIn ? 'C' : 'A';
                 string stateWord = plugIn ? "low battery" : "charging";
 
-                if (count == 0) {
+                if ((plugIn ? lowCount : charCount) == 0) {
                     Util::clearScreen();
                     cout << "[NOTICE] No " << stateWord << " bikes currently at " << stationName << ".\n\n";
                     Util::pause();
@@ -102,8 +99,7 @@ void BikeManagement::chargeBike() {
                     }
                     Util::printDivider(65, '-');
 
-                    string actionVerb = plugIn ? "plug in" : "unplug";
-                    if (Util::confirm("Are you sure you want to " + actionVerb + " ALL " + to_string(bikes.size()) + " bike(s)? (y/n): ")) {
+                    if (Util::confirm("Are you sure you want to " + string(plugIn ? "plug in" : "unplug") + " ALL " + to_string(bikes.size()) + " bike(s)? (y/n): ")) {
                         int rows = Query::batchUpdateBikeState(db, stationID, oldState, newState);
                         Util::clearScreen();
                         cout << "[SUCCESS] " << rows
@@ -138,9 +134,7 @@ void BikeManagement::chargeBike() {
                     stationActive = false;
                     break;
                 case 6:
-                    stationActive = false;
-                    inChargeMenu = false;
-                    break;
+                    return;
             }
         }
     }

@@ -7,9 +7,7 @@
 using namespace std;
 
 void BikeManagement::repairBike() {
-    bool inRepairMenu = true;
-
-    while (inRepairMenu) {
+    while (true) {
         // 1. Check if the current staff member has an ongoing repair
         mysqlpp::StoreQueryResult activeRepairResult;
         try {
@@ -90,7 +88,7 @@ void BikeManagement::repairBike() {
                                 cout << "[SUCCESS] Repair #" << repairID << " completed successfully!\n";
                                 cout << "Bike #" << bikeID << " is now Available ('A') at " << locationName << ".\n\n";
                                 Util::pause();
-                                inRepairMenu = false;
+                                return;
                             } catch (const mysqlpp::Exception& exception) {
                                 cerr << "[ERROR] Failed to finish repair: " << exception.what() << "\n\n";
                                 Util::pause();
@@ -103,81 +101,75 @@ void BikeManagement::repairBike() {
                     break;
                 }
                 case 3:
-                    inRepairMenu = false;
-                    break;
+                    return;
             }
         } else {
             // Branch B: No ongoing repair ticket -> Select Location first
             string stationName;
             int stationID = selectLocation(&stationName, nullptr, "Select Station with Damaged Bikes");
             if (stationID <= 0) {
-                inRepairMenu = false;
-            } else {
-                // Damaged bikes at station (linking reporter issue description)
-                int currentPage = 0;
-                bool selectingBike = true;
+                return;
+            }
 
-                Util::clearScreen();
-                string damagedTitle = "DAMAGED BIKES - " + stationName;
-                while (selectingBike) {
-                    mysqlpp::StoreQueryResult bikeResult;
-                    try {
-                        bikeResult = Query::getDamagedBikesByStation(db, stationID);
-                    } catch (const mysqlpp::Exception& exception) {
-                        cerr << "[ERROR] Query failed: " << exception.what() << "\n\n";
-                        Util::pause();
-                        break;
+            // Damaged bikes at station (linking reporter issue description)
+            int currentPage = 0;
+
+            while (true) {
+                mysqlpp::StoreQueryResult bikeResult;
+                try {
+                    bikeResult = Query::getDamagedBikesByStation(db, stationID);
+                } catch (const mysqlpp::Exception& exception) {
+                    cerr << "[ERROR] Query failed: " << exception.what() << "\n\n";
+                    Util::pause();
+                    break;
+                }
+
+                if (!bikeResult || bikeResult.empty()) {
+                    Util::printHeader("Damaged Bikes - " + stationName, 60, '=');
+                    cout << "No damaged bikes currently at " << stationName << ".\n";
+                    Util::printDivider(60, '-');
+                    Util::pause();
+                    break;
+                }
+
+                int bikeID = Util::paginate(bikeResult, currentPage, "DAMAGED BIKES - " + stationName, "Start Repair on Bike", 3);
+                if (bikeID == 0) {
+                    break;
+                }
+                if (bikeID > 0) {
+                    string modelName = "";
+                    int existingRepairID = -1;
+                    string issue = "";
+
+                    for (size_t i = 0; i < bikeResult.size(); ++i) {
+                        if (static_cast<int>(bikeResult[i][0]) == bikeID) {
+                            modelName = bikeResult[i][1].c_str();
+                            issue = bikeResult[i][2].c_str();
+                            existingRepairID = static_cast<int>(bikeResult[i]["RawRepairID"]);
+                            break;
+                        }
                     }
 
-                    if (!bikeResult || bikeResult.empty()) {
-                        Util::printHeader("Damaged Bikes - " + stationName, 60, '=');
-                        cout << "No damaged bikes currently at " << stationName << ".\n";
-                        Util::printDivider(60, '-');
-                        Util::pause();
-                        break;
+                    if (!issue.empty() && issue != "Awaiting inspection") {
+                        cout << "Reported Issue: " << issue << "\n";
                     }
 
-                    int bikeID = Util::paginate(bikeResult, currentPage, damagedTitle, "Start Repair on Bike", 3);
-                    if (bikeID == 0) {
-                        selectingBike = false;
-                        break;
-                    }
-                    if (bikeID > 0) {
-                        string modelName = "";
-                        int existingRepairID = -1;
-                        string issue = "";
-
-                        for (size_t i = 0; i < bikeResult.size(); ++i) {
-                            if (static_cast<int>(bikeResult[i][0]) == bikeID) {
-                                modelName = bikeResult[i][1].c_str();
-                                issue = bikeResult[i][2].c_str();
-                                existingRepairID = static_cast<int>(bikeResult[i]["RawRepairID"]);
-                                break;
+                    if (Util::confirm("Are you sure you want to start repairing Bike #"
+                                      + to_string(bikeID) + " (" + modelName + ")? (y/n): ")) {
+                        try {
+                            if (existingRepairID > 0) {
+                                Query::assignExistingRepair(db, existingRepairID, currentUserID, bikeID);
+                            } else {
+                                // No existing ticket found; prompt staff for reported issue
+                                string reportedIssue = Util::readLine("Enter reported issue (what went wrong): ");
+                                Query::createNewRepair(db, currentUserID, bikeID, reportedIssue);
                             }
-                        }
-
-                        if (!issue.empty() && issue != "Awaiting inspection") {
-                            cout << "Reported Issue: " << issue << "\n";
-                        }
-
-                        if (Util::confirm("Are you sure you want to start repairing Bike #"
-                                          + to_string(bikeID) + " (" + modelName + ")? (y/n): ")) {
-                            try {
-                                if (existingRepairID > 0) {
-                                    Query::assignExistingRepair(db, existingRepairID, currentUserID, bikeID);
-                                } else {
-                                    // No existing ticket found; prompt staff for reported issue
-                                    string reportedIssue = Util::readLine("Enter reported issue (what went wrong): ");
-                                    Query::createNewRepair(db, currentUserID, bikeID, reportedIssue);
-                                }
 
                             Util::clearScreen();
                             cout << "[SUCCESS] Repair started for Bike #" << bikeID << "!\n";
                             cout << "Bike state updated to Under Repair ('R').\n\n";
                             Util::pause();
-
-                            selectingBike = false;
-                            // Outer loop will now display the Ongoing Repair ticket!
+                            break; // Outer loop will now display the Ongoing Repair ticket!
                         } catch (const mysqlpp::Exception& exception) {
                             cerr << "[ERROR] Failed to start repair: " << exception.what() << "\n\n";
                             Util::pause();
@@ -187,9 +179,7 @@ void BikeManagement::repairBike() {
                         cout << "Repair start cancelled.\n\n";
                     }
                 }
-                Util::clearScreen();
             }
-        }
         }
     }
 }

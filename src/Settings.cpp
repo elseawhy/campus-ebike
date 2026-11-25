@@ -168,8 +168,6 @@ void Settings::manageSettings() {
     };
 
     while (true) {
-        string info = statusMessage.empty() ? "" : ("  " + statusMessage + "\n");
-
         const string options[] = {
             "Database Host:        " + dbHost,
             "Database Port:        " + to_string(dbPort),
@@ -181,7 +179,7 @@ void Settings::manageSettings() {
             "Return to Main Menu"
         };
 
-        int choice = Util::selectMenu("System Settings", options, 72, info);
+        int choice = Util::selectMenu("System Settings", options, 72, statusMessage.empty() ? "" : ("  " + statusMessage + "\n"));
         statusMessage = "";
 
         switch (choice) {

@@ -13,8 +13,6 @@ int BikeManagement::selectBike(int stationID,
                                int* page) {
     int localPage = 0;
     int& currentPage = (page != nullptr) ? *page : localPage;
-    string title = header.empty() ? "ALL BIKES" : header;
-    int displayCols = (stationID > 0) ? 3 : 4;
 
     while (true) {
         mysqlpp::StoreQueryResult result;
@@ -36,7 +34,7 @@ int BikeManagement::selectBike(int stationID,
             return 0;
         }
 
-        int selectedID = Util::paginate(result, currentPage, title, "Select Bike", displayCols);
+        int selectedID = Util::paginate(result, currentPage, header.empty() ? "ALL BIKES" : header, "Select Bike", (stationID > 0) ? 3 : 4);
         if (selectedID == 0) {
             return 0;
         }
@@ -138,8 +136,8 @@ void BikeManagement::viewSelectBike() {
                         "Damaged (D)",
                         "Cancel"
                     };
-                    string stateInfo = "  Current State: " + getStateDisplayName(currentState) + " (" + currentState + ")\n";
-                    int stateChoice = Util::selectMenu("Change State - Bike #" + to_string(selectedID), stateOptions, 55, stateInfo);
+                    int stateChoice = Util::selectMenu("Change State - Bike #" + to_string(selectedID), stateOptions, 55,
+                        "  Current State: " + getStateDisplayName(currentState) + " (" + currentState + ")\n");
                     char newState = (stateChoice == 1) ? 'A' : (stateChoice == 2) ? 'L' : (stateChoice == 3) ? 'C' : (stateChoice == 4) ? 'D' : '\0';
                     if (newState != '\0') {
                         try {

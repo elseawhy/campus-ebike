@@ -68,7 +68,6 @@ void RentalManagement::activeRental() {
 
         switch (Util::selectMenu("Ongoing Bike Rental", options, 60, info)) {
             case 1: {
-                bool tripCompleted = false;
                 BikeManagement bikeManagement(db, currentUserID, currentRole);
                 while (true) {
                     string dropOffStationName;
@@ -143,14 +142,13 @@ void RentalManagement::activeRental() {
                         cout << "Bike #" << bikeID << " docked at " << dropOffStationName
                              << " and state set to Low Battery ('L').\n\n";
                         Util::pause();
-                        tripCompleted = true;
+                        return;
                     } catch (const mysqlpp::Exception& exception) {
                         cerr << "[ERROR] Failed to complete rental: " << exception.what() << "\n\n";
                         Util::pause();
                     }
                     break;
                 }
-                if (tripCompleted) return;
                 break;
             }
             case 2:

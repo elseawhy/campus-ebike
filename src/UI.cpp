@@ -158,19 +158,17 @@ string UI::getDashboardHeader(bool hasActiveRental, const mysqlpp::StoreQueryRes
             header += " [MY TICKET]    No active repair ticket assigned\n";
         }
         int operational = bikeStats.availableCount + bikeStats.inUseCount;
-        int readyPct = (bikeStats.totalBikes > 0) ? (operational * 100 / bikeStats.totalBikes) : 0;
         header += " [FLEET STATUS] " + to_string(bikeStats.availableCount) + " / " + to_string(bikeStats.totalBikes)
-                + " bikes available (" + to_string(readyPct) + "% operational)\n";
+                + " bikes available (" + to_string((bikeStats.totalBikes > 0) ? (operational * 100 / bikeStats.totalBikes) : 0) + "% operational)\n";
     } else if (currentRole == 'A') {
         BikeDashboardStats bikeStats = Query::getBikeDashboardStats(db);
-        int totalUsers = Query::countTotalUsers(db);
         int attentionNeeded = bikeStats.lowBatteryCount + bikeStats.chargingCount +
                               bikeStats.damagedCount + bikeStats.repairCount;
 
         header += " [ACTIVE RENTALS] " + to_string(bikeStats.inUseCount) + " active rental(s) on campus right now\n";
         header += " [FLEET HEALTH]   " + to_string(bikeStats.availableCount) + " Available | "
                 + to_string(attentionNeeded) + " Need Attention | " + to_string(bikeStats.totalBikes) + " Total\n";
-        header += " [USER BASE]      " + to_string(totalUsers) + " registered account(s)\n";
+        header += " [USER BASE]      " + to_string(Query::countTotalUsers(db)) + " registered account(s)\n";
     }
 
     return header;

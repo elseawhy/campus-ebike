@@ -136,8 +136,8 @@ void UserManagement::viewSelectUser() {
                                         "Admin (A)",
                                         "Cancel"
                                     };
-                                    string roleInfo = "  User: " + currentUsername + " | Current Role: " + getRoleDisplayName(currentRole) + " (" + currentRole + ")\n";
-                                    int roleChoice = Util::selectMenu("Update Role (ID #" + to_string(selectedID) + ")", roleOptions, 60, roleInfo);
+                                    int roleChoice = Util::selectMenu("Update Role (ID #" + to_string(selectedID) + ")", roleOptions, 60,
+                                        "  User: " + currentUsername + " | Current Role: " + getRoleDisplayName(currentRole) + " (" + currentRole + ")\n");
                                     char newRole = (roleChoice == 1) ? 'S' : (roleChoice == 2) ? 'N' : (roleChoice == 3) ? 'E' : (roleChoice == 4) ? 'A' : '\0';
 
                                     if (newRole != '\0' && newRole != currentRole) {
