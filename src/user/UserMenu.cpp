@@ -1,6 +1,6 @@
 #include "user/UserManagement.h"
 #include "query/Query.h"
-#include "Util.h"
+#include "util/Util.h"
 #include <iostream>
 
 using namespace std;
@@ -19,7 +19,6 @@ string UserManagement::getRoleDisplayName(char role) {
 }
 
 void UserManagement::menu() {
-    Util::clearScreen();
     while (true) {
         mysqlpp::StoreQueryResult users;
         int totalUsers = 0, adminCount = 0, staffCount = 0, studentCount = 0, nonStudentCount = 0;
@@ -38,32 +37,33 @@ void UserManagement::menu() {
             cerr << "[ERROR] Failed to fetch users: " << exception.what() << "\n\n";
         }
 
-        Util::printHeader("User Management", 68, '=');
-        cout << "  Total Users: " << totalUsers
-             << " | Admin: " << adminCount
-             << " | Staff: " << staffCount
-             << " | Student: " << studentCount
-             << " | Non-Student: " << nonStudentCount << "\n";
-        Util::printDivider(68, '-');
-        cout << "1. View & Select User\n";
-        cout << "2. Add User\n";
-        cout << "3. Return to Main Menu\n";
-        Util::printDivider(68, '=');
+        string info = "  Total Users: " + to_string(totalUsers)
+                    + " | Admin: " + to_string(adminCount)
+                    + " | Staff: " + to_string(staffCount)
+                    + " | Student: " + to_string(studentCount)
+                    + " | Non-Student: " + to_string(nonStudentCount) + "\n";
 
-        switch (Util::getInput()) {
+        const string options[] = {
+            "View & Select User",
+            "Add User",
+            "View Deleted User",
+            "Return to Main Menu"
+        };
+
+        switch (Util::selectMenu("User Management", options, 68, info)) {
             case 1:
                 viewSelectUser();
-                Util::clearScreen();
                 break;
             case 2:
                 addUser();
-                Util::clearScreen();
                 break;
             case 3:
-                Util::clearScreen();
+                viewDeletedUser();
+                break;
+            case 4:
                 return;
             default:
-                Util::invalidChoice();
+                break;
         }
     }
 }
