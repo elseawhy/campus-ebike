@@ -3,7 +3,6 @@
 #include "query/Query.h"
 #include "util/Util.h"
 #include <iostream>
-#include <iomanip>
 
 using namespace std;
 
@@ -38,13 +37,13 @@ void RentalManagement::rentBike() {
             Util::printHeader("Rental Checkout Confirmation", 60, '=');
             cout << "Pick-up Station : " << stationName << "\n";
             cout << "Selected Bike   : #" << bikeID << " (" << modelName << ")\n";
-            cout << "Standard Rate   : RM " << fixed << setprecision(2) << hourlyRate << " / hour\n";
+            cout << "Standard Rate   : RM " << Util::formatMoney(hourlyRate) << " / hour\n";
 
             bool isStudent = (currentRole == 'S');
             if (isStudent) {
                 double discountedRate = hourlyRate * (1.0 - (Settings::discount / 100.0));
                 cout << "Pricing Tier    : Student (" << static_cast<int>(Settings::discount) << "% Discount Eligible!)\n";
-                cout << "Discounted Rate : RM " << fixed << setprecision(2) << discountedRate << " / hour\n";
+                cout << "Discounted Rate : RM " << Util::formatMoney(discountedRate) << " / hour\n";
             } else {
                 cout << "Pricing Tier    : Standard (Non-Student)\n";
             }

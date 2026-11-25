@@ -2,7 +2,6 @@
 #include "query/Query.h"
 #include "util/Util.h"
 #include <iostream>
-#include <iomanip>
 
 using namespace std;
 
@@ -43,7 +42,7 @@ void BikeManagement::addModel() {
         Util::clearScreen();
         Util::printDivider(60, '-');
         cout << "[SUCCESS] Bike Model '" << modelName << "' (ID #" << newModelID << ") added successfully!\n";
-        cout << "Initial Rate: RM " << fixed << setprecision(2) << hourlyRate << " / hour (Active)\n";
+        cout << "Initial Rate: RM " << Util::formatMoney(hourlyRate) << " / hour (Active)\n";
         Util::printDivider(60, '-');
         Util::pause();
     } catch (const mysqlpp::Exception& exception) {

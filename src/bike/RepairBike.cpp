@@ -2,7 +2,6 @@
 #include "query/Query.h"
 #include "util/Util.h"
 #include <iostream>
-#include <iomanip>
 
 using namespace std;
 
@@ -24,18 +23,15 @@ void BikeManagement::repairBike() {
             int bikeID = static_cast<int>(activeRepairResult[0]["BikeID"]);
             string modelName = activeRepairResult[0]["ModelName"].c_str();
             string locationName = activeRepairResult[0]["LocationName"].c_str();
-            char bikeState = activeRepairResult[0]["State"].c_str()[0];
-            string dateReported = activeRepairResult[0]["DateReported"].c_str();
-            string description = activeRepairResult[0]["Description"].c_str();
             bool hasRepairCost = !activeRepairResult[0]["RepairCost"].is_null();
             double repairCost = hasRepairCost ? static_cast<double>(activeRepairResult[0]["RepairCost"]) : 0.0;
 
             string info = "Repair ID        : #" + to_string(repairID) + "\n"
                         + "Bike ID          : #" + to_string(bikeID) + " (" + modelName + ")\n"
                         + "Location         : " + locationName + "\n"
-                        + "Bike State       : " + getStateDisplayName(bikeState) + "\n"
-                        + "Date Reported    : " + dateReported + "\n"
-                        + "Issue Description: " + description + "\n"
+                        + "Bike State       : " + getStateDisplayName(activeRepairResult[0]["State"].c_str()[0]) + "\n"
+                        + "Date Reported    : " + string(activeRepairResult[0]["DateReported"].c_str()) + "\n"
+                        + "Issue Description: " + string(activeRepairResult[0]["Description"].c_str()) + "\n"
                         + "Repair Cost      : " + (hasRepairCost ? ("RM " + Util::formatMoney(repairCost)) : "Not entered yet") + "\n";
 
             const string options[] = {
@@ -48,7 +44,7 @@ void BikeManagement::repairBike() {
                 case 1: {
                     Util::printHeader("Enter Repair Cost", 50, '-');
                     if (hasRepairCost) {
-                        cout << "Current Cost: RM " << fixed << setprecision(2) << repairCost << "\n\n";
+                        cout << "Current Cost: RM " << Util::formatMoney(repairCost) << "\n\n";
                     }
                     double inputCost = Util::getInput<double>("Enter repair cost in RM (e.g. 15.50 or 0 for free): ");
                     if (inputCost < 0.0) {
@@ -59,7 +55,7 @@ void BikeManagement::repairBike() {
                         try {
                             Query::updateRepairCost(db, repairID, inputCost);
                             Util::clearScreen();
-                            cout << "[SUCCESS] Repair cost set to RM " << fixed << setprecision(2) << inputCost << ".\n\n";
+                            cout << "[SUCCESS] Repair cost set to RM " << Util::formatMoney(inputCost) << ".\n\n";
                             Util::pause();
                         } catch (const mysqlpp::Exception& exception) {
                             cerr << "[ERROR] Failed to update cost: " << exception.what() << "\n\n";
@@ -76,7 +72,7 @@ void BikeManagement::repairBike() {
                         Util::printHeader("Finish Repair Confirmation", 55, '-');
                         cout << "Bike ID     : #" << bikeID << " (" << modelName << ")\n";
                         cout << "Location    : " << locationName << "\n";
-                        cout << "Repair Cost : RM " << fixed << setprecision(2) << repairCost << "\n";
+                        cout << "Repair Cost : RM " << Util::formatMoney(repairCost) << "\n";
                         Util::printDivider(55, '-');
 
                         if (Util::confirm("Are you sure you want to finish this repair and mark Bike #"
@@ -160,9 +156,8 @@ void BikeManagement::repairBike() {
                             if (existingRepairID > 0) {
                                 Query::assignExistingRepair(db, existingRepairID, currentUserID, bikeID);
                             } else {
-                                // No existing ticket found; prompt staff for reported issue
-                                string reportedIssue = Util::readLine("Enter reported issue (what went wrong): ");
-                                Query::createNewRepair(db, currentUserID, bikeID, reportedIssue);
+                                Query::createNewRepair(db, currentUserID, bikeID,
+                                    Util::readLine("Enter reported issue (what went wrong): "));
                             }
 
                             Util::clearScreen();

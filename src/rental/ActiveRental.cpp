@@ -3,7 +3,6 @@
 #include "query/Query.h"
 #include "util/Util.h"
 #include <iostream>
-#include <iomanip>
 
 using namespace std;
 
@@ -102,12 +101,12 @@ void RentalManagement::activeRental() {
                     Util::printHeader("Confirm Trip Return", 60, '=');
                     cout << "Drop-off Station : " << dropOffStationName << "\n";
                     cout << "Total Duration   : " << finalCost.billableMinutes << " minute(s)\n";
-                    cout << "Standard Charge  : RM " << fixed << setprecision(2) << finalCost.standardFee << "\n";
+                    cout << "Standard Charge  : RM " << Util::formatMoney(finalCost.standardFee) << "\n";
                     if (currentRole == 'S') {
-                        cout << "Student Discount : -RM " << fixed << setprecision(2) << finalCost.discount
+                        cout << "Student Discount : -RM " << Util::formatMoney(finalCost.discount)
                              << " (" << static_cast<int>(Settings::discount) << "% off)\n";
                     }
-                    cout << "Total Payable    : RM " << fixed << setprecision(2) << finalCost.totalPayable << "\n";
+                    cout << "Total Payable    : RM " << Util::formatMoney(finalCost.totalPayable) << "\n";
                     Util::printDivider(60, '-');
 
                     if (!Util::confirm("Confirm return and complete payment? (y/n): ")) {
@@ -130,14 +129,14 @@ void RentalManagement::activeRental() {
                         cout << "Start Time       : " << startTime << "\n";
                         cout << "Total Duration   : " << finalCost.billableMinutes << " minute(s)\n";
                         Util::printDivider(60, '-');
-                        cout << "Standard Rate    : RM " << fixed << setprecision(2) << hourlyRate << " / hour\n";
-                        cout << "Standard Charge  : RM " << fixed << setprecision(2) << finalCost.standardFee << "\n";
+                        cout << "Standard Rate    : RM " << Util::formatMoney(hourlyRate) << " / hour\n";
+                        cout << "Standard Charge  : RM " << Util::formatMoney(finalCost.standardFee) << "\n";
                         if (currentRole == 'S') {
-                            cout << "Student Discount : -RM " << fixed << setprecision(2) << finalCost.discount
+                            cout << "Student Discount : -RM " << Util::formatMoney(finalCost.discount)
                                  << " (" << static_cast<int>(Settings::discount) << "% off)\n";
                         }
                         Util::printDivider(60, '-');
-                        cout << "TOTAL AMOUNT PAID: RM " << fixed << setprecision(2) << finalCost.totalPayable << "\n";
+                        cout << "TOTAL AMOUNT PAID: RM " << Util::formatMoney(finalCost.totalPayable) << "\n";
                         Util::printDivider(60, '=');
                         cout << "Bike #" << bikeID << " docked at " << dropOffStationName
                              << " and state set to Low Battery ('L').\n\n";
