@@ -9,10 +9,6 @@ using namespace std;
 
 class RentalManagement {
 public:
-    static double getDiscount() {
-        return Settings::discount;
-    }
-
     RentalManagement(Database& db, int userID, char role);
 
     void rentBike();

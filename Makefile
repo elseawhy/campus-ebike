@@ -19,7 +19,9 @@ SRCS = $(SRC_DIR)/main.cpp \
        $(SRC_DIR)/Settings.cpp \
        $(SRC_DIR)/UI.cpp \
        $(SRC_DIR)/Database.cpp \
-       $(SRC_DIR)/Util.cpp \
+       $(SRC_DIR)/util/Terminal.cpp \
+       $(SRC_DIR)/util/SelectMenu.cpp \
+       $(SRC_DIR)/util/Paginate.cpp \
        $(SRC_DIR)/query/UserQuery.cpp \
        $(SRC_DIR)/query/ModelQuery.cpp \
        $(SRC_DIR)/query/BikeQuery.cpp \

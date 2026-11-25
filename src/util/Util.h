@@ -26,27 +26,51 @@ public:
     }
 
     static std::string readLine(const std::string& prompt = "");
+    static std::string readPassword(const std::string& prompt = "");
+
+    template <size_t N>
+    static int selectMenu(const std::string& title,
+                          const std::string (&options)[N],
+                          int width = 60,
+                          const std::string& headerText = "") {
+        return selectMenuWithCount(title, options, static_cast<int>(N), width, headerText);
+    }
+
     static bool confirm(const std::string& prompt);
-    static void invalidChoice();
     static void pause(const std::string& prompt = "Press Enter to continue...");
     static void printDivider(int width = 60, char ch = '-');
     static void printHeader(const std::string& title, int width = 60, char ch = '=');
+    static std::string formatMoney(double amount);
 
     // Generic tabular paginator: auto-calculates dynamic column widths, table dividers,
-    // renders headers and rows, displays navigation menu, and validates entered ID in column 0.
+    // renders headers and rows, and supports arrow-key row selection and page navigation.
     // Returns:
-    //   > 0 : User entered a valid entity ID from column 0
-    //     0 : User chose to Cancel (Option 4, or entered 0)
-    //    -1 : User navigated (Option 1 Prev, Option 2 Next, or invalid choice) -> loop continues
+    //   > 0 : Selected entity ID from column 0
+    //     0 : User chose to Cancel (Escape)
+    //    -1 : Piped non-interactive navigation -> loop continues
     static int paginate(const mysqlpp::StoreQueryResult& result,
                         int& currentPage,
                         const std::string& title,
                         const std::string& actionLabel = "Select Item",
-                        const std::string& idPrompt = "Enter ID to select (or 0 to cancel): ",
                         int columnCount = 0);
 
 private:
     Util() = delete;
+
+    static const int KEY_UP = 1;
+    static const int KEY_DOWN = 2;
+    static const int KEY_LEFT = 3;
+    static const int KEY_RIGHT = 4;
+    static const int KEY_ENTER = 5;
+    static const int KEY_ESCAPE = 6;
+
+    static bool isInteractive();
+    static int readKey();
+    static int selectMenuWithCount(const std::string& title,
+                                   const std::string options[],
+                                   int optionCount,
+                                   int width,
+                                   const std::string& headerText);
 };
 
 #endif // UTIL_H

@@ -164,7 +164,9 @@
     <ClCompile Include="src\user\Register.cpp" />
     <ClCompile Include="src\user\UserMenu.cpp" />
     <ClCompile Include="src\user\ViewSelectUser.cpp" />
-    <ClCompile Include="src\Util.cpp" />
+    <ClCompile Include="src\util\Paginate.cpp" />
+    <ClCompile Include="src\util\SelectMenu.cpp" />
+    <ClCompile Include="src\util\Terminal.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\bike\BikeManagement.h" />
@@ -175,7 +177,7 @@
     <ClInclude Include="src\Settings.h" />
     <ClInclude Include="src\UI.h" />
     <ClInclude Include="src\user\UserManagement.h" />
-    <ClInclude Include="src\Util.h" />
+    <ClInclude Include="src\util\Util.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
