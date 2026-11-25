@@ -128,7 +128,7 @@ void UserManagement::viewSelectUser() {
                             case 1: {
                                 const string roleOptions[] = {
                                     "Student (S)",
-                                    "Non-Student / Public (N)",
+                                    "Non-Student (N)",
                                     "Staff (E)",
                                     "Admin (A)",
                                     "Cancel"

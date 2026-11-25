@@ -155,7 +155,7 @@ bool UserManagement::collectAndCreateUser(Database& db, char roleChar, const str
 void UserManagement::addUser() {
     const string options[] = {
         "Student (S)",
-        "Non-Student / Public (N)",
+        "Non-Student (N)",
         "Staff (E)",
         "Admin (A)",
         "Cancel"
