@@ -47,7 +47,6 @@ public:
     // Returns:
     //   > 0 : Selected entity ID from column 0
     //     0 : User chose to Cancel (Escape)
-    //    -1 : Piped non-interactive navigation -> loop continues
     static int paginate(const mysqlpp::StoreQueryResult& result,
                         int& currentPage,
                         const std::string& title,

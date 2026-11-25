@@ -31,20 +31,18 @@ int BikeManagement::selectLocation(string* locationName,
         }
 
         int selectedID = Util::paginate(result, currentPage, title, "Select Location");
-        if (selectedID == 0) {
+        if (selectedID <= 0) {
             return 0;
         }
-        if (selectedID > 0) {
-            for (size_t i = 0; i < result.size(); ++i) {
-                if (static_cast<int>(result[i][0]) == selectedID) {
-                    if (locationName != nullptr) {
-                        *locationName = string(result[i]["Location Name"]);
-                    }
-                    if (availableSlots != nullptr) {
-                        *availableSlots = static_cast<int>(result[i]["Free Slots"]);
-                    }
-                    return selectedID;
+        for (size_t i = 0; i < result.size(); ++i) {
+            if (static_cast<int>(result[i][0]) == selectedID) {
+                if (locationName != nullptr) {
+                    *locationName = string(result[i]["Location Name"]);
                 }
+                if (availableSlots != nullptr) {
+                    *availableSlots = static_cast<int>(result[i]["Free Slots"]);
+                }
+                return selectedID;
             }
         }
     }

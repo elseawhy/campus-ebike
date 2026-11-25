@@ -82,53 +82,55 @@ int Util::paginate(const mysqlpp::StoreQueryResult& result,
     if (currentPage >= totalPages) currentPage = totalPages - 1;
 
     if (!isInteractive()) {
-        int startIndex = currentPage * pageSize;
-        int endIndex = (startIndex + pageSize < totalRows) ? (startIndex + pageSize) : totalRows;
+        while (true) {
+            int startIndex = currentPage * pageSize;
+            int endIndex = (startIndex + pageSize < totalRows) ? (startIndex + pageSize) : totalRows;
 
-        int minWidth = static_cast<int>(26 + actionLabel.length());
-        if (minWidth < 70) minWidth = 70;
-        int totalWidth = renderPageTable(result, currentPage, totalPages, startIndex, endIndex, displayCols, title, -1, minWidth, '-');
+            int minWidth = static_cast<int>(26 + actionLabel.length());
+            if (minWidth < 70) minWidth = 70;
+            int totalWidth = renderPageTable(result, currentPage, totalPages, startIndex, endIndex, displayCols, title, -1, minWidth, '-');
 
-        if (totalPages > 1) {
-            cout << "[1] Previous Page | [2] Next Page | [3] " << actionLabel << " | [4] Cancel\n";
-        } else {
-            cout << "[1] " << actionLabel << " | [2] Cancel\n";
-        }
-        printDivider(totalWidth, '=');
-
-        int choice = getInput();
-        if (totalPages <= 1) {
-            if (choice == 1) choice = 3;
-            else if (choice == 2) choice = 4;
-            else choice = -1;
-        }
-
-        switch (choice) {
-            case 1:
-                if (currentPage > 0) currentPage--;
-                return -1;
-            case 2:
-                if (currentPage + 1 < totalPages) currentPage++;
-                return -1;
-            case 3: {
-                int id = getInput("Enter ID to select (or 0 to cancel): ");
-                if (id <= 0) return -1;
-                for (int row = 0; row < totalRows; ++row) {
-                    if (static_cast<int>(result[row][0]) == id) {
-                        clearScreen();
-                        return id;
-                    }
-                }
-                clearScreen();
-                cout << "[ERROR] ID #" << id << " does not exist. Please select from the list.\n\n";
-                pause();
-                return -1;
+            if (totalPages > 1) {
+                cout << "[1] Previous Page | [2] Next Page | [3] " << actionLabel << " | [4] Cancel\n";
+            } else {
+                cout << "[1] " << actionLabel << " | [2] Cancel\n";
             }
-            case 4:
-                clearScreen();
-                return 0;
-            default:
-                return -1;
+            printDivider(totalWidth, '=');
+
+            int choice = getInput();
+            if (totalPages <= 1) {
+                if (choice == 1) choice = 3;
+                else if (choice == 2) choice = 4;
+                else choice = -1;
+            }
+
+            switch (choice) {
+                case 1:
+                    if (currentPage > 0) currentPage--;
+                    break;
+                case 2:
+                    if (currentPage + 1 < totalPages) currentPage++;
+                    break;
+                case 3: {
+                    int id = getInput("Enter ID to select (or 0 to cancel): ");
+                    if (id <= 0) break;
+                    for (int row = 0; row < totalRows; ++row) {
+                        if (static_cast<int>(result[row][0]) == id) {
+                            clearScreen();
+                            return id;
+                        }
+                    }
+                    clearScreen();
+                    cout << "[ERROR] ID #" << id << " does not exist. Please select from the list.\n\n";
+                    pause();
+                    break;
+                }
+                case 4:
+                    clearScreen();
+                    return 0;
+                default:
+                    break;
+            }
         }
     }
 

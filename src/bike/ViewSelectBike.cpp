@@ -35,20 +35,18 @@ int BikeManagement::selectBike(int stationID,
         }
 
         int selectedID = Util::paginate(result, currentPage, header.empty() ? "ALL BIKES" : header, "Select Bike", (stationID > 0) ? 3 : 4);
-        if (selectedID == 0) {
+        if (selectedID <= 0) {
             return 0;
         }
-        if (selectedID > 0) {
-            for (size_t i = 0; i < result.size(); ++i) {
-                if (static_cast<int>(result[i][0]) == selectedID) {
-                    if (modelName != nullptr) {
-                        *modelName = string(result[i]["Model Name"]);
-                    }
-                    if (hourlyRate != nullptr) {
-                        *hourlyRate = static_cast<double>(result[i]["RawHourlyRate"]);
-                    }
-                    return selectedID;
+        for (size_t i = 0; i < result.size(); ++i) {
+            if (static_cast<int>(result[i][0]) == selectedID) {
+                if (modelName != nullptr) {
+                    *modelName = string(result[i]["Model Name"]);
                 }
+                if (hourlyRate != nullptr) {
+                    *hourlyRate = static_cast<double>(result[i]["RawHourlyRate"]);
+                }
+                return selectedID;
             }
         }
     }

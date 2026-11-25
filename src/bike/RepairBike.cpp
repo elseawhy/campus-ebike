@@ -129,50 +129,48 @@ void BikeManagement::repairBike() {
                 }
 
                 int bikeID = Util::paginate(bikeResult, currentPage, "DAMAGED BIKES - " + stationName, "Start Repair on Bike", 3);
-                if (bikeID == 0) {
+                if (bikeID <= 0) {
                     break;
                 }
-                if (bikeID > 0) {
-                    string modelName = "";
-                    int existingRepairID = -1;
-                    string issue = "";
+                string modelName = "";
+                int existingRepairID = -1;
+                string issue = "";
 
-                    for (size_t i = 0; i < bikeResult.size(); ++i) {
-                        if (static_cast<int>(bikeResult[i][0]) == bikeID) {
-                            modelName = string(bikeResult[i][1]);
-                            issue = string(bikeResult[i][2]);
-                            existingRepairID = static_cast<int>(bikeResult[i]["RawRepairID"]);
-                            break;
-                        }
+                for (size_t i = 0; i < bikeResult.size(); ++i) {
+                    if (static_cast<int>(bikeResult[i][0]) == bikeID) {
+                        modelName = string(bikeResult[i][1]);
+                        issue = string(bikeResult[i][2]);
+                        existingRepairID = static_cast<int>(bikeResult[i]["RawRepairID"]);
+                        break;
                     }
+                }
 
-                    if (!issue.empty() && issue != "Awaiting inspection") {
-                        cout << "Reported Issue: " << issue << "\n";
-                    }
+                if (!issue.empty() && issue != "Awaiting inspection") {
+                    cout << "Reported Issue: " << issue << "\n";
+                }
 
-                    if (Util::confirm("Are you sure you want to start repairing Bike #"
-                                      + to_string(bikeID) + " (" + modelName + ")? (y/n): ")) {
-                        try {
-                            if (existingRepairID > 0) {
-                                Query::assignExistingRepair(db, existingRepairID, currentUserID, bikeID);
-                            } else {
-                                Query::createNewRepair(db, currentUserID, bikeID,
-                                    Util::readLine("Enter reported issue (what went wrong): "));
-                            }
-
-                            Util::clearScreen();
-                            cout << "[SUCCESS] Repair started for Bike #" << bikeID << "!\n";
-                            cout << "Bike state updated to Under Repair ('R').\n\n";
-                            Util::pause();
-                            break; // Outer loop will now display the Ongoing Repair ticket!
-                        } catch (const mysqlpp::Exception& exception) {
-                            cerr << "[ERROR] Failed to start repair: " << exception.what() << "\n\n";
-                            Util::pause();
+                if (Util::confirm("Are you sure you want to start repairing Bike #"
+                                  + to_string(bikeID) + " (" + modelName + ")? (y/n): ")) {
+                    try {
+                        if (existingRepairID > 0) {
+                            Query::assignExistingRepair(db, existingRepairID, currentUserID, bikeID);
+                        } else {
+                            Query::createNewRepair(db, currentUserID, bikeID,
+                                Util::readLine("Enter reported issue (what went wrong): "));
                         }
-                    } else {
+
                         Util::clearScreen();
-                        cout << "Repair start cancelled.\n\n";
+                        cout << "[SUCCESS] Repair started for Bike #" << bikeID << "!\n";
+                        cout << "Bike state updated to Under Repair ('R').\n\n";
+                        Util::pause();
+                        break; // Outer loop will now display the Ongoing Repair ticket!
+                    } catch (const mysqlpp::Exception& exception) {
+                        cerr << "[ERROR] Failed to start repair: " << exception.what() << "\n\n";
+                        Util::pause();
                     }
+                } else {
+                    Util::clearScreen();
+                    cout << "Repair start cancelled.\n\n";
                 }
             }
         }

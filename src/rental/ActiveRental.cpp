@@ -34,20 +34,17 @@ void RentalManagement::activeRental() {
         string modelName = string(activeResult[0]["ModelName"]);
         string pickUpStationName = string(activeResult[0]["LocationName"]);
         string startTime = string(activeResult[0]["StartTime"]);
-        long long elapsedSeconds = static_cast<long long>(activeResult[0]["ElapsedSeconds"]);
+        long long seconds = static_cast<long long>(activeResult[0]["ElapsedSeconds"]);
         double hourlyRate = static_cast<double>(activeResult[0]["HourlyRate"]);
 
-        long long hours = elapsedSeconds / 3600;
-        long long minutes = (elapsedSeconds % 3600) / 60;
-        long long seconds = elapsedSeconds % 60;
-
-        RentalCost cost = calculateCost(elapsedSeconds, hourlyRate);
+        RentalCost cost = calculateCost(seconds, hourlyRate);
 
         string info = "Rental ID       : #" + to_string(rentalID) + "\n"
                     + "Bike ID         : #" + to_string(bikeID) + " (" + modelName + ")\n"
                     + "Pick-up Station : " + pickUpStationName + "\n"
                     + "Start Time      : " + startTime + "\n"
-                    + "Elapsed Time    : " + to_string(hours) + "h " + to_string(minutes) + "m " + to_string(seconds) + "s ("
+                    + "Elapsed Time    : " + to_string(seconds / 3600) + "h "
+                    + to_string((seconds % 3600) / 60) + "m " + to_string(seconds % 60) + "s ("
                     + to_string(cost.billableMinutes) + " minute(s) billable)\n"
                     + "Hourly Rate     : RM " + Util::formatMoney(hourlyRate) + " / hour\n";
 
@@ -85,14 +82,14 @@ void RentalManagement::activeRental() {
                     }
 
                     // Recalculate final duration and fee up to the exact moment of return
-                    long long finalSeconds = elapsedSeconds;
+                    long long finalSeconds = seconds;
                     try {
                         mysqlpp::StoreQueryResult finalQuery = Query::getActiveRentalForUser(db, currentUserID);
                         if (finalQuery && !finalQuery.empty()) {
                             finalSeconds = static_cast<long long>(finalQuery[0]["ElapsedSeconds"]);
                         }
                     } catch (const mysqlpp::Exception&) {
-                        // Fallback to elapsedSeconds
+                        // Fallback to seconds
                     }
 
                     RentalCost finalCost = calculateCost(finalSeconds, hourlyRate);

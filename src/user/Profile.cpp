@@ -48,10 +48,9 @@ void UserManagement::manageProfile(Database& db, int userID, string& currentUser
             "Return to Main Menu"
         };
 
-        int choice = Util::selectMenu("My Profile", options, 76, info);
         statusMessage = "";
 
-        switch (choice) {
+        switch (Util::selectMenu("My Profile", options, 76, info)) {
             case 1: {
                 Util::printHeader("Change Name", 55, '-');
                 cout << "Current Name: " << name << "\n\n";
@@ -170,8 +169,7 @@ void UserManagement::manageProfile(Database& db, int userID, string& currentUser
                     break;
                 }
 
-                string confirmPassword = Util::readLine("Confirm New Password: ");
-                if (newPassword != confirmPassword) {
+                if (newPassword != Util::readLine("Confirm New Password: ")) {
                     Util::clearScreen();
                     cout << "[ERROR] Passwords do not match. Change cancelled.\n\n";
                     Util::pause();
