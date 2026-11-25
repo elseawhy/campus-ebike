@@ -6,6 +6,13 @@
 
 using namespace std;
 
+static string pad(string text, int width) {
+    if (static_cast<int>(text.length()) < width) {
+        text += string(width - text.length(), ' ');
+    }
+    return text;
+}
+
 void Report::viewDashboard(Database& db) {
     ReportPeriod currentPeriod = ReportPeriod::ALL_TIME;
 
@@ -16,13 +23,6 @@ void Report::viewDashboard(Database& db) {
         tm* localTime = localtime(&now);
         char timeBuffer[32];
         strftime(timeBuffer, sizeof(timeBuffer), "%Y-%m-%d %H:%M:%S", localTime);
-
-        auto pad = [](string text, int width) {
-            if (static_cast<int>(text.length()) < width) {
-                text += string(width - text.length(), ' ');
-            }
-            return text;
-        };
 
         string reportInfo = "  Period: [" + string(data.periodLabel) + "] | Generated: " + string(timeBuffer) + "\n"
                           + string(82, '-') + "\n";

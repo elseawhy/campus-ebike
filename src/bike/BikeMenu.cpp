@@ -7,17 +7,17 @@ using namespace std;
 BikeManagement::BikeManagement(Database& db, int userID, char role)
     : db(db), currentUserID(userID), currentRole(role) {}
 
+static string formatCell(const string& label, int count, int width = 26) {
+    string text = "- " + label + ": " + to_string(count) + (count == 1 ? " bike" : " bikes");
+    if (static_cast<int>(text.length()) < width) {
+        text += string(width - text.length(), ' ');
+    }
+    return text;
+}
+
 void BikeManagement::menu() {
     while (true) {
         BikeDashboardStats stats = Query::getBikeDashboardStats(db);
-
-        auto formatCell = [](const string& label, int count, int width = 26) {
-            string text = "- " + label + ": " + to_string(count) + (count == 1 ? " bike" : " bikes");
-            if (static_cast<int>(text.length()) < width) {
-                text += string(width - text.length(), ' ');
-            }
-            return text;
-        };
 
         string info = " Total Inventory: " + to_string(stats.totalBikes) + " Bikes across "
                     + to_string(stats.totalLocations) + " Locations (" + to_string(stats.totalCapacity) + " Docking Slots)\n"

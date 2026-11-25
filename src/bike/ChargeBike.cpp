@@ -5,6 +5,85 @@
 
 using namespace std;
 
+void BikeManagement::chargeSingleBike(int stationID, const string& stationName, bool plugIn) {
+    char oldState = plugIn ? 'L' : 'C';
+    char newState = plugIn ? 'C' : 'A';
+
+    while (true) {
+        string modelName;
+        int bikeID = selectBike(stationID, oldState, &modelName, nullptr,
+            (plugIn ? "Low Battery Bikes at " : "Charging Bikes at ") + stationName);
+        if (bikeID <= 0) {
+            break;
+        }
+
+        try {
+            int rows = Query::batchUpdateBikeState(db, stationID, oldState, newState, bikeID);
+            Util::clearScreen();
+            if (rows > 0) {
+                cout << "[SUCCESS] Bike #" << bikeID << " (" << modelName << ") "
+                     << (plugIn ? "is now plugged in and charging (State: C)!\n\n"
+                                : "unplugged and is now Available (State: A)!\n\n");
+            } else {
+                cout << "[ERROR] Bike #" << bikeID << " could not be updated.\n\n";
+            }
+            Util::pause();
+        } catch (const mysqlpp::Exception& exception) {
+            cerr << "[ERROR] " << (plugIn ? "Plug-in" : "Unplug") << " failed: " << exception.what() << "\n\n";
+            Util::pause();
+            break;
+        }
+    }
+}
+
+void BikeManagement::chargeBatchBikes(int stationID, const string& stationName, long long currentCount, bool plugIn) {
+    char oldState = plugIn ? 'L' : 'C';
+    char newState = plugIn ? 'C' : 'A';
+    string stateWord = plugIn ? "low battery" : "charging";
+
+    if (currentCount == 0) {
+        Util::clearScreen();
+        cout << "[NOTICE] No " << stateWord << " bikes currently at " << stationName << ".\n\n";
+        Util::pause();
+        return;
+    }
+
+    Util::clearScreen();
+    Util::printHeader((plugIn ? "Plug In ALL Low Battery Bikes - " : "Unplug ALL Full Bikes - ") + stationName, 65, '=');
+    try {
+        mysqlpp::StoreQueryResult bikes = Query::getBikesByStationAndState(db, stationID, oldState);
+        if (!bikes || bikes.empty()) {
+            cout << "No " << stateWord << " bikes found at " << stationName << ".\n\n";
+            Util::pause();
+            return;
+        }
+
+        cout << "Found " << bikes.size() << " " << stateWord << " bike(s) to "
+             << (plugIn ? "plug in" : "unplug") << ":\n";
+        for (size_t i = 0; i < bikes.size(); ++i) {
+            cout << "  - Bike #" << bikes[i]["BikeID"]
+                 << " (" << string(bikes[i]["ModelName"]) << ")\n";
+        }
+        Util::printDivider(65, '-');
+
+        if (Util::confirm("Are you sure you want to " + string(plugIn ? "plug in" : "unplug") + " ALL " + to_string(bikes.size()) + " bike(s)? (y/n): ")) {
+            int rows = Query::batchUpdateBikeState(db, stationID, oldState, newState);
+            Util::clearScreen();
+            cout << "[SUCCESS] " << rows
+                 << (plugIn ? " bike(s) are now plugged in and charging (State: C)!\n\n"
+                            : " bike(s) unplugged and set to Available (State: A)!\n\n");
+            Util::pause();
+        } else {
+            Util::clearScreen();
+            cout << "Batch " << (plugIn ? "plug-in" : "unplug") << " cancelled.\n\n";
+            Util::pause();
+        }
+    } catch (const mysqlpp::Exception& exception) {
+        cerr << "[ERROR] Batch " << (plugIn ? "plug-in" : "unplug") << " failed: " << exception.what() << "\n\n";
+        Util::pause();
+    }
+}
+
 void BikeManagement::chargeBike() {
     while (true) {
         string stationName;
@@ -38,97 +117,18 @@ void BikeManagement::chargeBike() {
                 "Return to Bike Management"
             };
 
-            auto handleSingle = [&](bool plugIn) {
-                char oldState = plugIn ? 'L' : 'C';
-                char newState = plugIn ? 'C' : 'A';
-
-                while (true) {
-                    string modelName;
-                    int bikeID = selectBike(stationID, oldState, &modelName, nullptr,
-                        (plugIn ? "Low Battery Bikes at " : "Charging Bikes at ") + stationName);
-                    if (bikeID <= 0) {
-                        break;
-                    }
-
-                    try {
-                        int rows = Query::batchUpdateBikeState(db, stationID, oldState, newState, bikeID);
-                        Util::clearScreen();
-                        if (rows > 0) {
-                            cout << "[SUCCESS] Bike #" << bikeID << " (" << modelName << ") "
-                                 << (plugIn ? "is now plugged in and charging (State: C)!\n\n"
-                                            : "unplugged and is now Available (State: A)!\n\n");
-                        } else {
-                            cout << "[ERROR] Bike #" << bikeID << " could not be updated.\n\n";
-                        }
-                        Util::pause();
-                    } catch (const mysqlpp::Exception& exception) {
-                        cerr << "[ERROR] " << (plugIn ? "Plug-in" : "Unplug") << " failed: " << exception.what() << "\n\n";
-                        Util::pause();
-                        break;
-                    }
-                }
-            };
-
-            auto handleBatch = [&](bool plugIn) {
-                char oldState = plugIn ? 'L' : 'C';
-                char newState = plugIn ? 'C' : 'A';
-                string stateWord = plugIn ? "low battery" : "charging";
-
-                if ((plugIn ? lowBattery : charging) == 0) {
-                    Util::clearScreen();
-                    cout << "[NOTICE] No " << stateWord << " bikes currently at " << stationName << ".\n\n";
-                    Util::pause();
-                    return;
-                }
-
-                Util::clearScreen();
-                Util::printHeader((plugIn ? "Plug In ALL Low Battery Bikes - " : "Unplug ALL Full Bikes - ") + stationName, 65, '=');
-                try {
-                    mysqlpp::StoreQueryResult bikes = Query::getBikesByStationAndState(db, stationID, oldState);
-                    if (!bikes || bikes.empty()) {
-                        cout << "No " << stateWord << " bikes found at " << stationName << ".\n\n";
-                        Util::pause();
-                        return;
-                    }
-
-                    cout << "Found " << bikes.size() << " " << stateWord << " bike(s) to "
-                         << (plugIn ? "plug in" : "unplug") << ":\n";
-                    for (size_t i = 0; i < bikes.size(); ++i) {
-                        cout << "  - Bike #" << bikes[i]["BikeID"]
-                             << " (" << bikes[i]["ModelName"] << ")\n";
-                    }
-                    Util::printDivider(65, '-');
-
-                    if (Util::confirm("Are you sure you want to " + string(plugIn ? "plug in" : "unplug") + " ALL " + to_string(bikes.size()) + " bike(s)? (y/n): ")) {
-                        int rows = Query::batchUpdateBikeState(db, stationID, oldState, newState);
-                        Util::clearScreen();
-                        cout << "[SUCCESS] " << rows
-                             << (plugIn ? " bike(s) are now plugged in and charging (State: C)!\n\n"
-                                        : " bike(s) unplugged and set to Available (State: A)!\n\n");
-                        Util::pause();
-                    } else {
-                        Util::clearScreen();
-                        cout << "Batch " << (plugIn ? "plug-in" : "unplug") << " cancelled.\n\n";
-                        Util::pause();
-                    }
-                } catch (const mysqlpp::Exception& exception) {
-                    cerr << "[ERROR] Batch " << (plugIn ? "plug-in" : "unplug") << " failed: " << exception.what() << "\n\n";
-                    Util::pause();
-                }
-            };
-
             switch (Util::selectMenu("Charging Hub: " + stationName, options, 60, info)) {
                 case 1:
-                    handleSingle(true);
+                    chargeSingleBike(stationID, stationName, true);
                     break;
                 case 2:
-                    handleBatch(true);
+                    chargeBatchBikes(stationID, stationName, lowBattery, true);
                     break;
                 case 3:
-                    handleSingle(false);
+                    chargeSingleBike(stationID, stationName, false);
                     break;
                 case 4:
-                    handleBatch(false);
+                    chargeBatchBikes(stationID, stationName, charging, false);
                     break;
                 case 5:
                     stationActive = false;

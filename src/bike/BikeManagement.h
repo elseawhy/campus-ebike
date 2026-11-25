@@ -31,6 +31,8 @@ private:
     char currentRole; // 'E' (Staff) or 'A' (Admin)
 
     string getStateDisplayName(char state) const;
+    void chargeSingleBike(int stationID, const string& stationName, bool plugIn);
+    void chargeBatchBikes(int stationID, const string& stationName, long long currentCount, bool plugIn);
 
     // 1-to-1 matching the 6 subsystem features
     void viewSelectBike();

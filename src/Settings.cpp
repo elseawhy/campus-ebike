@@ -151,21 +151,21 @@ bool Settings::save(const string& filename) {
     return true;
 }
 
+static void editDbText(const string& title, const string& label, string& field, const string& promptName, string& statusMessage) {
+    Util::printHeader(title, 55, '-');
+    cout << "Current " << label << ": " << field << "\n\n";
+    string newValue = Util::readLine("Enter new " + promptName + " (or press Enter to cancel): ");
+    if (newValue.empty() || newValue == field) {
+        statusMessage = "No changes made.";
+    } else {
+        field = newValue;
+        Settings::save();
+        statusMessage = "[SUCCESS] " + label + " updated! (Restart required to apply)";
+    }
+}
+
 void Settings::manageSettings() {
     string statusMessage = "";
-
-    auto editDbText = [&](const string& title, const string& label, string& field, const string& promptName) {
-        Util::printHeader(title, 55, '-');
-        cout << "Current " << label << ": " << field << "\n\n";
-        string newValue = Util::readLine("Enter new " + promptName + " (or press Enter to cancel): ");
-        if (newValue.empty() || newValue == field) {
-            statusMessage = "No changes made.";
-        } else {
-            field = newValue;
-            save();
-            statusMessage = "[SUCCESS] " + label + " updated! (Restart required to apply)";
-        }
-    };
 
     while (true) {
         const string options[] = {
@@ -184,7 +184,7 @@ void Settings::manageSettings() {
 
         switch (choice) {
             case 1:
-                editDbText("Change Database Host", "Database Host", dbHost, "database host");
+                editDbText("Change Database Host", "Database Host", dbHost, "database host", statusMessage);
                 break;
             case 2: {
                 Util::printHeader("Change Database Port", 55, '-');
@@ -204,10 +204,10 @@ void Settings::manageSettings() {
                 break;
             }
             case 3:
-                editDbText("Change Database Name", "Database Name", dbName, "database name");
+                editDbText("Change Database Name", "Database Name", dbName, "database name", statusMessage);
                 break;
             case 4:
-                editDbText("Change Database Username", "Database Username", dbUser, "database username");
+                editDbText("Change Database Username", "Database Username", dbUser, "database username", statusMessage);
                 break;
             case 5: {
                 Util::printHeader("Change Database Password", 55, '-');
