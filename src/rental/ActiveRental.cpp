@@ -1,7 +1,7 @@
 #include "rental/RentalManagement.h"
 #include "bike/BikeManagement.h"
 #include "query/Query.h"
-#include "Util.h"
+#include "util/Util.h"
 #include <iostream>
 #include <iomanip>
 
@@ -20,7 +20,6 @@ RentalManagement::RentalCost RentalManagement::calculateCost(long long elapsedSe
 
 void RentalManagement::activeRental() {
     while (true) {
-        Util::clearScreen();
 
         mysqlpp::StoreQueryResult activeResult;
         try {
@@ -44,30 +43,30 @@ void RentalManagement::activeRental() {
         long long seconds = elapsedSeconds % 60;
 
         RentalCost cost = calculateCost(elapsedSeconds, hourlyRate);
-        bool isStudent = (currentRole == 'S');
 
-        Util::printHeader("Ongoing Bike Rental", 60, '=');
-        cout << "Rental ID       : #" << rentalID << "\n";
-        cout << "Bike ID         : #" << bikeID << " (" << modelName << ")\n";
-        cout << "Pick-up Station : " << pickUpStationName << "\n";
-        cout << "Start Time      : " << startTime << "\n";
-        cout << "Elapsed Time    : " << hours << "h " << minutes << "m " << seconds << "s ("
-             << cost.billableMinutes << " minute(s) billable)\n";
-        cout << "Hourly Rate     : RM " << fixed << setprecision(2) << hourlyRate << " / hour\n";
-        if (isStudent) {
-            cout << "Pricing Tier    : Student (" << static_cast<int>(Settings::discount) << "% Discount Applied)\n";
-            cout << "Estimated Cost  : RM " << fixed << setprecision(2) << cost.totalPayable
-                 << " (Standard: RM " << cost.standardFee << ", Discount: -RM " << cost.discount << ")\n";
+        string info = "Rental ID       : #" + to_string(rentalID) + "\n"
+                    + "Bike ID         : #" + to_string(bikeID) + " (" + modelName + ")\n"
+                    + "Pick-up Station : " + pickUpStationName + "\n"
+                    + "Start Time      : " + startTime + "\n"
+                    + "Elapsed Time    : " + to_string(hours) + "h " + to_string(minutes) + "m " + to_string(seconds) + "s ("
+                    + to_string(cost.billableMinutes) + " minute(s) billable)\n"
+                    + "Hourly Rate     : RM " + Util::formatMoney(hourlyRate) + " / hour\n";
+
+        if (currentRole == 'S') {
+            info += "Pricing Tier    : Student (" + to_string(static_cast<int>(Settings::discount)) + "% Discount Applied)\n";
+            info += "Estimated Cost  : RM " + Util::formatMoney(cost.totalPayable)
+                 +  " (Standard: RM " + Util::formatMoney(cost.standardFee) + ", Discount: -RM " + Util::formatMoney(cost.discount) + ")\n";
         } else {
-            cout << "Pricing Tier    : Standard (Non-Student)\n";
-            cout << "Estimated Cost  : RM " << fixed << setprecision(2) << cost.totalPayable << "\n";
+            info += "Pricing Tier    : Standard (Non-Student)\n";
+            info += "Estimated Cost  : RM " + Util::formatMoney(cost.totalPayable) + "\n";
         }
-        Util::printDivider(60, '-');
-        cout << "1. Return Bike & End Trip\n";
-        cout << "2. Return to Main Menu\n";
-        Util::printDivider(60, '=');
 
-        switch (Util::getInput()) {
+        const string options[] = {
+            "Return Bike & End Trip",
+            "Return to Main Menu"
+        };
+
+        switch (Util::selectMenu("Ongoing Bike Rental", options, 60, info)) {
             case 1: {
                 bool tripCompleted = false;
                 BikeManagement bikeManagement(db, currentUserID, currentRole);
@@ -105,7 +104,7 @@ void RentalManagement::activeRental() {
                     cout << "Drop-off Station : " << dropOffStationName << "\n";
                     cout << "Total Duration   : " << finalCost.billableMinutes << " minute(s)\n";
                     cout << "Standard Charge  : RM " << fixed << setprecision(2) << finalCost.standardFee << "\n";
-                    if (isStudent) {
+                    if (currentRole == 'S') {
                         cout << "Student Discount : -RM " << fixed << setprecision(2) << finalCost.discount
                              << " (" << static_cast<int>(Settings::discount) << "% off)\n";
                     }
@@ -134,7 +133,7 @@ void RentalManagement::activeRental() {
                         Util::printDivider(60, '-');
                         cout << "Standard Rate    : RM " << fixed << setprecision(2) << hourlyRate << " / hour\n";
                         cout << "Standard Charge  : RM " << fixed << setprecision(2) << finalCost.standardFee << "\n";
-                        if (isStudent) {
+                        if (currentRole == 'S') {
                             cout << "Student Discount : -RM " << fixed << setprecision(2) << finalCost.discount
                                  << " (" << static_cast<int>(Settings::discount) << "% off)\n";
                         }
@@ -155,10 +154,7 @@ void RentalManagement::activeRental() {
                 break;
             }
             case 2:
-                Util::clearScreen();
                 return;
-            default:
-                Util::invalidChoice();
         }
     }
 }
