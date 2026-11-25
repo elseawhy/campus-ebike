@@ -14,7 +14,6 @@ public:
     // Single entry point: checks config, connects, and initializes tables
     bool init();
 
-    bool isConnected() const;
     mysqlpp::Connection& getConnection();
 
 private:

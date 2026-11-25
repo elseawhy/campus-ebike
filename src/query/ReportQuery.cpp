@@ -124,7 +124,9 @@ ReportData Query::generateReport(Database& db, ReportPeriod period) {
             for (size_t i = 0; i < fleetResult.size(); ++i) {
                 char state = fleetResult[i]["State"].c_str()[0];
                 int count = static_cast<int>(fleetResult[i]["Count"]);
-                data.totalBikes += count;
+                if (state != 'X') {
+                    data.totalBikes += count;
+                }
 
                 if (state == 'A') data.availableBikes = count;
                 else if (state == 'I') data.inUseBikes = count;
@@ -132,6 +134,7 @@ ReportData Query::generateReport(Database& db, ReportPeriod period) {
                 else if (state == 'C') data.chargingBikes = count;
                 else if (state == 'D') data.damagedBikes = count;
                 else if (state == 'R') data.underRepairBikes = count;
+                else if (state == 'X') data.deletedBikes = count;
             }
         }
 
@@ -145,7 +148,7 @@ ReportData Query::generateReport(Database& db, ReportPeriod period) {
 
         // 5. User Demographics
         query.reset();
-        query << "SELECT Role, COUNT(*) AS Count FROM USER GROUP BY Role;";
+        query << "SELECT Role, COUNT(*) AS Count FROM USER WHERE DeletionDate IS NULL GROUP BY Role;";
         mysqlpp::StoreQueryResult userResult = query.store();
         if (userResult) {
             for (size_t i = 0; i < userResult.size(); ++i) {

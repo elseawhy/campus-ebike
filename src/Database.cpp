@@ -1,7 +1,6 @@
 #include "Database.h"
 #include "Settings.h"
 #include <iostream>
-#include <fstream>
 
 using namespace std;
 
@@ -11,10 +10,6 @@ Database::~Database() {
     if (connected) {
         conn.disconnect();
     }
-}
-
-bool Database::isConnected() const {
-    return connected;
 }
 
 mysqlpp::Connection& Database::getConnection() {
@@ -121,7 +116,9 @@ bool Database::createTablesIfNotExist() {
               << "  Username VARCHAR(20) NOT NULL UNIQUE,"
               << "  PhoneNumber VARCHAR(20) NOT NULL,"
               << "  Password VARCHAR(255) NOT NULL,"
-              << "  Role ENUM('S','N','E','A') NOT NULL DEFAULT 'N' COMMENT 'S=Student, N=Non-Student, E=Employee/Staff, A=Admin'"
+              << "  Role ENUM('S','N','E','A') NOT NULL DEFAULT 'N' COMMENT 'S=Student, N=Non-Student, E=Employee/Staff, A=Admin',"
+              << "  DeletionReason VARCHAR(255) DEFAULT NULL,"
+              << "  DeletionDate DATETIME DEFAULT NULL"
               << ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;";
         query.execute();
 
@@ -143,7 +140,9 @@ bool Database::createTablesIfNotExist() {
               << "  BikeID INT AUTO_INCREMENT PRIMARY KEY,"
               << "  ModelID INT NOT NULL,"
               << "  LocationID INT NOT NULL,"
-              << "  State ENUM('A','I','L','C','D','R') NOT NULL DEFAULT 'A' COMMENT 'A=Available, I=In Use, L=Low Battery, C=Charging, D=Damaged, R=Under Repair',"
+              << "  State ENUM('A','I','L','C','D','R','X') NOT NULL DEFAULT 'A' COMMENT 'A=Available, I=In Use, L=Low Battery, C=Charging, D=Damaged, R=Under Repair, X=Disposed',"
+              << "  DeletionReason VARCHAR(255) DEFAULT NULL,"
+              << "  DeletionDate DATETIME DEFAULT NULL,"
               << "  CONSTRAINT fk_bike_model FOREIGN KEY (ModelID) REFERENCES MODEL (ModelID),"
               << "  CONSTRAINT fk_bike_location FOREIGN KEY (LocationID) REFERENCES LOCATION (LocationID)"
               << ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;";

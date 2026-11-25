@@ -5,7 +5,8 @@ mysqlpp::StoreQueryResult Query::authenticate(Database& db, const std::string& u
     query << "SELECT UserID, Name, Username, Role "
           << "FROM USER "
           << "WHERE Username = " << mysqlpp::quote << username
-          << "  AND Password = " << mysqlpp::quote << password << ";";
+          << "  AND Password = " << mysqlpp::quote << password
+          << "  AND DeletionDate IS NULL;";
     return query.store();
 }
 
@@ -23,13 +24,16 @@ mysqlpp::StoreQueryResult Query::getAllUsers(Database& db) {
           << "       u.Name AS 'Full Name', "
           << "       u.Email AS 'Email Address' "
           << "FROM USER u "
+          << "WHERE u.DeletionDate IS NULL "
           << "ORDER BY u.UserID ASC;";
     return query.store();
 }
 
 mysqlpp::StoreQueryResult Query::getUserDetails(Database& db, int userID) {
     mysqlpp::Query query = db.getConnection().query();
-    query << "SELECT UserID, Name, Email, Username, PhoneNumber, Role FROM USER WHERE UserID = " << userID << ";";
+    query << "SELECT UserID, Name, Email, Username, PhoneNumber, Role, "
+          << "       DeletionReason, DATE_FORMAT(DeletionDate, '%Y-%m-%d %H:%i') AS DeletionDate "
+          << "FROM USER WHERE UserID = " << userID << ";";
     return query.store();
 }
 
@@ -138,16 +142,38 @@ void Query::checkUserDependencies(Database& db, int userID, int& activeRentals, 
     } catch (...) {}
 }
 
-void Query::deleteUser(Database& db, int userID) {
+void Query::deleteUser(Database& db, int userID, const std::string& reason) {
     mysqlpp::Query query = db.getConnection().query();
-    query << "DELETE FROM USER WHERE UserID = " << userID << ";";
+    query << "UPDATE USER SET DeletionReason = " << mysqlpp::quote << reason << ", "
+          << "  DeletionDate = NOW() "
+          << "WHERE UserID = " << userID << ";";
     query.execute();
+}
+
+mysqlpp::StoreQueryResult Query::getDeletedUsers(Database& db) {
+    mysqlpp::Query query = db.getConnection().query();
+    query << "SELECT u.UserID AS 'User ID', "
+          << "       CASE u.Role "
+          << "           WHEN 'S' THEN 'Student' "
+          << "           WHEN 'N' THEN 'Non-Student' "
+          << "           WHEN 'E' THEN 'Staff' "
+          << "           WHEN 'A' THEN 'Admin' "
+          << "           ELSE u.Role "
+          << "       END AS 'Role', "
+          << "       u.Username AS 'Username', "
+          << "       u.Name AS 'Full Name', "
+          << "       COALESCE(DATE_FORMAT(u.DeletionDate, '%Y-%m-%d %H:%i'), 'N/A') AS 'Deletion Date', "
+          << "       COALESCE(u.DeletionReason, 'N/A') AS 'Deletion Reason' "
+          << "FROM USER u "
+          << "WHERE u.DeletionDate IS NOT NULL "
+          << "ORDER BY u.DeletionDate DESC, u.UserID DESC;";
+    return query.store();
 }
 
 int Query::countTotalUsers(Database& db) {
     try {
         mysqlpp::Query query = db.getConnection().query();
-        query << "SELECT COUNT(*) AS total FROM USER;";
+        query << "SELECT COUNT(*) AS total FROM USER WHERE DeletionDate IS NULL;";
         mysqlpp::StoreQueryResult res = query.store();
         if (res && !res.empty()) {
             return static_cast<int>(res[0]["total"]);

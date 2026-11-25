@@ -5,13 +5,14 @@ BikeDashboardStats Query::getBikeDashboardStats(Database& db) {
     try {
         mysqlpp::Query query = db.getConnection().query();
         query << "SELECT "
-              << "  COUNT(*) AS totalBikes, "
+              << "  COUNT(CASE WHEN State != 'X' THEN 1 END) AS totalBikes, "
               << "  COUNT(CASE WHEN State = 'A' THEN 1 END) AS availableCount, "
               << "  COUNT(CASE WHEN State = 'I' THEN 1 END) AS inUseCount, "
               << "  COUNT(CASE WHEN State = 'L' THEN 1 END) AS lowCount, "
               << "  COUNT(CASE WHEN State = 'C' THEN 1 END) AS charCount, "
               << "  COUNT(CASE WHEN State = 'D' THEN 1 END) AS damagedCount, "
-              << "  COUNT(CASE WHEN State = 'R' THEN 1 END) AS repairCount "
+              << "  COUNT(CASE WHEN State = 'R' THEN 1 END) AS repairCount, "
+              << "  COUNT(CASE WHEN State = 'X' THEN 1 END) AS deletedCount "
               << "FROM BIKE;";
         mysqlpp::StoreQueryResult res = query.store();
         if (res && !res.empty()) {
@@ -22,6 +23,7 @@ BikeDashboardStats Query::getBikeDashboardStats(Database& db) {
             stats.chargingCount    = static_cast<int>(res[0]["charCount"]);
             stats.damagedCount     = static_cast<int>(res[0]["damagedCount"]);
             stats.repairCount      = static_cast<int>(res[0]["repairCount"]);
+            stats.deletedCount     = static_cast<int>(res[0]["deletedCount"]);
         }
 
         query.reset();
@@ -41,9 +43,10 @@ mysqlpp::StoreQueryResult Query::getStationsWithCounts(Database& db) {
     mysqlpp::Query query = db.getConnection().query();
     query << "SELECT l.LocationID AS 'Location ID', "
           << "       l.LocationName AS 'Location Name', "
+          << "       COUNT(CASE WHEN b.State = 'A' THEN 1 END) AS 'Available', "
+          << "       COUNT(CASE WHEN b.State NOT IN ('I', 'X') THEN 1 END) AS 'Parked Bikes', "
           << "       l.Capacity AS 'Capacity', "
-          << "       COUNT(b.BikeID) AS 'Parked Bikes', "
-          << "       GREATEST(0, l.Capacity - COUNT(b.BikeID)) AS 'Free Slots' "
+          << "       GREATEST(0, l.Capacity - COUNT(CASE WHEN b.State NOT IN ('I', 'X') THEN 1 END)) AS 'Free Slots' "
           << "FROM LOCATION l "
           << "LEFT JOIN BIKE b ON l.LocationID = b.LocationID "
           << "GROUP BY l.LocationID, l.LocationName, l.Capacity "
@@ -86,6 +89,7 @@ mysqlpp::StoreQueryResult Query::getBikesAtLocation(Database& db, int locationID
           << "FROM BIKE b "
           << "JOIN MODEL m ON b.ModelID = m.ModelID "
           << "WHERE b.LocationID = " << locationID << " "
+          << "  AND b.State NOT IN ('I', 'X') "
           << "ORDER BY b.BikeID ASC;";
     return query.store();
 }
@@ -122,6 +126,8 @@ mysqlpp::StoreQueryResult Query::getBikes(Database& db, int stationID, char stat
               << "WHERE b.LocationID = " << stationID << " ";
         if (stateFilter != '\0') {
             query << "AND b.State = " << mysqlpp::quote << std::string(1, stateFilter) << " ";
+        } else {
+            query << "AND b.State NOT IN ('I', 'X') ";
         }
         query << "ORDER BY b.BikeID ASC;";
     } else {
@@ -135,6 +141,7 @@ mysqlpp::StoreQueryResult Query::getBikes(Database& db, int stationID, char stat
               << "           WHEN 'C' THEN 'Charging' "
               << "           WHEN 'D' THEN 'Damaged' "
               << "           WHEN 'R' THEN 'Under Repair' "
+              << "           WHEN 'X' THEN 'Disposed' "
               << "           ELSE b.State "
               << "       END AS 'State', "
               << "       b.State AS RawState, "
@@ -146,6 +153,8 @@ mysqlpp::StoreQueryResult Query::getBikes(Database& db, int stationID, char stat
               << "WHERE 1 = 1 ";
         if (stateFilter != '\0') {
             query << "AND b.State = " << mysqlpp::quote << std::string(1, stateFilter) << " ";
+        } else {
+            query << "AND b.State != 'X' ";
         }
         query << "ORDER BY b.BikeID ASC;";
     }
@@ -154,7 +163,8 @@ mysqlpp::StoreQueryResult Query::getBikes(Database& db, int stationID, char stat
 
 mysqlpp::StoreQueryResult Query::getBikeDetails(Database& db, int bikeID) {
     mysqlpp::Query query = db.getConnection().query();
-    query << "SELECT b.BikeID, m.ModelName, l.LocationName, b.State "
+    query << "SELECT b.BikeID, m.ModelName, l.LocationName, b.State, "
+          << "       b.DeletionReason, DATE_FORMAT(b.DeletionDate, '%Y-%m-%d %H:%i') AS DeletionDate "
           << "FROM BIKE b "
           << "JOIN MODEL m ON b.ModelID = m.ModelID "
           << "JOIN LOCATION l ON b.LocationID = l.LocationID "
@@ -175,10 +185,28 @@ void Query::updateBikeState(Database& db, int bikeID, char newState) {
     query.execute();
 }
 
-void Query::deleteBike(Database& db, int bikeID) {
+void Query::deleteBike(Database& db, int bikeID, const std::string& reason) {
     mysqlpp::Query query = db.getConnection().query();
-    query << "DELETE FROM BIKE WHERE BikeID = " << bikeID << ";";
+    query << "UPDATE BIKE SET State = 'X', "
+          << "  DeletionReason = " << mysqlpp::quote << reason << ", "
+          << "  DeletionDate = NOW() "
+          << "WHERE BikeID = " << bikeID << ";";
     query.execute();
+}
+
+mysqlpp::StoreQueryResult Query::getDeletedBikes(Database& db) {
+    mysqlpp::Query query = db.getConnection().query();
+    query << "SELECT b.BikeID AS 'Bike ID', "
+          << "       m.ModelName AS 'Model Name', "
+          << "       l.LocationName AS 'Last Location', "
+          << "       COALESCE(DATE_FORMAT(b.DeletionDate, '%Y-%m-%d %H:%i'), 'N/A') AS 'Deletion Date', "
+          << "       COALESCE(b.DeletionReason, 'N/A') AS 'Deletion Reason' "
+          << "FROM BIKE b "
+          << "JOIN MODEL m ON b.ModelID = m.ModelID "
+          << "JOIN LOCATION l ON b.LocationID = l.LocationID "
+          << "WHERE b.State = 'X' "
+          << "ORDER BY b.DeletionDate DESC, b.BikeID DESC;";
+    return query.store();
 }
 
 void Query::getStationBatteryCounts(Database& db, int stationID, long long& lowCount, long long& charCount) {

@@ -43,6 +43,7 @@ struct ReportData {
     int chargingBikes = 0;
     int damagedBikes = 0;
     int underRepairBikes = 0;
+    int deletedBikes = 0;
 
     // Most popular models
     std::vector<ModelTripStat> popularModels;
@@ -63,6 +64,7 @@ struct BikeDashboardStats {
     int chargingCount = 0;
     int damagedCount = 0;
     int repairCount = 0;
+    int deletedCount = 0;
     int totalLocations = 0;
     int totalCapacity = 0;
 };
@@ -93,7 +95,8 @@ public:
     static void updateUserPassword(Database& db, int userID, const std::string& newPassword);
     static bool verifyPassword(Database& db, int userID, const std::string& password);
     static void checkUserDependencies(Database& db, int userID, int& activeRentals, int& activeRepairs);
-    static void deleteUser(Database& db, int userID);
+    static void deleteUser(Database& db, int userID, const std::string& reason);
+    static mysqlpp::StoreQueryResult getDeletedUsers(Database& db);
     static int countTotalUsers(Database& db);
 
     // --- Model & Pricing Queries (implemented in ModelQuery.cpp) ---
@@ -121,7 +124,8 @@ public:
     static mysqlpp::StoreQueryResult getBikeDetails(Database& db, int bikeID);
     static void updateBikeLocation(Database& db, int bikeID, int newLocationID);
     static void updateBikeState(Database& db, int bikeID, char newState);
-    static void deleteBike(Database& db, int bikeID);
+    static void deleteBike(Database& db, int bikeID, const std::string& reason);
+    static mysqlpp::StoreQueryResult getDeletedBikes(Database& db);
     static void getStationBatteryCounts(Database& db, int stationID, long long& lowCount, long long& charCount);
     static mysqlpp::StoreQueryResult getBikesByStationAndState(Database& db, int stationID, char state);
     static int batchUpdateBikeState(Database& db, int stationID, char oldState, char newState, int bikeID = 0);
