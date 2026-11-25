@@ -42,7 +42,7 @@ int BikeManagement::selectBike(int stationID,
             for (size_t i = 0; i < result.size(); ++i) {
                 if (static_cast<int>(result[i][0]) == selectedID) {
                     if (modelName != nullptr) {
-                        *modelName = result[i]["Model Name"].c_str();
+                        *modelName = string(result[i]["Model Name"]);
                     }
                     if (hourlyRate != nullptr) {
                         *hourlyRate = static_cast<double>(result[i]["RawHourlyRate"]);
@@ -81,10 +81,10 @@ void BikeManagement::viewSelectBike() {
                 break;
             }
 
-            char currentState = bikeResult[0]["State"].c_str()[0];
+            char currentState = bikeResult[0]["State"].at(0);
 
-            string info = "  Model:            " + string(bikeResult[0]["ModelName"].c_str()) + "\n"
-                        + "  Current Location: " + string(bikeResult[0]["LocationName"].c_str()) + "\n"
+            string info = "  Model:            " + string(bikeResult[0]["ModelName"]) + "\n"
+                        + "  Current Location: " + string(bikeResult[0]["LocationName"]) + "\n"
                         + "  Current State:    " + getStateDisplayName(currentState) + " (" + currentState + ")\n";
             if (!statusMessage.empty()) {
                 info += "  " + statusMessage + "\n";
@@ -219,8 +219,8 @@ void BikeManagement::viewDeletedBike() {
                 cout << "Model:            " << details[0]["ModelName"] << "\n";
                 cout << "Last Location:    " << details[0]["LocationName"] << "\n";
                 cout << "State:            Disposed (X)\n";
-                cout << "Deletion Date:    " << (details[0]["DeletionDate"].is_null() ? "N/A" : details[0]["DeletionDate"].c_str()) << "\n";
-                cout << "Deletion Reason:  " << (details[0]["DeletionReason"].is_null() ? "N/A" : details[0]["DeletionReason"].c_str()) << "\n";
+                cout << "Deletion Date:    " << (details[0]["DeletionDate"].is_null() ? "N/A" : string(details[0]["DeletionDate"])) << "\n";
+                cout << "Deletion Reason:  " << (details[0]["DeletionReason"].is_null() ? "N/A" : string(details[0]["DeletionReason"])) << "\n";
                 Util::printDivider(55, '=');
                 Util::pause();
             }

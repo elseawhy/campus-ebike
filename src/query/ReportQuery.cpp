@@ -55,7 +55,7 @@ ReportData Query::generateReport(Database& db, ReportPeriod period) {
                 data.totalTripMinutes += minutes;
 
                 double hourlyRate = static_cast<double>(rentalResult[i]["HourlyRate"]);
-                char role = rentalResult[i]["Role"].c_str()[0];
+                char role = rentalResult[i]["Role"].at(0);
                 double standardFee = (minutes / 60.0) * hourlyRate;
                 double fee = (role == 'S')
                              ? (standardFee * (1.0 - (Settings::discount / 100.0)))
@@ -63,7 +63,7 @@ ReportData Query::generateReport(Database& db, ReportPeriod period) {
 
                 data.grossRevenue += fee;
 
-                string modelName = rentalResult[i]["ModelName"].c_str();
+                string modelName = string(rentalResult[i]["ModelName"]);
                 modelMap[modelName].modelName = modelName;
                 modelMap[modelName].trips += 1;
                 modelMap[modelName].revenue += fee;
@@ -122,7 +122,7 @@ ReportData Query::generateReport(Database& db, ReportPeriod period) {
         mysqlpp::StoreQueryResult fleetResult = query.store();
         if (fleetResult) {
             for (size_t i = 0; i < fleetResult.size(); ++i) {
-                char state = fleetResult[i]["State"].c_str()[0];
+                char state = fleetResult[i]["State"].at(0);
                 int count = static_cast<int>(fleetResult[i]["Count"]);
                 if (state != 'X') {
                     data.totalBikes += count;
@@ -152,7 +152,7 @@ ReportData Query::generateReport(Database& db, ReportPeriod period) {
         mysqlpp::StoreQueryResult userResult = query.store();
         if (userResult) {
             for (size_t i = 0; i < userResult.size(); ++i) {
-                char role = userResult[i]["Role"].c_str()[0];
+                char role = userResult[i]["Role"].at(0);
                 int count = static_cast<int>(userResult[i]["Count"]);
                 data.totalUsers += count;
 

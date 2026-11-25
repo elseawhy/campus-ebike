@@ -26,14 +26,14 @@ void UserManagement::manageProfile(Database& db, int userID, string& currentUser
             return;
         }
 
-        string name = userResult[0]["Name"].c_str();
-        string username = userResult[0]["Username"].c_str();
-        string email = userResult[0]["Email"].c_str();
-        string phone = userResult[0]["PhoneNumber"].c_str();
-        char role = userResult[0]["Role"].c_str()[0];
+        string name = string(userResult[0]["Name"]);
+        string username = string(userResult[0]["Username"]);
+        string email = string(userResult[0]["Email"]);
+        string phone = string(userResult[0]["PhoneNumber"]);
+        char role = userResult[0]["Role"].at(0);
         bool isStudent = (role == 'S');
 
-        string info = "  User ID:        " + string(userResult[0]["UserID"].c_str()) + "\n"
+        string info = "  User ID:        " + string(userResult[0]["UserID"]) + "\n"
                     + "  Role:           " + getRoleDisplayName(role) + " (" + role + ")\n";
         if (!statusMessage.empty()) {
             info += "  Status:         " + statusMessage + "\n";

@@ -50,7 +50,7 @@ static int renderPageTable(const mysqlpp::StoreQueryResult& result,
         cout << ((pageRow == selected) ? "> " : "  ");
         for (int col = 0; col < displayCols; ++col) {
             cout << left << setw(columnWidth[col] + 2)
-                 << (result[row][col].is_null() ? "-" : result[row][col].c_str());
+                 << (result[row][col].is_null() ? "-" : string(result[row][col]));
         }
         cout << "\n";
     }

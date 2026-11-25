@@ -26,7 +26,7 @@ void UserManagement::menu() {
             users = Query::getAllUsers(db);
             totalUsers = static_cast<int>(users.size());
             for (size_t i = 0; i < users.size(); ++i) {
-                switch (users[i]["Role"].c_str()[0]) {
+                switch (users[i]["Role"].at(0)) {
                     case 'A': adminCount++; break;
                     case 'E': staffCount++; break;
                     case 'S': studentCount++; break;

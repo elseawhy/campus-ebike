@@ -21,17 +21,17 @@ void BikeManagement::repairBike() {
         if (activeRepairResult && !activeRepairResult.empty()) {
             int repairID = static_cast<int>(activeRepairResult[0]["RepairID"]);
             int bikeID = static_cast<int>(activeRepairResult[0]["BikeID"]);
-            string modelName = activeRepairResult[0]["ModelName"].c_str();
-            string locationName = activeRepairResult[0]["LocationName"].c_str();
+            string modelName = string(activeRepairResult[0]["ModelName"]);
+            string locationName = string(activeRepairResult[0]["LocationName"]);
             bool hasRepairCost = !activeRepairResult[0]["RepairCost"].is_null();
             double repairCost = hasRepairCost ? static_cast<double>(activeRepairResult[0]["RepairCost"]) : 0.0;
 
             string info = "Repair ID        : #" + to_string(repairID) + "\n"
                         + "Bike ID          : #" + to_string(bikeID) + " (" + modelName + ")\n"
                         + "Location         : " + locationName + "\n"
-                        + "Bike State       : " + getStateDisplayName(activeRepairResult[0]["State"].c_str()[0]) + "\n"
-                        + "Date Reported    : " + string(activeRepairResult[0]["DateReported"].c_str()) + "\n"
-                        + "Issue Description: " + string(activeRepairResult[0]["Description"].c_str()) + "\n"
+                        + "Bike State       : " + getStateDisplayName(activeRepairResult[0]["State"].at(0)) + "\n"
+                        + "Date Reported    : " + string(activeRepairResult[0]["DateReported"]) + "\n"
+                        + "Issue Description: " + string(activeRepairResult[0]["Description"]) + "\n"
                         + "Repair Cost      : " + (hasRepairCost ? ("RM " + Util::formatMoney(repairCost)) : "Not entered yet") + "\n";
 
             const string options[] = {
@@ -139,8 +139,8 @@ void BikeManagement::repairBike() {
 
                     for (size_t i = 0; i < bikeResult.size(); ++i) {
                         if (static_cast<int>(bikeResult[i][0]) == bikeID) {
-                            modelName = bikeResult[i][1].c_str();
-                            issue = bikeResult[i][2].c_str();
+                            modelName = string(bikeResult[i][1]);
+                            issue = string(bikeResult[i][2]);
                             existingRepairID = static_cast<int>(bikeResult[i]["RawRepairID"]);
                             break;
                         }

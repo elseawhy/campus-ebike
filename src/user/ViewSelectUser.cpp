@@ -52,13 +52,13 @@ void UserManagement::viewSelectUser() {
                 int activeRepairs = 0;
                 Query::checkUserDependencies(db, selectedID, activeRentals, activeRepairs);
 
-                char roleChar = userResult[0]["Role"].c_str()[0];
-                string username = userResult[0]["Username"].c_str();
-                string fullName = userResult[0]["Name"].c_str();
-                string email = userResult[0]["Email"].c_str();
-                string phone = userResult[0]["PhoneNumber"].c_str();
+                char roleChar = userResult[0]["Role"].at(0);
+                string username = string(userResult[0]["Username"]);
+                string fullName = string(userResult[0]["Name"]);
+                string email = string(userResult[0]["Email"]);
+                string phone = string(userResult[0]["PhoneNumber"]);
 
-                string info = "  User ID:        " + string(userResult[0]["UserID"].c_str()) + "\n"
+                string info = "  User ID:        " + string(userResult[0]["UserID"]) + "\n"
                             + "  Role:           " + getRoleDisplayName(roleChar) + " (" + roleChar + ")\n"
                             + "  Full Name:      " + fullName + "\n"
                             + "  Username:       " + username + "\n"
@@ -101,13 +101,13 @@ void UserManagement::viewSelectUser() {
                                 break;
                             }
 
-                            char currentRole = editResult[0]["Role"].c_str()[0];
-                            string currentUsername = editResult[0]["Username"].c_str();
-                            string currentName = editResult[0]["Name"].c_str();
-                            string currentEmail = editResult[0]["Email"].c_str();
-                            string currentPhone = editResult[0]["PhoneNumber"].c_str();
+                            char currentRole = editResult[0]["Role"].at(0);
+                            string currentUsername = string(editResult[0]["Username"]);
+                            string currentName = string(editResult[0]["Name"]);
+                            string currentEmail = string(editResult[0]["Email"]);
+                            string currentPhone = string(editResult[0]["PhoneNumber"]);
 
-                            string editInfo = "  User ID:        " + string(editResult[0]["UserID"].c_str()) + "\n"
+                            string editInfo = "  User ID:        " + string(editResult[0]["UserID"]) + "\n"
                                             + "  Active Rentals: " + to_string(activeRentals) + " bike(s)\n"
                                             + "  Open Repairs:   " + to_string(activeRepairs) + " repair job(s)\n";
                             if (!editStatus.empty()) {
@@ -352,9 +352,9 @@ void UserManagement::viewDeletedUser() {
                 cout << "Username:         " << details[0]["Username"] << "\n";
                 cout << "Email Address:    " << details[0]["Email"] << "\n";
                 cout << "Phone Number:     " << details[0]["PhoneNumber"] << "\n";
-                cout << "Role:             " << getRoleDisplayName(details[0]["Role"].c_str()[0]) << "\n";
-                cout << "Deletion Date:    " << (details[0]["DeletionDate"].is_null() ? "N/A" : details[0]["DeletionDate"].c_str()) << "\n";
-                cout << "Deletion Reason:  " << (details[0]["DeletionReason"].is_null() ? "N/A" : details[0]["DeletionReason"].c_str()) << "\n";
+                cout << "Role:             " << getRoleDisplayName(details[0]["Role"].at(0)) << "\n";
+                cout << "Deletion Date:    " << (details[0]["DeletionDate"].is_null() ? "N/A" : string(details[0]["DeletionDate"])) << "\n";
+                cout << "Deletion Reason:  " << (details[0]["DeletionReason"].is_null() ? "N/A" : string(details[0]["DeletionReason"])) << "\n";
                 Util::printDivider(55, '=');
                 Util::pause();
             }

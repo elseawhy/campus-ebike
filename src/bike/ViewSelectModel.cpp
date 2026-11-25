@@ -37,7 +37,7 @@ int BikeManagement::selectModel(string* modelName,
             for (size_t i = 0; i < result.size(); ++i) {
                 if (static_cast<int>(result[i][0]) == selectedID) {
                     if (modelName != nullptr) {
-                        *modelName = result[i][1].c_str();
+                        *modelName = string(result[i][1]);
                     }
                     return selectedID;
                 }
@@ -74,9 +74,9 @@ void BikeManagement::viewModel() {
                 break;
             }
 
-            modelName = modelResult[0]["ModelName"].c_str();
+            modelName = string(modelResult[0]["ModelName"]);
             double currentRate = static_cast<double>(modelResult[0]["HourlyRate"]);
-            string effectiveDate = modelResult[0]["StartDate"].is_null() ? "N/A" : modelResult[0]["StartDate"].c_str();
+            string effectiveDate = modelResult[0]["StartDate"].is_null() ? "N/A" : string(modelResult[0]["StartDate"]);
 
             string info = "  Model ID:       #" + to_string(selectedID) + "\n"
                         + "  Model Name:     " + modelName + "\n"
@@ -162,8 +162,8 @@ void BikeManagement::viewModel() {
                             cout << "No rate history found.\n";
                         } else {
                             for (size_t i = 0; i < historyResult.size(); ++i) {
-                                string startDate = historyResult[i]["StartDate"].is_null() ? "N/A" : historyResult[i]["StartDate"].c_str();
-                                string endDate = historyResult[i]["EndDate"].is_null() ? "Active Now" : historyResult[i]["EndDate"].c_str();
+                                string startDate = historyResult[i]["StartDate"].is_null() ? "N/A" : string(historyResult[i]["StartDate"]);
+                                string endDate = historyResult[i]["EndDate"].is_null() ? "Active Now" : string(historyResult[i]["EndDate"]);
                                 cout << left << setw(9) << historyResult[i]["RateID"]
                                      << "RM " << fixed << setprecision(2) << setw(13) << static_cast<double>(historyResult[i]["HourlyRate"])
                                      << setw(20) << startDate

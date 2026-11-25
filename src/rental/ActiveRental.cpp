@@ -31,9 +31,9 @@ void RentalManagement::activeRental() {
 
         int rentalID = static_cast<int>(activeResult[0]["RentalID"]);
         int bikeID = static_cast<int>(activeResult[0]["BikeID"]);
-        string modelName = activeResult[0]["ModelName"].c_str();
-        string pickUpStationName = activeResult[0]["LocationName"].c_str();
-        string startTime = activeResult[0]["StartTime"].c_str();
+        string modelName = string(activeResult[0]["ModelName"]);
+        string pickUpStationName = string(activeResult[0]["LocationName"]);
+        string startTime = string(activeResult[0]["StartTime"]);
         long long elapsedSeconds = static_cast<long long>(activeResult[0]["ElapsedSeconds"]);
         double hourlyRate = static_cast<double>(activeResult[0]["HourlyRate"]);
 

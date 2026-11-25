@@ -38,7 +38,7 @@ int BikeManagement::selectLocation(string* locationName,
             for (size_t i = 0; i < result.size(); ++i) {
                 if (static_cast<int>(result[i][0]) == selectedID) {
                     if (locationName != nullptr) {
-                        *locationName = result[i]["Location Name"].c_str();
+                        *locationName = string(result[i]["Location Name"]);
                     }
                     if (availableSlots != nullptr) {
                         *availableSlots = static_cast<int>(result[i]["Free Slots"]);
@@ -85,7 +85,7 @@ void BikeManagement::viewLocation() {
                 break;
             }
 
-            locationName = locationResult[foundIndex][1].c_str();
+            locationName = string(locationResult[foundIndex][1]);
             int capacity = static_cast<int>(locationResult[foundIndex][2]);
             int parkedBikes = static_cast<int>(locationResult[foundIndex][3]);
 
@@ -93,7 +93,7 @@ void BikeManagement::viewLocation() {
                         + "  Location Name: " + locationName + "\n"
                         + "  Dock Capacity: " + to_string(capacity) + " bike(s)\n"
                         + "  Parked Bikes:  " + to_string(parkedBikes) + " bike(s)\n"
-                        + "  Free Slots:    " + string(locationResult[foundIndex][4].c_str()) + " slot(s)\n";
+                        + "  Free Slots:    " + string(locationResult[foundIndex][4]) + " slot(s)\n";
             if (!statusMessage.empty()) {
                 info += "  " + statusMessage + "\n";
             }
@@ -135,7 +135,7 @@ void BikeManagement::viewLocation() {
                             for (size_t b = 0; b < bikes.size(); ++b) {
                                 cout << left << setw(10) << bikes[b]["BikeID"]
                                      << setw(30) << bikes[b]["ModelName"]
-                                     << setw(20) << getStateDisplayName(bikes[b]["State"].c_str()[0]) << "\n";
+                                     << setw(20) << getStateDisplayName(bikes[b]["State"].at(0)) << "\n";
                             }
                         }
                         Util::printDivider(60, '-');

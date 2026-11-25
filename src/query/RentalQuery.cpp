@@ -60,7 +60,7 @@ UserRentalSummary Query::getUserRentalSummary(Database& db, int userID, char rol
             summary.totalCompletedRides = static_cast<int>(result.size());
             summary.hasLastRide = true;
             summary.lastBikeID = static_cast<int>(result[0]["BikeID"]);
-            summary.lastModelName = result[0]["ModelName"].c_str();
+            summary.lastModelName = std::string(result[0]["ModelName"]);
             long long elapsedSec = static_cast<long long>(result[0]["ElapsedSeconds"]);
             int mins = static_cast<int>((elapsedSec + 59) / 60);
             if (mins < 1) mins = 1;

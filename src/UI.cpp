@@ -82,8 +82,8 @@ void UI::login() {
 
             if (result && !result.empty()) {
                 currentUserID   = result[0]["UserID"];
-                currentUserName = result[0]["Name"].c_str();
-                currentRole     = result[0]["Role"].c_str()[0]; // 'S', 'N', 'E', or 'A'
+                currentUserName = string(result[0]["Name"]);
+                currentRole     = result[0]["Role"].at(0); // 'S', 'N', 'E', or 'A'
                 loggedIn        = true;
 
                 Util::clearScreen();
@@ -115,7 +115,7 @@ string UI::getDashboardHeader(bool hasActiveRental, const mysqlpp::StoreQueryRes
     if (currentRole == 'S' || currentRole == 'N') {
         if (hasActiveRental && !activeRentalResult.empty()) {
             int bikeID = static_cast<int>(activeRentalResult[0]["BikeID"]);
-            string model = activeRentalResult[0]["ModelName"].c_str();
+            string model = string(activeRentalResult[0]["ModelName"]);
             long long elapsedSec = static_cast<long long>(activeRentalResult[0]["ElapsedSeconds"]);
             double rate = static_cast<double>(activeRentalResult[0]["HourlyRate"]);
             int elapsedMins = static_cast<int>((elapsedSec + 59) / 60);
@@ -124,7 +124,7 @@ string UI::getDashboardHeader(bool hasActiveRental, const mysqlpp::StoreQueryRes
             if (currentRole == 'S') fee *= (1.0 - (Settings::discount / 100.0));
 
             header += " [ACTIVE TRIP]  Bike #" + to_string(bikeID) + " (" + model + ")\n";
-            header += " [PICK-UP]      " + string(activeRentalResult[0]["LocationName"].c_str()) + "\n";
+            header += " [PICK-UP]      " + string(activeRentalResult[0]["LocationName"]) + "\n";
             header += " [ELAPSED]      " + to_string(elapsedSec / 60) + " min(s) elapsed | Current Est: RM "
                     + Util::formatMoney(fee) + "\n";
         } else {
@@ -152,8 +152,8 @@ string UI::getDashboardHeader(bool hasActiveRental, const mysqlpp::StoreQueryRes
         header += " [WORK QUEUE]   " + to_string(bikeStats.lowBatteryCount) + " bike(s) need charging | "
                 + to_string(bikeStats.damagedCount) + " damaged bike(s)\n";
         if (activeRepair && !activeRepair.empty()) {
-            header += " [MY TICKET]    Ongoing Repair: Bike #" + string(activeRepair[0]["BikeID"].c_str())
-                    + " (" + string(activeRepair[0]["ModelName"].c_str()) + ")\n";
+            header += " [MY TICKET]    Ongoing Repair: Bike #" + string(activeRepair[0]["BikeID"])
+                    + " (" + string(activeRepair[0]["ModelName"]) + ")\n";
         } else {
             header += " [MY TICKET]    No active repair ticket assigned\n";
         }
