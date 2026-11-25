@@ -8,9 +8,9 @@ using namespace std;
 void BikeManagement::repairBike() {
     while (true) {
         // 1. Check if the current staff member has an ongoing repair
-        mysqlpp::StoreQueryResult activeRepairResult;
+        mysqlpp::StoreQueryResult activeRepair;
         try {
-            activeRepairResult = Query::getActiveRepairForStaff(db, currentUserID);
+            activeRepair = Query::getActiveRepairForStaff(db, currentUserID);
         } catch (const mysqlpp::Exception& exception) {
             cerr << "[ERROR] Failed to query ongoing repair: " << exception.what() << "\n\n";
             Util::pause();
@@ -18,20 +18,20 @@ void BikeManagement::repairBike() {
         }
 
         // Branch A: Staff has an ongoing repair ticket
-        if (activeRepairResult && !activeRepairResult.empty()) {
-            int repairID = static_cast<int>(activeRepairResult[0]["RepairID"]);
-            int bikeID = static_cast<int>(activeRepairResult[0]["BikeID"]);
-            string modelName = string(activeRepairResult[0]["ModelName"]);
-            string locationName = string(activeRepairResult[0]["LocationName"]);
-            bool hasRepairCost = !activeRepairResult[0]["RepairCost"].is_null();
-            double repairCost = hasRepairCost ? static_cast<double>(activeRepairResult[0]["RepairCost"]) : 0.0;
+        if (activeRepair && !activeRepair.empty()) {
+            int repairID = static_cast<int>(activeRepair[0]["RepairID"]);
+            int bikeID = static_cast<int>(activeRepair[0]["BikeID"]);
+            string modelName = string(activeRepair[0]["ModelName"]);
+            string locationName = string(activeRepair[0]["LocationName"]);
+            bool hasRepairCost = !activeRepair[0]["RepairCost"].is_null();
+            double repairCost = hasRepairCost ? static_cast<double>(activeRepair[0]["RepairCost"]) : 0.0;
 
             string info = "Repair ID        : #" + to_string(repairID) + "\n"
                         + "Bike ID          : #" + to_string(bikeID) + " (" + modelName + ")\n"
                         + "Location         : " + locationName + "\n"
-                        + "Bike State       : " + getStateDisplayName(activeRepairResult[0]["State"].at(0)) + "\n"
-                        + "Date Reported    : " + string(activeRepairResult[0]["DateReported"]) + "\n"
-                        + "Issue Description: " + string(activeRepairResult[0]["Description"]) + "\n"
+                        + "Bike State       : " + getStateDisplayName(activeRepair[0]["State"].at(0)) + "\n"
+                        + "Date Reported    : " + string(activeRepair[0]["DateReported"]) + "\n"
+                        + "Issue Description: " + string(activeRepair[0]["Description"]) + "\n"
                         + "Repair Cost      : " + (hasRepairCost ? ("RM " + Util::formatMoney(repairCost)) : "Not entered yet") + "\n";
 
             const string options[] = {

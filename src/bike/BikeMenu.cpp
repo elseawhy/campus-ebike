@@ -34,10 +34,10 @@ void BikeManagement::menu() {
         bool hasActiveRepair = false;
         int activeBikeID = 0;
         try {
-            mysqlpp::StoreQueryResult activeRepairResult = Query::getActiveRepairForStaff(db, currentUserID);
-            if (activeRepairResult && !activeRepairResult.empty()) {
+            mysqlpp::StoreQueryResult activeRepair = Query::getActiveRepairForStaff(db, currentUserID);
+            if (activeRepair && !activeRepair.empty()) {
                 hasActiveRepair = true;
-                activeBikeID = static_cast<int>(activeRepairResult[0]["BikeID"]);
+                activeBikeID = static_cast<int>(activeRepair[0]["BikeID"]);
             }
         } catch (const mysqlpp::Exception&) {
             // Silently fallback if query fails
