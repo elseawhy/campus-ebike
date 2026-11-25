@@ -1,8 +1,6 @@
 #include "Report.h"
 #include "query/Query.h"
-#include "Util.h"
-#include <iostream>
-#include <iomanip>
+#include "util/Util.h"
 #include <string>
 #include <ctime>
 
@@ -11,7 +9,6 @@ using namespace std;
 void Report::viewDashboard(Database& db) {
     ReportPeriod currentPeriod = ReportPeriod::ALL_TIME;
 
-    Util::clearScreen();
     while (true) {
         ReportData data = Query::generateReport(db, currentPeriod);
 
@@ -20,94 +17,96 @@ void Report::viewDashboard(Database& db) {
         char timeBuffer[32];
         strftime(timeBuffer, sizeof(timeBuffer), "%Y-%m-%d %H:%M:%S", localTime);
 
-        Util::printHeader("System Analytics & Reports", 82, '=');
-        cout << "  Period: [" << data.periodLabel << "] | Generated: " << timeBuffer << "\n";
-        Util::printDivider(82, '-');
+        auto pad = [](string text, int width) {
+            if (static_cast<int>(text.length()) < width) {
+                text += string(width - text.length(), ' ');
+            }
+            return text;
+        };
+
+        string reportInfo = "  Period: [" + string(data.periodLabel) + "] | Generated: " + string(timeBuffer) + "\n"
+                          + string(82, '-') + "\n";
 
         // 1. FINANCIAL SUMMARY
         double margin = (data.grossRevenue > 0.0001) ? ((data.netProfit / data.grossRevenue) * 100.0) : 0.0;
+        char marginBuffer[32];
+        snprintf(marginBuffer, sizeof(marginBuffer), "%.1f", margin);
 
-        cout << "  FINANCIAL SUMMARY\n";
-        cout << "    Gross Rental Revenue:    RM " << setw(8) << fixed << setprecision(2) << data.grossRevenue
-             << "  (" << data.completedTrips << " completed trip(s), " << data.totalTripMinutes << " min(s))\n";
-        cout << "    Total Maintenance Cost: -RM " << setw(8) << fixed << setprecision(2) << data.repairCosts
-             << "  (" << data.completedRepairs << " completed repair(s)";
+        reportInfo += "  FINANCIAL SUMMARY\n";
+        reportInfo += "    Gross Rental Revenue:    RM " + Util::formatMoney(data.grossRevenue)
+                    + "  (" + to_string(data.completedTrips) + " completed trip(s), " + to_string(data.totalTripMinutes) + " min(s))\n";
+        reportInfo += "    Total Maintenance Cost: -RM " + Util::formatMoney(data.repairCosts)
+                    + "  (" + to_string(data.completedRepairs) + " completed repair(s)";
         if (data.ongoingRepairs > 0) {
-            cout << ", " << data.ongoingRepairs << " ongoing";
+            reportInfo += ", " + to_string(data.ongoingRepairs) + " ongoing";
         }
-        cout << ")\n";
-        cout << "    --------------------------------------------------------------------\n";
-        cout << "    NET PROFIT:              RM " << setw(8) << fixed << setprecision(2) << data.netProfit
-             << "  (Margin: " << (margin >= 0 ? "+" : "") << fixed << setprecision(1) << margin << "%)\n\n";
+        reportInfo += ")\n";
+        reportInfo += "    --------------------------------------------------------------------\n";
+        reportInfo += "    NET PROFIT:              RM " + Util::formatMoney(data.netProfit)
+                    + "  (Margin: " + string(margin >= 0 ? "+" : "") + string(marginBuffer) + "%)\n\n";
 
         // 2. FLEET & UTILIZATION
-        cout << "  FLEET & UTILIZATION\n";
-        cout << "    Active Rentals Now:      " << data.activeRentals << " bike(s) currently on the road\n";
-        cout << "    Fleet Size:              " << data.totalBikes << " bike(s) across "
-             << data.totalStations << " station(s) (Total Capacity: " << data.totalCapacity << ")\n";
+        reportInfo += "  FLEET & UTILIZATION\n";
+        reportInfo += "    Active Rentals Now:      " + to_string(data.activeRentals) + " bike(s) currently on the road\n";
+        reportInfo += "    Fleet Size:              " + to_string(data.totalBikes) + " bike(s) across "
+                    + to_string(data.totalStations) + " station(s) (Total Capacity: " + to_string(data.totalCapacity) + ")\n";
         string availStr = "Available: " + to_string(data.availableBikes);
         string chargingStr = "Charging: " + to_string(data.chargingBikes);
         string damagedStr = "Damaged: " + to_string(data.damagedBikes);
 
-        cout << "    Fleet Status:            " << left << setw(17) << availStr
-             << " | In Use: " << data.inUseBikes << "\n";
-        cout << "                             " << left << setw(17) << chargingStr
-             << " | Low Battery: " << data.lowBatteryBikes << "\n";
-        cout << "                             " << left << setw(17) << damagedStr
-             << " | Under Repair: " << data.underRepairBikes << right << "\n\n";
+        reportInfo += "    Fleet Status:            " + pad(availStr, 17) + " | In Use: " + to_string(data.inUseBikes) + "\n";
+        reportInfo += "                             " + pad(chargingStr, 17) + " | Low Battery: " + to_string(data.lowBatteryBikes) + "\n";
+        reportInfo += "                             " + pad(damagedStr, 17) + " | Under Repair: " + to_string(data.underRepairBikes) + "\n\n";
 
         // 3. MOST POPULAR BIKE MODELS
-        cout << "  MOST POPULAR BIKE MODELS\n";
+        reportInfo += "  MOST POPULAR BIKE MODELS\n";
         if (data.popularModels.empty()) {
-            cout << "    (No completed rentals recorded in this period)\n";
+            reportInfo += "    (No completed rentals recorded in this period)\n";
         } else {
             size_t maxModels = data.popularModels.size() > 5 ? 5 : data.popularModels.size();
             for (size_t i = 0; i < maxModels; ++i) {
-                cout << "    " << (i + 1) << ". " << left << setw(24) << data.popularModels[i].modelName
-                     << right << setw(4) << data.popularModels[i].trips << " trip(s) | RM "
-                     << setw(7) << fixed << setprecision(2) << data.popularModels[i].revenue << " revenue\n";
+                reportInfo += "    " + to_string(i + 1) + ". " + pad(data.popularModels[i].modelName, 24)
+                            + " " + to_string(data.popularModels[i].trips) + " trip(s) | RM "
+                            + Util::formatMoney(data.popularModels[i].revenue) + " revenue\n";
             }
         }
-        cout << "\n";
+        reportInfo += "\n";
 
         // 4. USER DEMOGRAPHICS
         int studentPct = (data.totalUsers > 0) ? static_cast<int>((data.studentCount * 100.0) / data.totalUsers + 0.5) : 0;
         int nonStudentPct = (data.totalUsers > 0) ? static_cast<int>((data.nonStudentCount * 100.0) / data.totalUsers + 0.5) : 0;
 
-        cout << "  USER DEMOGRAPHICS\n";
-        cout << "    Total Registered Users:  " << data.totalUsers << "\n";
-        cout << "    User Breakdown:          Students: " << data.studentCount << " (" << studentPct << "%)"
-             << " | Public: " << data.nonStudentCount << " (" << nonStudentPct << "%)"
-             << " | Staff: " << data.staffCount
-             << " | Admin: " << data.adminCount << "\n";
+        reportInfo += "  USER DEMOGRAPHICS\n";
+        reportInfo += "    Total Registered Users:  " + to_string(data.totalUsers) + "\n";
+        reportInfo += "    User Breakdown:          Students: " + to_string(data.studentCount) + " (" + to_string(studentPct) + "%)"
+                    + " | Public: " + to_string(data.nonStudentCount) + " (" + to_string(nonStudentPct) + "%)"
+                    + " | Staff: " + to_string(data.staffCount)
+                    + " | Admin: " + to_string(data.adminCount) + "\n";
 
-        Util::printDivider(82, '-');
-        cout << "[1] All-Time | [2] Today | [3] Past 7 Days | [4] Past 30 Days | [5] Return to Main Menu\n";
-        Util::printDivider(82, '=');
+        const string options[] = {
+            "All-Time",
+            "Today",
+            "Past 7 Days",
+            "Past 30 Days",
+            "Return to Main Menu"
+        };
 
-        switch (Util::getInput()) {
+        switch (Util::selectMenu("System Analytics & Reports", options, 82, reportInfo)) {
             case 1:
                 currentPeriod = ReportPeriod::ALL_TIME;
-                Util::clearScreen();
                 break;
             case 2:
                 currentPeriod = ReportPeriod::TODAY;
-                Util::clearScreen();
                 break;
             case 3:
                 currentPeriod = ReportPeriod::PAST_7_DAYS;
-                Util::clearScreen();
                 break;
             case 4:
                 currentPeriod = ReportPeriod::PAST_30_DAYS;
-                Util::clearScreen();
                 break;
             case 5:
-                Util::clearScreen();
                 return;
             default:
-                Util::clearScreen();
-                cout << "[ERROR] Invalid choice. Please select between 1 and 5.\n\n";
                 break;
         }
     }
