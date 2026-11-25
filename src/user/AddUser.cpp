@@ -1,6 +1,6 @@
 #include "user/UserManagement.h"
 #include "query/Query.h"
-#include "Util.h"
+#include "util/Util.h"
 #include <iostream>
 
 using namespace std;
@@ -93,31 +93,35 @@ bool UserManagement::collectAndCreateUser(Database& db, char roleChar, const str
         break;
     }
 
-    // 5. Password & Confirmation
+    // 5. Password & Confirmation (Students use default password)
     string password;
-    while (true) {
-        password = Util::readLine("Enter Password (or 0 to cancel): ");
-        if (password == "0") {
-            Util::clearScreen();
-            cout << "Registration cancelled.\n\n";
-            return false;
-        }
-        if (password.empty()) {
-            cout << "[ERROR] Password cannot be empty. Please try again.\n";
-            continue;
-        }
+    if (roleChar == 'S') {
+        password = "student123";
+    } else {
+        while (true) {
+            password = Util::readLine("Enter Password (or 0 to cancel): ");
+            if (password == "0") {
+                Util::clearScreen();
+                cout << "Registration cancelled.\n\n";
+                return false;
+            }
+            if (password.empty()) {
+                cout << "[ERROR] Password cannot be empty. Please try again.\n";
+                continue;
+            }
 
-        string confirmPassword = Util::readLine("Confirm Password (or 0 to cancel): ");
-        if (confirmPassword == "0") {
-            Util::clearScreen();
-            cout << "Registration cancelled.\n\n";
-            return false;
+            string confirmPassword = Util::readLine("Confirm Password (or 0 to cancel): ");
+            if (confirmPassword == "0") {
+                Util::clearScreen();
+                cout << "Registration cancelled.\n\n";
+                return false;
+            }
+            if (password != confirmPassword) {
+                cout << "[ERROR] Passwords do not match. Please re-enter your password.\n";
+                continue;
+            }
+            break;
         }
-        if (password != confirmPassword) {
-            cout << "[ERROR] Passwords do not match. Please re-enter your password.\n";
-            continue;
-        }
-        break;
     }
 
     if (!Util::confirm("\nConfirm registration for username '" + username + "' (" + getRoleDisplayName(roleChar) + ")? (y/n): ")) {
@@ -133,8 +137,11 @@ bool UserManagement::collectAndCreateUser(Database& db, char roleChar, const str
         cout << "[SUCCESS] User '" << name << "' registered successfully!\n";
         cout << "User ID:      #" << newUserID << "\n";
         cout << "Username:     " << username << "\n";
-        cout << "Account Type: " << getRoleDisplayName(roleChar) << "\n\n";
-        cout << "Credentials are now active in the system.\n";
+        cout << "Account Type: " << getRoleDisplayName(roleChar) << "\n";
+        if (roleChar == 'S') {
+            cout << "Default Pass: " << password << "\n";
+        }
+        cout << "\nCredentials are now active in the system.\n";
         Util::printDivider(55, '=');
         Util::pause();
         return true;
@@ -146,21 +153,18 @@ bool UserManagement::collectAndCreateUser(Database& db, char roleChar, const str
 }
 
 void UserManagement::addUser() {
-    Util::clearScreen();
-    Util::printHeader("Add New User Account", 55, '=');
-    cout << "Select Account Role:\n";
-    cout << "  [1] Student (S)\n";
-    cout << "  [2] Non-Student / Public (N)\n";
-    cout << "  [3] Staff (E)\n";
-    cout << "  [4] Admin (A)\n";
-    cout << "  [5] Cancel\n";
-    int roleChoice = Util::getInput("Choice: ");
+    const string options[] = {
+        "Student (S)",
+        "Non-Student / Public (N)",
+        "Staff (E)",
+        "Admin (A)",
+        "Cancel"
+    };
 
+    int roleChoice = Util::selectMenu("Add New User Account", options, 55, "Select Account Role:\n");
     char roleChar = (roleChoice == 1) ? 'S' : (roleChoice == 2) ? 'N' : (roleChoice == 3) ? 'E' : (roleChoice == 4) ? 'A' : '\0';
 
     if (roleChar == '\0') {
-        Util::clearScreen();
-        cout << "Add User cancelled.\n\n";
         return;
     }
 
