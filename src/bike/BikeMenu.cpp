@@ -11,11 +11,8 @@ void BikeManagement::menu() {
     while (true) {
         BikeDashboardStats stats = Query::getBikeDashboardStats(db);
 
-        auto formatCount = [](const string& label, int count) {
-            return "- " + label + ": " + to_string(count) + (count == 1 ? " bike" : " bikes");
-        };
-
-        auto pad = [](string text, int width) {
+        auto formatCount = [](const string& label, int count, int width = 26) {
+            string text = "- " + label + ": " + to_string(count) + (count == 1 ? " bike" : " bikes");
             if (static_cast<int>(text.length()) < width) {
                 text += string(width - text.length(), ' ');
             }
@@ -25,13 +22,13 @@ void BikeManagement::menu() {
         string info = " Total Inventory: " + to_string(stats.totalBikes) + " Bikes across "
                     + to_string(stats.totalLocations) + " Locations (" + to_string(stats.totalCapacity) + " Docking Slots)\n"
                     + string(75, '-') + "\n"
-                    + "  " + pad("[READY TO RIDE]", 26) + pad("[BATTERY & POWER]", 26) + pad("[MAINTENANCE]", 20) + "\n"
-                    + "  " + pad(formatCount("Available", stats.availableCount), 26)
-                    + pad(formatCount("Low Battery", stats.lowBatteryCount), 26)
-                    + pad(formatCount("Damaged", stats.damagedCount), 20) + "\n"
-                    + "  " + pad(formatCount("In Use", stats.inUseCount), 26)
-                    + pad(formatCount("Charging", stats.chargingCount), 26)
-                    + pad(formatCount("Under Repair", stats.repairCount), 20) + "\n"
+                    + "  [READY TO RIDE]           [BATTERY & POWER]         [MAINTENANCE]\n"
+                    + "  " + formatCount("Available", stats.availableCount)
+                    + formatCount("Low Battery", stats.lowBatteryCount)
+                    + formatCount("Damaged", stats.damagedCount, 20) + "\n"
+                    + "  " + formatCount("In Use", stats.inUseCount)
+                    + formatCount("Charging", stats.chargingCount)
+                    + formatCount("Under Repair", stats.repairCount, 20) + "\n"
                     + string(75, '-') + "\n";
 
         bool hasActiveRepair = false;
