@@ -1,23 +1,26 @@
 #include "user/UserManagement.h"
 #include "query/Query.h"
-#include "Util.h"
+#include "util/Util.h"
 #include <iostream>
 
 using namespace std;
 
 void UserManagement::manageProfile(Database& db, int userID, string& currentUserName) {
-    Util::clearScreen();
+    string statusMessage = "";
+
     while (true) {
         mysqlpp::StoreQueryResult userResult;
         try {
             userResult = Query::getUserDetails(db, userID);
         } catch (const mysqlpp::Exception& exception) {
+            Util::clearScreen();
             cerr << "[ERROR] Query failed: " << exception.what() << "\n\n";
             Util::pause();
             return;
         }
 
         if (!userResult || userResult.empty()) {
+            Util::clearScreen();
             cout << "[ERROR] Could not load profile details.\n\n";
             Util::pause();
             return;
@@ -30,56 +33,39 @@ void UserManagement::manageProfile(Database& db, int userID, string& currentUser
         char role = userResult[0]["Role"].c_str()[0];
         bool isStudent = (role == 'S');
 
-        Util::printHeader("My Profile", 55, '=');
-        cout << "  User ID:        " << userResult[0]["UserID"] << "\n";
-        cout << "  Role:           " << getRoleDisplayName(role)
-             << " (" << role << ")\n";
-        Util::printDivider(55, '-');
-        cout << "  [1] Full Name:      " << name << "\n";
-        cout << "  [2] Username:       " << username << "\n";
-        cout << "  [3] Email Address:  " << email;
-        if (isStudent) {
-            cout << " (Institutional - Read Only)";
+        string info = "  User ID:        " + string(userResult[0]["UserID"].c_str()) + "\n"
+                    + "  Role:           " + getRoleDisplayName(role) + " (" + role + ")\n";
+        if (!statusMessage.empty()) {
+            info += "  Status:         " + statusMessage + "\n";
         }
-        cout << "\n";
-        cout << "  [4] Phone Number:   " << phone << "\n";
-        cout << "  [5] Password:       ********\n";
-        Util::printDivider(55, '-');
-        cout << "1. Update Profile\n";
-        cout << "2. Return to Main Menu\n";
-        Util::printDivider(55, '=');
 
-        switch (Util::getInput()) {
+        string emailOption = "Email Address:  " + email + (isStudent ? " (Read Only)" : "");
+        const string options[] = {
+            "Full Name:      " + name,
+            "Username:       " + username,
+            emailOption,
+            "Phone Number:   " + phone,
+            "Password:       ********",
+            "Return to Main Menu"
+        };
+
+        int choice = Util::selectMenu("My Profile", options, 76, info);
+        statusMessage = "";
+
+        switch (choice) {
             case 1: {
-                int row = Util::getInput("Enter row number to edit (1-5, or 0 to cancel): ");
-                if (row <= 0) {
-                    Util::clearScreen();
-                    cout << "No changes made.\n\n";
-                    break;
-                }
-                if (row == 3 && isStudent) {
-                    Util::clearScreen();
-                    cout << "[ERROR] Institutional email addresses cannot be modified.\n\n";
-                    Util::pause();
-                    break;
-                }
-
-                switch (row) {
-                    case 1: {
-                Util::clearScreen();
                 Util::printHeader("Change Name", 55, '-');
                 cout << "Current Name: " << name << "\n\n";
                 string newName = Util::readLine("Enter new full name (or press Enter to cancel): ");
                 if (newName.empty() || newName == name) {
-                    Util::clearScreen();
-                    cout << "No changes made.\n\n";
+                    statusMessage = "No changes made.";
                 } else {
                     try {
                         Query::updateUserName(db, userID, newName);
                         currentUserName = newName; // update session display name
-                        Util::clearScreen();
-                        cout << "[SUCCESS] Name updated successfully!\n\n";
+                        statusMessage = "[SUCCESS] Name updated successfully!";
                     } catch (const mysqlpp::Exception& exception) {
+                        Util::clearScreen();
                         cerr << "[ERROR] Update failed: " << exception.what() << "\n\n";
                         Util::pause();
                     }
@@ -87,71 +73,65 @@ void UserManagement::manageProfile(Database& db, int userID, string& currentUser
                 break;
             }
             case 2: {
-                Util::clearScreen();
                 Util::printHeader("Change Username", 55, '-');
                 cout << "Current Username: " << username << "\n\n";
                 string newUsername = Util::readLine("Enter new username (or press Enter to cancel): ");
                 if (newUsername.empty() || newUsername == username) {
+                    statusMessage = "No changes made.";
+                } else if (Query::usernameExists(db, newUsername, userID)) {
                     Util::clearScreen();
-                    cout << "No changes made.\n\n";
+                    cout << "[ERROR] The username '" << newUsername << "' is already taken.\n\n";
+                    Util::pause();
                 } else {
-                    if (Query::usernameExists(db, newUsername, userID)) {
+                    try {
+                        Query::updateUserUsername(db, userID, newUsername);
+                        statusMessage = "[SUCCESS] Username updated successfully!";
+                    } catch (const mysqlpp::Exception& exception) {
                         Util::clearScreen();
-                        cout << "[ERROR] The username '" << newUsername << "' is already taken.\n\n";
+                        cerr << "[ERROR] Update failed: " << exception.what() << "\n\n";
                         Util::pause();
-                    } else {
-                        try {
-                            Query::updateUserUsername(db, userID, newUsername);
-                            Util::clearScreen();
-                            cout << "[SUCCESS] Username updated successfully!\n\n";
-                        } catch (const mysqlpp::Exception& exception) {
-                            cerr << "[ERROR] Update failed: " << exception.what() << "\n\n";
-                            Util::pause();
-                        }
                     }
                 }
                 break;
             }
             case 3: {
-                Util::clearScreen();
+                if (isStudent) {
+                    statusMessage = "[ERROR] Institutional email addresses cannot be modified.";
+                    break;
+                }
                 Util::printHeader("Change Email", 55, '-');
                 cout << "Current Email: " << email << "\n\n";
                 string newEmail = Util::readLine("Enter new email address (or press Enter to cancel): ");
                 if (newEmail.empty() || newEmail == email) {
+                    statusMessage = "No changes made.";
+                } else if (Query::emailExists(db, newEmail, userID)) {
                     Util::clearScreen();
-                    cout << "No changes made.\n\n";
+                    cout << "[ERROR] The email '" << newEmail << "' is already in use by another account.\n\n";
+                    Util::pause();
                 } else {
-                    if (Query::emailExists(db, newEmail, userID)) {
+                    try {
+                        Query::updateUserEmail(db, userID, newEmail);
+                        statusMessage = "[SUCCESS] Email updated successfully!";
+                    } catch (const mysqlpp::Exception& exception) {
                         Util::clearScreen();
-                        cout << "[ERROR] The email '" << newEmail << "' is already in use by another account.\n\n";
+                        cerr << "[ERROR] Update failed: " << exception.what() << "\n\n";
                         Util::pause();
-                    } else {
-                        try {
-                            Query::updateUserEmail(db, userID, newEmail);
-                            Util::clearScreen();
-                            cout << "[SUCCESS] Email updated successfully!\n\n";
-                        } catch (const mysqlpp::Exception& exception) {
-                            cerr << "[ERROR] Update failed: " << exception.what() << "\n\n";
-                            Util::pause();
-                        }
                     }
                 }
                 break;
             }
             case 4: {
-                Util::clearScreen();
                 Util::printHeader("Change Phone Number", 55, '-');
                 cout << "Current Phone Number: " << phone << "\n\n";
                 string newPhone = Util::readLine("Enter new phone number (or press Enter to cancel): ");
                 if (newPhone.empty() || newPhone == phone) {
-                    Util::clearScreen();
-                    cout << "No changes made.\n\n";
+                    statusMessage = "No changes made.";
                 } else {
                     try {
                         Query::updateUserPhone(db, userID, newPhone);
-                        Util::clearScreen();
-                        cout << "[SUCCESS] Phone number updated successfully!\n\n";
+                        statusMessage = "[SUCCESS] Phone number updated successfully!";
                     } catch (const mysqlpp::Exception& exception) {
+                        Util::clearScreen();
                         cerr << "[ERROR] Update failed: " << exception.what() << "\n\n";
                         Util::pause();
                     }
@@ -159,12 +139,10 @@ void UserManagement::manageProfile(Database& db, int userID, string& currentUser
                 break;
             }
             case 5: {
-                Util::clearScreen();
                 Util::printHeader("Change Password", 55, '-');
                 string currentPassword = Util::readLine("Enter Current Password (or 0 to cancel): ");
                 if (currentPassword.empty() || currentPassword == "0") {
-                    Util::clearScreen();
-                    cout << "Password change cancelled.\n\n";
+                    statusMessage = "Password change cancelled.";
                     break;
                 }
 
@@ -176,6 +154,7 @@ void UserManagement::manageProfile(Database& db, int userID, string& currentUser
                         break;
                     }
                 } catch (const mysqlpp::Exception& exception) {
+                    Util::clearScreen();
                     cerr << "[ERROR] Verification query failed: " << exception.what() << "\n\n";
                     Util::pause();
                     break;
@@ -183,14 +162,12 @@ void UserManagement::manageProfile(Database& db, int userID, string& currentUser
 
                 string newPassword = Util::readLine("Enter New Password (or 0 to cancel): ");
                 if (newPassword.empty() || newPassword == "0") {
-                    Util::clearScreen();
-                    cout << "Password change cancelled.\n\n";
+                    statusMessage = "Password change cancelled.";
                     break;
                 }
 
                 if (newPassword == currentPassword) {
-                    Util::clearScreen();
-                    cout << "New password cannot be the same as current password. No changes made.\n\n";
+                    statusMessage = "New password cannot be the same as current password. No changes made.";
                     break;
                 }
 
@@ -204,28 +181,16 @@ void UserManagement::manageProfile(Database& db, int userID, string& currentUser
 
                 try {
                     Query::updateUserPassword(db, userID, newPassword);
-                    Util::clearScreen();
-                    cout << "[SUCCESS] Password changed successfully!\n\n";
+                    statusMessage = "[SUCCESS] Password changed successfully!";
                 } catch (const mysqlpp::Exception& exception) {
+                    Util::clearScreen();
                     cerr << "[ERROR] Password change failed: " << exception.what() << "\n\n";
                     Util::pause();
                 }
                 break;
             }
-            default:
-                Util::clearScreen();
-                cout << "[ERROR] Invalid row number. Please choose between 1 and 5.\n\n";
-                Util::pause();
-                break;
+            case 6:
+                return;
         }
-        break;
-    }
-    case 2:
-        Util::clearScreen();
-        return;
-    default:
-        Util::invalidChoice();
-        break;
-}
     }
 }
