@@ -1,8 +1,7 @@
 #include "bike/BikeManagement.h"
 #include "query/Query.h"
-#include "Util.h"
+#include "util/Util.h"
 #include <iostream>
-#include <iomanip>
 
 using namespace std;
 
@@ -17,7 +16,6 @@ int BikeManagement::selectBike(int stationID,
     string title = header.empty() ? "ALL BIKES" : header;
     int displayCols = (stationID > 0) ? 3 : 4;
 
-    Util::clearScreen();
     while (true) {
         mysqlpp::StoreQueryResult result;
         try {
@@ -38,7 +36,7 @@ int BikeManagement::selectBike(int stationID,
             return 0;
         }
 
-        int selectedID = Util::paginate(result, currentPage, title, "Select Bike", "Enter Bike ID to select (or 0 to cancel): ", displayCols);
+        int selectedID = Util::paginate(result, currentPage, title, "Select Bike", displayCols);
         if (selectedID == 0) {
             return 0;
         }
@@ -68,6 +66,7 @@ void BikeManagement::viewSelectBike() {
 
         // Inspect and manage selected bike
         bool inBikeDetails = true;
+        string statusMessage = "";
         while (inBikeDetails) {
             mysqlpp::StoreQueryResult bikeResult;
             try {
@@ -86,25 +85,32 @@ void BikeManagement::viewSelectBike() {
 
             char currentState = bikeResult[0]["State"].c_str()[0];
 
-            Util::printHeader("Selected Bike #" + to_string(selectedID), 55, '=');
-            cout << "Model:            " << bikeResult[0]["ModelName"] << "\n";
-            cout << "Current Location: " << bikeResult[0]["LocationName"] << "\n";
-            cout << "Current State:    " << getStateDisplayName(currentState) << " (" << currentState << ")\n";
-            Util::printDivider(55, '-');
-            int optionNumber = 1;
-            cout << optionNumber++ << ". Change Station Location\n";
-            cout << optionNumber++ << ". Change Bike State\n";
-            if (currentRole == 'A') {
-                cout << optionNumber++ << ". Delete Bike\n";
+            string info = "  Model:            " + string(bikeResult[0]["ModelName"].c_str()) + "\n"
+                        + "  Current Location: " + string(bikeResult[0]["LocationName"].c_str()) + "\n"
+                        + "  Current State:    " + getStateDisplayName(currentState) + " (" + currentState + ")\n";
+            if (!statusMessage.empty()) {
+                info += "  " + statusMessage + "\n";
             }
-            cout << optionNumber++ << ". Return to Bike List\n";
-            Util::printDivider(55, '=');
 
-            int action = Util::getInput();
-            if (currentRole != 'A') {
-                if (action == 3) action = 4;      // Return to Bike List
-                else if (action > 3) action = -1; // Invalid choice
+            int action = 0;
+            if (currentRole == 'A') {
+                const string options[] = {
+                    "Change Station Location",
+                    "Change Bike State",
+                    "Delete Bike",
+                    "Return to Bike List"
+                };
+                action = Util::selectMenu("Selected Bike #" + to_string(selectedID), options, 62, info);
+            } else {
+                const string options[] = {
+                    "Change Station Location",
+                    "Change Bike State",
+                    "Return to Bike List"
+                };
+                action = Util::selectMenu("Selected Bike #" + to_string(selectedID), options, 62, info);
+                if (action == 3) action = 4;
             }
+            statusMessage = "";
 
             switch (action) {
                 case 1: {
@@ -114,9 +120,9 @@ void BikeManagement::viewSelectBike() {
                     if (newLocationID > 0) {
                         try {
                             Query::updateBikeLocation(db, selectedID, newLocationID);
-                            Util::clearScreen();
-                            cout << "[SUCCESS] Bike #" << selectedID << " relocated to " << newLocationName << "!\n\n";
+                            statusMessage = "[SUCCESS] Bike #" + to_string(selectedID) + " relocated to " + newLocationName + "!";
                         } catch (const mysqlpp::Exception& exception) {
+                            Util::clearScreen();
                             cerr << "[ERROR] Location update failed: " << exception.what() << "\n\n";
                             Util::pause();
                         }
@@ -125,62 +131,104 @@ void BikeManagement::viewSelectBike() {
                 }
                 case 2: {
                     // Change State
-                    Util::clearScreen();
-                    cout << "Select new State for Bike #" << selectedID << ":\n";
-                    cout << "  [1] Available (A)\n";
-                    cout << "  [2] Low Battery (L)\n";
-                    cout << "  [3] Charging (C)\n";
-                    cout << "  [4] Damaged (D)\n";
-                    cout << "  [5] Cancel\n";
-
-                    int stateChoice = Util::getInput("Choice: ");
+                    const string stateOptions[] = {
+                        "Available (A)",
+                        "Low Battery (L)",
+                        "Charging (C)",
+                        "Damaged (D)",
+                        "Cancel"
+                    };
+                    string stateInfo = "  Current State: " + getStateDisplayName(currentState) + " (" + currentState + ")\n";
+                    int stateChoice = Util::selectMenu("Change State - Bike #" + to_string(selectedID), stateOptions, 55, stateInfo);
                     char newState = (stateChoice == 1) ? 'A' : (stateChoice == 2) ? 'L' : (stateChoice == 3) ? 'C' : (stateChoice == 4) ? 'D' : '\0';
                     if (newState != '\0') {
                         try {
                             Query::updateBikeState(db, selectedID, newState);
-                            Util::clearScreen();
-                            cout << "[SUCCESS] Bike #" << selectedID << " state updated to " 
-                                 << getStateDisplayName(newState) << "!\n\n";
+                            statusMessage = "[SUCCESS] Bike #" + to_string(selectedID) + " state updated to " + getStateDisplayName(newState) + "!";
                         } catch (const mysqlpp::Exception& exception) {
+                            Util::clearScreen();
                             cerr << "[ERROR] State update failed: " << exception.what() << "\n\n";
                             Util::pause();
                         }
-                    } else {
-                        Util::clearScreen();
                     }
                     break;
                 }
                 case 3: {
                     // Delete Bike (Admin Only)
-                    Util::clearScreen();
                     Util::printHeader("Delete Bike: #" + to_string(selectedID), 55, '-');
-                    cout << "WARNING: Deleting a bike is permanent.\n";
+                    cout << "WARNING: Deleting a bike will remove it from active service.\n\n";
+
+                    string reason = Util::readLine("Enter reason for deletion (or 0 to cancel): ");
+                    if (reason.empty() || reason == "0") {
+                        statusMessage = "Deletion cancelled.";
+                        break;
+                    }
 
                     if (Util::confirm("Are you sure you want to delete Bike #" + to_string(selectedID) + "? (y/n): ")) {
                         try {
-                            Query::deleteBike(db, selectedID);
+                            Query::deleteBike(db, selectedID, reason);
                             Util::clearScreen();
-                            cout << "[SUCCESS] Bike #" << selectedID << " deleted from system.\n\n";
+                            cout << "[SUCCESS] Bike #" << selectedID << " deleted from active service.\n\n";
                             Util::pause();
                             inBikeDetails = false; // bike deleted, return to list
                         } catch (const mysqlpp::Exception& exception) {
+                            Util::clearScreen();
                             cerr << "[ERROR] Delete failed: " << exception.what() << "\n\n";
                             Util::pause();
                         }
                     } else {
-                        Util::clearScreen();
-                        cout << "Deletion cancelled.\n\n";
+                        statusMessage = "Deletion cancelled.";
                     }
                     break;
                 }
                 case 4:
-                    Util::clearScreen();
                     inBikeDetails = false;
                     break;
-                default:
-                    Util::invalidChoice();
             }
         }
-        Util::clearScreen();
+    }
+}
+
+void BikeManagement::viewDeletedBike() {
+    int currentPage = 0;
+    while (true) {
+        mysqlpp::StoreQueryResult result;
+        try {
+            result = Query::getDeletedBikes(db);
+        } catch (const mysqlpp::Exception& exception) {
+            cerr << "[ERROR] Failed to query deleted bikes: " << exception.what() << "\n\n";
+            Util::pause();
+            return;
+        }
+
+        if (!result || result.empty()) {
+            Util::clearScreen();
+            cout << "No deleted bikes found in the system.\n\n";
+            Util::pause();
+            return;
+        }
+
+        int selectedID = Util::paginate(result, currentPage, "DELETED BIKES", "Select Bike", 5);
+        if (selectedID <= 0) {
+            break;
+        }
+
+        try {
+            mysqlpp::StoreQueryResult details = Query::getBikeDetails(db, selectedID);
+            if (details && !details.empty()) {
+                Util::clearScreen();
+                Util::printHeader("Deleted Bike #" + to_string(selectedID), 55, '=');
+                cout << "Model:            " << details[0]["ModelName"] << "\n";
+                cout << "Last Location:    " << details[0]["LocationName"] << "\n";
+                cout << "State:            Disposed (X)\n";
+                cout << "Deletion Date:    " << (details[0]["DeletionDate"].is_null() ? "N/A" : details[0]["DeletionDate"].c_str()) << "\n";
+                cout << "Deletion Reason:  " << (details[0]["DeletionReason"].is_null() ? "N/A" : details[0]["DeletionReason"].c_str()) << "\n";
+                Util::printDivider(55, '=');
+                Util::pause();
+            }
+        } catch (const mysqlpp::Exception& exception) {
+            cerr << "[ERROR] Query failed: " << exception.what() << "\n\n";
+            Util::pause();
+        }
     }
 }

@@ -41,6 +41,7 @@ private:
     void addModel();
     void viewLocation();
     void addLocation();
+    void viewDeletedBike();
 };
 
 #endif

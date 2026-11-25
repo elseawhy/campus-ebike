@@ -1,6 +1,6 @@
 #include "bike/BikeManagement.h"
 #include "query/Query.h"
-#include "Util.h"
+#include "util/Util.h"
 #include <iostream>
 #include <iomanip>
 
@@ -14,7 +14,6 @@ int BikeManagement::selectLocation(string* locationName,
     int& currentPage = (page != nullptr) ? *page : localPage;
     string title = header.empty() ? ((currentRole == 'A') ? "LOCATIONS" : "CAMPUS LOCATIONS") : header;
 
-    Util::clearScreen();
     while (true) {
         mysqlpp::StoreQueryResult result;
         try {
@@ -31,7 +30,7 @@ int BikeManagement::selectLocation(string* locationName,
             return 0;
         }
 
-        int selectedID = Util::paginate(result, currentPage, title, "Select Location", "Enter Location ID to select (or 0 to cancel): ");
+        int selectedID = Util::paginate(result, currentPage, title, "Select Location");
         if (selectedID == 0) {
             return 0;
         }
@@ -39,10 +38,10 @@ int BikeManagement::selectLocation(string* locationName,
             for (size_t i = 0; i < result.size(); ++i) {
                 if (static_cast<int>(result[i][0]) == selectedID) {
                     if (locationName != nullptr) {
-                        *locationName = result[i][1].c_str();
+                        *locationName = result[i]["Location Name"].c_str();
                     }
                     if (availableSlots != nullptr) {
-                        *availableSlots = static_cast<int>(result[i][4]);
+                        *availableSlots = static_cast<int>(result[i]["Free Slots"]);
                     }
                     return selectedID;
                 }
@@ -61,6 +60,7 @@ void BikeManagement::viewLocation() {
         }
 
         bool inLocationDetails = true;
+        string statusMessage = "";
         while (inLocationDetails) {
             mysqlpp::StoreQueryResult locationResult;
             try {
@@ -89,33 +89,38 @@ void BikeManagement::viewLocation() {
             int capacity = static_cast<int>(locationResult[foundIndex][2]);
             int parkedBikes = static_cast<int>(locationResult[foundIndex][3]);
 
-            Util::printHeader("Selected Location: " + locationName, 55, '=');
-            cout << "Location ID:   #" << selectedID << "\n";
-            cout << "Location Name: " << locationName << "\n";
-            cout << "Dock Capacity: " << capacity << " bike(s)\n";
-            cout << "Parked Bikes:  " << parkedBikes << " bike(s)\n";
-            cout << "Free Slots:    " << locationResult[foundIndex][4] << " slot(s)\n";
-            Util::printDivider(55, '-');
-            int optionNumber = 1;
-            cout << optionNumber++ << ". View Bikes at Location\n";
-            if (currentRole == 'A') {
-                cout << optionNumber++ << ". Update Location Name\n";
-                cout << optionNumber++ << ". Update Capacity\n";
-                cout << optionNumber++ << ". Delete Location\n";
+            string info = "  Location ID:   #" + to_string(selectedID) + "\n"
+                        + "  Location Name: " + locationName + "\n"
+                        + "  Dock Capacity: " + to_string(capacity) + " bike(s)\n"
+                        + "  Parked Bikes:  " + to_string(parkedBikes) + " bike(s)\n"
+                        + "  Free Slots:    " + string(locationResult[foundIndex][4].c_str()) + " slot(s)\n";
+            if (!statusMessage.empty()) {
+                info += "  " + statusMessage + "\n";
             }
-            cout << optionNumber++ << ". Return to Location List\n";
-            Util::printDivider(55, '=');
 
-            int action = Util::getInput();
-            if (currentRole != 'A') {
-                if (action == 2) action = 5;      // Return to Location List
-                else if (action > 2) action = -1; // Invalid choice
+            int action = 0;
+            if (currentRole == 'A') {
+                const string options[] = {
+                    "View Bikes at Location",
+                    "Update Location Name",
+                    "Update Capacity",
+                    "Delete Location",
+                    "Return to Location List"
+                };
+                action = Util::selectMenu("Selected Location: " + locationName, options, 65, info);
+            } else {
+                const string options[] = {
+                    "View Bikes at Location",
+                    "Return to Location List"
+                };
+                action = Util::selectMenu("Selected Location: " + locationName, options, 65, info);
+                if (action == 2) action = 5;
             }
+            statusMessage = "";
 
             switch (action) {
                 case 1: {
                     // View bikes parked here
-                    Util::clearScreen();
                     try {
                         mysqlpp::StoreQueryResult bikes = Query::getBikesAtLocation(db, selectedID);
                         Util::printHeader("Bikes at " + locationName, 60, '=');
@@ -138,15 +143,14 @@ void BikeManagement::viewLocation() {
                         cerr << "[ERROR] Query failed: " << exception.what() << "\n\n";
                     }
                     Util::pause();
-                    Util::clearScreen();
                     break;
                 }
                 case 2: {
                     // Update Location Name (Admin Only)
-                    Util::clearScreen();
-                    cout << "Current Name: " << locationName << "\n";
+                    Util::printHeader("Update Location Name", 55, '-');
+                    cout << "Current Name: " << locationName << "\n\n";
                     string newName = Util::readLine("Enter new Location Name (or 0 to cancel): ");
-                    if (!newName.empty() && newName != "0") {
+                    if (!newName.empty() && newName != "0" && newName != locationName) {
                         try {
                             if (Query::locationExists(db, newName)) {
                                 Util::clearScreen();
@@ -154,26 +158,26 @@ void BikeManagement::viewLocation() {
                                 Util::pause();
                             } else {
                                 Query::updateLocationName(db, selectedID, newName);
-                                Util::clearScreen();
-                                cout << "[SUCCESS] Location name updated to '" << newName << "'!\n\n";
+                                statusMessage = "[SUCCESS] Location name updated to '" + newName + "'!";
                             }
                         } catch (const mysqlpp::Exception& exception) {
+                            Util::clearScreen();
                             cerr << "[ERROR] Update failed: " << exception.what() << "\n\n";
                             Util::pause();
                         }
                     } else {
-                        Util::clearScreen();
+                        statusMessage = "No changes made.";
                     }
                     break;
                 }
                 case 3: {
                     // Update Capacity (Admin Only)
-                    Util::clearScreen();
+                    Util::printHeader("Update Docking Capacity", 55, '-');
                     cout << "Location: " << locationName << "\n";
-                    cout << "Current Capacity: " << capacity << " bike(s) (" << parkedBikes << " currently parked)\n";
+                    cout << "Current Capacity: " << capacity << " bike(s) (" << parkedBikes << " currently parked)\n\n";
                     int newCapacity = Util::getInput("Enter new Capacity (minimum " + to_string(parkedBikes) + ", or 0 to cancel): ");
-                    if (newCapacity <= 0) {
-                        Util::clearScreen();
+                    if (newCapacity <= 0 || newCapacity == capacity) {
+                        statusMessage = "No changes made.";
                     } else if (newCapacity < parkedBikes) {
                         Util::clearScreen();
                         cout << "[ERROR] Cannot set capacity to " << newCapacity << ".\n";
@@ -183,9 +187,9 @@ void BikeManagement::viewLocation() {
                     } else {
                         try {
                             Query::updateLocationCapacity(db, selectedID, newCapacity);
-                            Util::clearScreen();
-                            cout << "[SUCCESS] Capacity for '" << locationName << "' updated to " << newCapacity << " bikes!\n\n";
+                            statusMessage = "[SUCCESS] Capacity updated to " + to_string(newCapacity) + " bikes!";
                         } catch (const mysqlpp::Exception& exception) {
+                            Util::clearScreen();
                             cerr << "[ERROR] Update failed: " << exception.what() << "\n\n";
                             Util::pause();
                         }
@@ -194,7 +198,6 @@ void BikeManagement::viewLocation() {
                 }
                 case 4: {
                     // Delete Location (Admin Only)
-                    Util::clearScreen();
                     if (parkedBikes > 0) {
                         cout << "[ERROR] Cannot delete location '" << locationName << "':\n";
                         cout << "There are currently " << parkedBikes << " bike(s) registered at this location.\n";
@@ -213,21 +216,18 @@ void BikeManagement::viewLocation() {
                             Util::pause();
                             inLocationDetails = false; // location deleted, return to list
                         } catch (const mysqlpp::Exception& exception) {
+                            Util::clearScreen();
                             cerr << "[ERROR] Delete failed: " << exception.what() << "\n\n";
                             Util::pause();
                         }
                     } else {
-                        Util::clearScreen();
-                        cout << "Deletion cancelled.\n\n";
+                        statusMessage = "Deletion cancelled.";
                     }
                     break;
                 }
                 case 5:
-                    Util::clearScreen();
                     inLocationDetails = false;
                     break;
-                default:
-                    Util::invalidChoice();
             }
         }
         Util::clearScreen();

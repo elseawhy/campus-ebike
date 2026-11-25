@@ -1,6 +1,6 @@
 #include "bike/BikeManagement.h"
 #include "query/Query.h"
-#include "Util.h"
+#include "util/Util.h"
 #include <iostream>
 #include <iomanip>
 
@@ -13,7 +13,6 @@ int BikeManagement::selectModel(string* modelName,
     int& currentPage = (page != nullptr) ? *page : localPage;
     string title = header.empty() ? "BIKE MODELS" : header;
 
-    Util::clearScreen();
     while (true) {
         mysqlpp::StoreQueryResult result;
         try {
@@ -30,7 +29,7 @@ int BikeManagement::selectModel(string* modelName,
             return 0;
         }
 
-        int selectedID = Util::paginate(result, currentPage, title, "Select Model", "Enter Model ID to select (or 0 to cancel): ", 4);
+        int selectedID = Util::paginate(result, currentPage, title, "Select Model", 4);
         if (selectedID == 0) {
             return 0;
         }
@@ -58,6 +57,7 @@ void BikeManagement::viewModel() {
 
         // Inspect and manage selected model
         bool inModelDetails = true;
+        string statusMessage = "";
         while (inModelDetails) {
             mysqlpp::StoreQueryResult modelResult;
             try {
@@ -76,68 +76,70 @@ void BikeManagement::viewModel() {
 
             modelName = modelResult[0]["ModelName"].c_str();
             double currentRate = static_cast<double>(modelResult[0]["HourlyRate"]);
+            string effectiveDate = modelResult[0]["StartDate"].is_null() ? "N/A" : modelResult[0]["StartDate"].c_str();
 
-            Util::printHeader("Selected Model: " + modelName, 55, '=');
-            cout << "Model ID:       #" << selectedID << "\n";
-            cout << "Model Name:     " << modelName << "\n";
-            cout << "Current Rate:   RM " << fixed << setprecision(2) << currentRate << " / hour\n";
-            cout << "Effective Date: " << (modelResult[0]["StartDate"].is_null() ? "N/A" : modelResult[0]["StartDate"].c_str()) << "\n";
-            Util::printDivider(55, '-');
-            int optionNumber = 1;
-            if (currentRole == 'A') {
-                cout << optionNumber++ << ". Update Model Name\n";
-                cout << optionNumber++ << ". Update Hourly Rate\n";
+            string info = "  Model ID:       #" + to_string(selectedID) + "\n"
+                        + "  Model Name:     " + modelName + "\n"
+                        + "  Current Rate:   RM " + Util::formatMoney(currentRate) + " / hour\n"
+                        + "  Effective Date: " + effectiveDate + "\n";
+            if (!statusMessage.empty()) {
+                info += "  " + statusMessage + "\n";
             }
-            cout << optionNumber++ << ". View Rate History\n";
-            if (currentRole == 'A') {
-                cout << optionNumber++ << ". Delete Model\n";
-            }
-            cout << optionNumber++ << ". Return to Model List\n";
-            Util::printDivider(55, '=');
 
-            int action = Util::getInput();
-            if (currentRole != 'A') {
-                if (action == 1) action = 3;      // View Rate History
-                else if (action == 2) action = 5; // Return to Model List
-                else action = -1;
+            int action = 0;
+            if (currentRole == 'A') {
+                const string options[] = {
+                    "Update Model Name",
+                    "Update Hourly Rate",
+                    "View Rate History",
+                    "Delete Model",
+                    "Return to Model List"
+                };
+                action = Util::selectMenu("Selected Model: " + modelName, options, 62, info);
+            } else {
+                const string options[] = {
+                    "View Rate History",
+                    "Return to Model List"
+                };
+                action = Util::selectMenu("Selected Model: " + modelName, options, 62, info);
+                if (action == 1) action = 3;
+                else if (action == 2) action = 5;
             }
+            statusMessage = "";
 
             switch (action) {
                 case 1: {
                     // Update Model Name (Admin Only)
-                    Util::clearScreen();
-                    cout << "Current Name: " << modelName << "\n";
+                    Util::printHeader("Update Model Name", 55, '-');
+                    cout << "Current Name: " << modelName << "\n\n";
                     string newName = Util::readLine("Enter new Model Name (or 0 to cancel): ");
-                    if (!newName.empty() && newName != "0") {
+                    if (!newName.empty() && newName != "0" && newName != modelName) {
                         try {
                             Query::updateModelName(db, selectedID, newName);
-                            Util::clearScreen();
-                            cout << "[SUCCESS] Model name updated to '" << newName << "'!\n\n";
+                            statusMessage = "[SUCCESS] Model name updated to '" + newName + "'!";
                         } catch (const mysqlpp::Exception& exception) {
+                            Util::clearScreen();
                             cerr << "[ERROR] Update failed (name might already exist): " << exception.what() << "\n\n";
                             Util::pause();
                         }
                     } else {
-                        Util::clearScreen();
+                        statusMessage = "No changes made.";
                     }
                     break;
                 }
                 case 2: {
                     // Update Hourly Rate (Admin Only, Effective dating)
-                    Util::clearScreen();
-                    cout << "Current Rate: RM " << fixed << setprecision(2) << currentRate << " / hour\n";
+                    Util::printHeader("Update Hourly Rate", 55, '-');
+                    cout << "Current Rate: RM " << Util::formatMoney(currentRate) << " / hour\n\n";
                     double newRate = Util::getInput<double>("Enter new Hourly Rate in RM (e.g. 6.00, or 0 to cancel): ");
-                    if (newRate <= 0.0) {
-                        Util::clearScreen();
-                        cout << "Rate update cancelled.\n\n";
+                    if (newRate <= 0.0 || newRate == currentRate) {
+                        statusMessage = "Rate update cancelled.";
                     } else {
                         try {
                             Query::updateHourlyRate(db, selectedID, newRate);
-
-                            Util::clearScreen();
-                            cout << "[SUCCESS] Hourly rate for '" << modelName << "' updated to RM "
-                                 << fixed << setprecision(2) << newRate << " / hour!\n\n";
+                            statusMessage = "[SUCCESS] Hourly rate updated to RM " + Util::formatMoney(newRate) + " / hour!";
                         } catch (const mysqlpp::Exception& exception) {
+                            Util::clearScreen();
                             cerr << "[ERROR] Rate update failed: " << exception.what() << "\n\n";
                             Util::pause();
                         }
@@ -146,7 +148,6 @@ void BikeManagement::viewModel() {
                 }
                 case 3: {
                     // View Rate History (Both Admin and Staff)
-                    Util::clearScreen();
                     try {
                         mysqlpp::StoreQueryResult historyResult = Query::getRateHistory(db, selectedID);
 
@@ -174,12 +175,10 @@ void BikeManagement::viewModel() {
                         cerr << "[ERROR] Query failed: " << exception.what() << "\n\n";
                     }
                     Util::pause();
-                    Util::clearScreen();
                     break;
                 }
                 case 4: {
                     // Delete Model (Admin Only)
-                    Util::clearScreen();
                     try {
                         long long totalBikes = Query::countBikesUsingModel(db, selectedID);
                         if (totalBikes > 0) {
@@ -206,21 +205,18 @@ void BikeManagement::viewModel() {
                             Util::pause();
                             inModelDetails = false; // model deleted, return to list
                         } catch (const mysqlpp::Exception& exception) {
+                            Util::clearScreen();
                             cerr << "[ERROR] Delete failed: " << exception.what() << "\n\n";
                             Util::pause();
                         }
                     } else {
-                        Util::clearScreen();
-                        cout << "Deletion cancelled.\n\n";
+                        statusMessage = "Deletion cancelled.";
                     }
                     break;
                 }
                 case 5:
-                    Util::clearScreen();
                     inModelDetails = false;
                     break;
-                default:
-                    Util::invalidChoice();
             }
         }
         Util::clearScreen();
