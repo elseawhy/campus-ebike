@@ -1,5 +1,5 @@
 #include "Settings.h"
-#include "Util.h"
+#include "util/Util.h"
 #include <fstream>
 #include <iostream>
 
@@ -152,180 +152,119 @@ bool Settings::save(const string& filename) {
 }
 
 void Settings::manageSettings() {
-    Util::clearScreen();
-    while (true) {
-        Util::printHeader("System Settings", 55, '=');
-        cout << "  [1] Database Host:             " << dbHost << "\n";
-        cout << "  [2] Database Port:             " << dbPort << "\n";
-        cout << "  [3] Database Name:             " << dbName << "\n";
-        cout << "  [4] Database Username:         " << dbUser << "\n";
-        cout << "  [5] Database Password:         " << (dbPass.empty() ? "(not set)" : "********") << "\n";
-        cout << "  [6] Page Size:                 " << pageSize << "\n";
-        cout << "  [7] Student Discount (%):      " << discount << "%\n";
-        Util::printDivider(55, '-');
-        cout << "1. Update Settings\n";
-        cout << "2. Return to Main Menu\n";
-        Util::printDivider(55, '=');
+    string statusMessage = "";
 
-        switch (Util::getInput()) {
-            case 1: {
-                int selectedRow = Util::getInput("Enter row number to edit (1-7, or 0 to cancel): ");
-                if (selectedRow <= 0) {
+    auto editDbText = [&](const string& title, const string& label, string& field, const string& promptName) {
+        Util::printHeader(title, 55, '-');
+        cout << "Current " << label << ": " << field << "\n\n";
+        string newValue = Util::readLine("Enter new " + promptName + " (or press Enter to cancel): ");
+        if (newValue.empty() || newValue == field) {
+            statusMessage = "No changes made.";
+        } else {
+            field = newValue;
+            save();
+            statusMessage = "[SUCCESS] " + label + " updated! (Restart required to apply)";
+        }
+    };
+
+    while (true) {
+        string info = statusMessage.empty() ? "" : ("  " + statusMessage + "\n");
+
+        const string options[] = {
+            "Database Host:        " + dbHost,
+            "Database Port:        " + to_string(dbPort),
+            "Database Name:        " + dbName,
+            "Database Username:    " + dbUser,
+            "Database Password:    " + string(dbPass.empty() ? "(not set)" : "********"),
+            "Page Size:            " + to_string(pageSize),
+            "Student Discount (%): " + to_string(static_cast<int>(discount)) + "%",
+            "Return to Main Menu"
+        };
+
+        int choice = Util::selectMenu("System Settings", options, 72, info);
+        statusMessage = "";
+
+        switch (choice) {
+            case 1:
+                editDbText("Change Database Host", "Database Host", dbHost, "database host");
+                break;
+            case 2: {
+                Util::printHeader("Change Database Port", 55, '-');
+                cout << "Current Database Port: " << dbPort << "\n\n";
+                int newPort = Util::getInput("Enter new database port (1-65535, or 0 to cancel): ");
+                if (newPort <= 0 || newPort == static_cast<int>(dbPort)) {
+                    statusMessage = "No changes made.";
+                } else if (newPort > 65535) {
                     Util::clearScreen();
-                    cout << "No changes made.\n\n";
-                    break;
-                }
-                switch (selectedRow) {
-                    case 1: {
-                        Util::clearScreen();
-                        Util::printHeader("Change Database Host", 55, '-');
-                        cout << "Current Database Host: " << dbHost << "\n\n";
-                        string newHost = Util::readLine("Enter new database host (or press Enter to cancel): ");
-                        if (newHost.empty() || newHost == dbHost) {
-                            Util::clearScreen();
-                            cout << "No changes made.\n\n";
-                        } else {
-                            dbHost = newHost;
-                            save();
-                            Util::clearScreen();
-                            cout << "[SUCCESS] Database host updated!\n";
-                            cout << "Notice: Database connection changes will take effect upon application restart.\n\n";
-                        }
-                        break;
-                    }
-                    case 2: {
-                        Util::clearScreen();
-                        Util::printHeader("Change Database Port", 55, '-');
-                        cout << "Current Database Port: " << dbPort << "\n\n";
-                        int newPort = Util::getInput("Enter new database port (1-65535, or 0 to cancel): ");
-                        if (newPort <= 0 || newPort == static_cast<int>(dbPort)) {
-                            Util::clearScreen();
-                            cout << "No changes made.\n\n";
-                        } else if (newPort > 65535) {
-                            Util::clearScreen();
-                            cout << "[ERROR] Invalid port number. Must be between 1 and 65535.\n\n";
-                            Util::pause();
-                        } else {
-                            dbPort = static_cast<unsigned int>(newPort);
-                            save();
-                            Util::clearScreen();
-                            cout << "[SUCCESS] Database port updated!\n";
-                            cout << "Notice: Database connection changes will take effect upon application restart.\n\n";
-                        }
-                        break;
-                    }
-                    case 3: {
-                        Util::clearScreen();
-                        Util::printHeader("Change Database Name", 55, '-');
-                        cout << "Current Database Name: " << dbName << "\n\n";
-                        string newDbName = Util::readLine("Enter new database name (or press Enter to cancel): ");
-                        if (newDbName.empty() || newDbName == dbName) {
-                            Util::clearScreen();
-                            cout << "No changes made.\n\n";
-                        } else {
-                            dbName = newDbName;
-                            save();
-                            Util::clearScreen();
-                            cout << "[SUCCESS] Database name updated!\n";
-                            cout << "Notice: Database connection changes will take effect upon application restart.\n\n";
-                        }
-                        break;
-                    }
-                    case 4: {
-                        Util::clearScreen();
-                        Util::printHeader("Change Database Username", 55, '-');
-                        cout << "Current Database Username: " << dbUser << "\n\n";
-                        string newUser = Util::readLine("Enter new database username (or press Enter to cancel): ");
-                        if (newUser.empty() || newUser == dbUser) {
-                            Util::clearScreen();
-                            cout << "No changes made.\n\n";
-                        } else {
-                            dbUser = newUser;
-                            save();
-                            Util::clearScreen();
-                            cout << "[SUCCESS] Database username updated!\n";
-                            cout << "Notice: Database connection changes will take effect upon application restart.\n\n";
-                        }
-                        break;
-                    }
-                    case 5: {
-                        Util::clearScreen();
-                        Util::printHeader("Change Database Password", 55, '-');
-                        cout << "Current Database Password: " << (dbPass.empty() ? "(not set)" : "********") << "\n\n";
-                        cout << "(Enter new password, type 'CLEAR' to unset, or 0 to cancel)\n";
-                        string newPass = Util::readLine("Enter new password: ");
-                        if (newPass == "0" || newPass.empty()) {
-                            Util::clearScreen();
-                            cout << "No changes made.\n\n";
-                        } else if (newPass == "CLEAR") {
-                            dbPass = "";
-                            save();
-                            Util::clearScreen();
-                            cout << "[SUCCESS] Database password cleared!\n";
-                            cout << "Notice: Database connection changes will take effect upon application restart.\n\n";
-                        } else {
-                            dbPass = newPass;
-                            save();
-                            Util::clearScreen();
-                            cout << "[SUCCESS] Database password updated!\n";
-                            cout << "Notice: Database connection changes will take effect upon application restart.\n\n";
-                        }
-                        break;
-                    }
-                    case 6: {
-                        Util::clearScreen();
-                        Util::printHeader("Change Page Size", 55, '-');
-                        cout << "Current Page Size: " << pageSize << "\n\n";
-                        int newPageSize = Util::getInput("Enter new page size (1-100, or 0 to cancel): ");
-                        if (newPageSize <= 0 || newPageSize == pageSize) {
-                            Util::clearScreen();
-                            cout << "No changes made.\n\n";
-                        } else if (newPageSize > 100) {
-                            Util::clearScreen();
-                            cout << "[ERROR] Maximum allowed page size is 100.\n\n";
-                            Util::pause();
-                        } else {
-                            pageSize = newPageSize;
-                            save();
-                            Util::clearScreen();
-                            cout << "[SUCCESS] Page size updated successfully!\n\n";
-                        }
-                        break;
-                    }
-                    case 7: {
-                        Util::clearScreen();
-                        Util::printHeader("Change Student Discount", 55, '-');
-                        cout << "Current Student Discount: " << discount << "%\n\n";
-                        double newDiscount = Util::getInput<double>("Enter new student discount percentage (0-100, or negative to cancel): ");
-                        if (newDiscount < 0.0 || newDiscount == discount) {
-                            Util::clearScreen();
-                            cout << "No changes made.\n\n";
-                        } else if (newDiscount > 100.0) {
-                            Util::clearScreen();
-                            cout << "[ERROR] Student discount percentage cannot exceed 100%.\n\n";
-                            Util::pause();
-                        } else {
-                            discount = newDiscount;
-                            save();
-                            Util::clearScreen();
-                            cout << "[SUCCESS] Student discount updated successfully!\n\n";
-                        }
-                        break;
-                    }
-                    default:
-                        Util::clearScreen();
-                        cout << "[ERROR] Invalid row number. Please choose between 1 and 7.\n\n";
-                        Util::pause();
-                        break;
+                    cout << "[ERROR] Invalid port number. Must be between 1 and 65535.\n\n";
+                    Util::pause();
+                } else {
+                    dbPort = static_cast<unsigned int>(newPort);
+                    save();
+                    statusMessage = "[SUCCESS] Database Port updated! (Restart required to apply)";
                 }
                 break;
             }
-            case 2:
-                Util::clearScreen();
-                return;
-            default:
-                Util::invalidChoice();
+            case 3:
+                editDbText("Change Database Name", "Database Name", dbName, "database name");
                 break;
+            case 4:
+                editDbText("Change Database Username", "Database Username", dbUser, "database username");
+                break;
+            case 5: {
+                Util::printHeader("Change Database Password", 55, '-');
+                cout << "Current Database Password: " << (dbPass.empty() ? "(not set)" : "********") << "\n\n";
+                cout << "(Enter new password, type 'CLEAR' to unset, or 0 to cancel)\n";
+                string newPass = Util::readLine("Enter new password: ");
+                if (newPass == "0" || newPass.empty()) {
+                    statusMessage = "No changes made.";
+                } else if (newPass == "CLEAR") {
+                    dbPass = "";
+                    save();
+                    statusMessage = "[SUCCESS] Database Password cleared! (Restart required to apply)";
+                } else {
+                    dbPass = newPass;
+                    save();
+                    statusMessage = "[SUCCESS] Database Password updated! (Restart required to apply)";
+                }
+                break;
+            }
+            case 6: {
+                Util::printHeader("Change Page Size", 55, '-');
+                cout << "Current Page Size: " << pageSize << "\n\n";
+                int newPageSize = Util::getInput("Enter new page size (1-100, or 0 to cancel): ");
+                if (newPageSize <= 0 || newPageSize == pageSize) {
+                    statusMessage = "No changes made.";
+                } else if (newPageSize > 100) {
+                    Util::clearScreen();
+                    cout << "[ERROR] Maximum allowed page size is 100.\n\n";
+                    Util::pause();
+                } else {
+                    pageSize = newPageSize;
+                    save();
+                    statusMessage = "[SUCCESS] Page size updated successfully!";
+                }
+                break;
+            }
+            case 7: {
+                Util::printHeader("Change Student Discount", 55, '-');
+                cout << "Current Student Discount: " << discount << "%\n\n";
+                double newDiscount = Util::getInput<double>("Enter new student discount percentage (0-100, or negative to cancel): ");
+                if (newDiscount < 0.0 || newDiscount == discount) {
+                    statusMessage = "No changes made.";
+                } else if (newDiscount > 100.0) {
+                    Util::clearScreen();
+                    cout << "[ERROR] Student discount percentage cannot exceed 100%.\n\n";
+                    Util::pause();
+                } else {
+                    discount = newDiscount;
+                    save();
+                    statusMessage = "[SUCCESS] Student discount updated successfully!";
+                }
+                break;
+            }
+            case 8:
+                return;
         }
     }
 }
