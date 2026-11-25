@@ -8,6 +8,12 @@ using namespace std;
 
 class BikeManagement {
 public:
+    struct SelectedBike {
+        int id = 0;
+        string modelName;
+        double hourlyRate = 0.0;
+    };
+
     BikeManagement(Database& db, int userID, char role);
 
     void menu();
@@ -18,12 +24,10 @@ public:
     int selectModel(string* modelName = nullptr, 
                     const string& header = "",
                     int* page = nullptr);
-    int selectBike(int stationID = 0, 
-                   char stateFilter = '\0', 
-                   string* modelName = nullptr, 
-                   double* hourlyRate = nullptr, 
-                   const string& header = "",
-                   int* page = nullptr);
+    SelectedBike selectBike(int locationID = 0,
+                            char state = '\0',
+                            const string& header = "",
+                            int* page = nullptr);
 
 private:
     Database& db;

@@ -5,48 +5,44 @@
 
 using namespace std;
 
-int BikeManagement::selectBike(int stationID, 
-                               char stateFilter, 
-                               string* modelName, 
-                               double* hourlyRate, 
-                               const string& header,
-                               int* page) {
+BikeManagement::SelectedBike BikeManagement::selectBike(int locationID,
+                                                          char state,
+                                                          const string& header,
+                                                          int* page) {
     int localPage = 0;
     int& currentPage = (page != nullptr) ? *page : localPage;
 
     while (true) {
         mysqlpp::StoreQueryResult result;
         try {
-            result = Query::getBikes(db, stationID, stateFilter);
+            result = Query::getBikes(db, locationID, state);
         } catch (const mysqlpp::Exception& exception) {
             cerr << "[ERROR] Failed to query bikes: " << exception.what() << "\n\n";
             Util::pause();
-            return 0;
+            return {};
         }
 
         if (!result || result.empty()) {
-            if (stateFilter == 'A') {
+            if (state == 'A') {
                 cout << "No available bikes currently at this station.\n";
             } else {
                 cout << "No bikes found matching the criteria.\n";
             }
             Util::pause();
-            return 0;
+            return {};
         }
 
-        int selectedID = Util::paginate(result, currentPage, header.empty() ? "ALL BIKES" : header, "Select Bike", (stationID > 0) ? 3 : 4);
+        int selectedID = Util::paginate(result, currentPage, header.empty() ? "ALL BIKES" : header, "Select Bike", (locationID > 0) ? 3 : 4);
         if (selectedID <= 0) {
-            return 0;
+            return {};
         }
         for (size_t i = 0; i < result.size(); ++i) {
             if (static_cast<int>(result[i][0]) == selectedID) {
-                if (modelName != nullptr) {
-                    *modelName = string(result[i]["Model Name"]);
-                }
-                if (hourlyRate != nullptr) {
-                    *hourlyRate = static_cast<double>(result[i]["RawHourlyRate"]);
-                }
-                return selectedID;
+                return {
+                    selectedID,
+                    string(result[i]["Model Name"]),
+                    static_cast<double>(result[i]["RawHourlyRate"])
+                };
             }
         }
     }
@@ -55,7 +51,7 @@ int BikeManagement::selectBike(int stationID,
 void BikeManagement::viewSelectBike() {
     int currentPage = 0;
     while (true) {
-        int selectedID = selectBike(0, '\0', nullptr, nullptr, "ALL BIKES", &currentPage);
+        int selectedID = selectBike(0, '\0', "ALL BIKES", &currentPage).id;
         if (selectedID <= 0) {
             break;
         }
