@@ -11,7 +11,7 @@ void BikeManagement::menu() {
     while (true) {
         BikeDashboardStats stats = Query::getBikeDashboardStats(db);
 
-        auto formatCount = [](const string& label, int count, int width = 26) {
+        auto formatCell = [](const string& label, int count, int width = 26) {
             string text = "- " + label + ": " + to_string(count) + (count == 1 ? " bike" : " bikes");
             if (static_cast<int>(text.length()) < width) {
                 text += string(width - text.length(), ' ');
@@ -23,12 +23,12 @@ void BikeManagement::menu() {
                     + to_string(stats.totalLocations) + " Locations (" + to_string(stats.totalCapacity) + " Docking Slots)\n"
                     + string(75, '-') + "\n"
                     + "  [READY TO RIDE]           [BATTERY & POWER]         [MAINTENANCE]\n"
-                    + "  " + formatCount("Available", stats.availableCount)
-                    + formatCount("Low Battery", stats.lowBatteryCount)
-                    + formatCount("Damaged", stats.damagedCount, 20) + "\n"
-                    + "  " + formatCount("In Use", stats.inUseCount)
-                    + formatCount("Charging", stats.chargingCount)
-                    + formatCount("Under Repair", stats.repairCount, 20) + "\n"
+                    + "  " + formatCell("Available", stats.availableCount)
+                    + formatCell("Low Battery", stats.lowBatteryCount)
+                    + formatCell("Damaged", stats.damagedCount, 20) + "\n"
+                    + "  " + formatCell("In Use", stats.inUseCount)
+                    + formatCell("Charging", stats.chargingCount)
+                    + formatCell("Under Repair", stats.repairCount, 20) + "\n"
                     + string(75, '-') + "\n";
 
         bool hasActiveRepair = false;
