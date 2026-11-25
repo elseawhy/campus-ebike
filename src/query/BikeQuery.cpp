@@ -8,8 +8,8 @@ BikeDashboardStats Query::getBikeDashboardStats(Database& db) {
               << "  COUNT(CASE WHEN State != 'X' THEN 1 END) AS totalBikes, "
               << "  COUNT(CASE WHEN State = 'A' THEN 1 END) AS availableCount, "
               << "  COUNT(CASE WHEN State = 'I' THEN 1 END) AS inUseCount, "
-              << "  COUNT(CASE WHEN State = 'L' THEN 1 END) AS lowCount, "
-              << "  COUNT(CASE WHEN State = 'C' THEN 1 END) AS charCount, "
+              << "  COUNT(CASE WHEN State = 'L' THEN 1 END) AS lowBattery, "
+              << "  COUNT(CASE WHEN State = 'C' THEN 1 END) AS charging, "
               << "  COUNT(CASE WHEN State = 'D' THEN 1 END) AS damagedCount, "
               << "  COUNT(CASE WHEN State = 'R' THEN 1 END) AS repairCount, "
               << "  COUNT(CASE WHEN State = 'X' THEN 1 END) AS deletedCount "
@@ -19,8 +19,8 @@ BikeDashboardStats Query::getBikeDashboardStats(Database& db) {
             stats.totalBikes       = static_cast<int>(res[0]["totalBikes"]);
             stats.availableCount   = static_cast<int>(res[0]["availableCount"]);
             stats.inUseCount       = static_cast<int>(res[0]["inUseCount"]);
-            stats.lowBatteryCount  = static_cast<int>(res[0]["lowCount"]);
-            stats.chargingCount    = static_cast<int>(res[0]["charCount"]);
+            stats.lowBatteryCount  = static_cast<int>(res[0]["lowBattery"]);
+            stats.chargingCount    = static_cast<int>(res[0]["charging"]);
             stats.damagedCount     = static_cast<int>(res[0]["damagedCount"]);
             stats.repairCount      = static_cast<int>(res[0]["repairCount"]);
             stats.deletedCount     = static_cast<int>(res[0]["deletedCount"]);
@@ -209,18 +209,18 @@ mysqlpp::StoreQueryResult Query::getDeletedBikes(Database& db) {
     return query.store();
 }
 
-void Query::getStationBatteryCounts(Database& db, int stationID, long long& lowCount, long long& charCount) {
+void Query::getStationBatteryCounts(Database& db, int stationID, long long& lowBattery, long long& charging) {
     mysqlpp::Query query = db.getConnection().query();
     query << "SELECT "
-          << "  COUNT(CASE WHEN State = 'L' THEN 1 END) AS lowCount, "
-          << "  COUNT(CASE WHEN State = 'C' THEN 1 END) AS charCount "
+          << "  COUNT(CASE WHEN State = 'L' THEN 1 END) AS lowBattery, "
+          << "  COUNT(CASE WHEN State = 'C' THEN 1 END) AS charging "
           << "FROM BIKE WHERE LocationID = " << stationID << ";";
     mysqlpp::StoreQueryResult res = query.store();
-    lowCount = 0;
-    charCount = 0;
+    lowBattery = 0;
+    charging = 0;
     if (res && !res.empty()) {
-        lowCount = static_cast<long long>(res[0]["lowCount"]);
-        charCount = static_cast<long long>(res[0]["charCount"]);
+        lowBattery = static_cast<long long>(res[0]["lowBattery"]);
+        charging = static_cast<long long>(res[0]["charging"]);
     }
 }
 

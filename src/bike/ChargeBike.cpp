@@ -16,18 +16,18 @@ void BikeManagement::chargeBike() {
         // Station Charging Hub Loop
         bool stationActive = true;
         while (stationActive) {
-            long long lowCount = 0;
-            long long charCount = 0;
+            long long lowBattery = 0;
+            long long charging = 0;
 
             try {
-                Query::getStationBatteryCounts(db, stationID, lowCount, charCount);
+                Query::getStationBatteryCounts(db, stationID, lowBattery, charging);
             } catch (const mysqlpp::Exception& exception) {
                 cerr << "[ERROR] Failed to query counts: " << exception.what() << "\n\n";
             }
 
             string info = "Station Location  : " + stationName + " (ID #" + to_string(stationID) + ")\n"
-                        + "Low Battery ('L') : " + to_string(lowCount) + " bike(s)\n"
-                        + "Charging    ('C') : " + to_string(charCount) + " bike(s)\n";
+                        + "Low Battery ('L') : " + to_string(lowBattery) + " bike(s)\n"
+                        + "Charging    ('C') : " + to_string(charging) + " bike(s)\n";
 
             const string options[] = {
                 "Plug In a Bike (Select from list)",
@@ -74,7 +74,7 @@ void BikeManagement::chargeBike() {
                 char newState = plugIn ? 'C' : 'A';
                 string stateWord = plugIn ? "low battery" : "charging";
 
-                if ((plugIn ? lowCount : charCount) == 0) {
+                if ((plugIn ? lowBattery : charging) == 0) {
                     Util::clearScreen();
                     cout << "[NOTICE] No " << stateWord << " bikes currently at " << stationName << ".\n\n";
                     Util::pause();

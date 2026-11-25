@@ -126,7 +126,7 @@ public:
     static void updateBikeState(Database& db, int bikeID, char newState);
     static void deleteBike(Database& db, int bikeID, const std::string& reason);
     static mysqlpp::StoreQueryResult getDeletedBikes(Database& db);
-    static void getStationBatteryCounts(Database& db, int stationID, long long& lowCount, long long& charCount);
+    static void getStationBatteryCounts(Database& db, int stationID, long long& lowBattery, long long& charging);
     static mysqlpp::StoreQueryResult getBikesByStationAndState(Database& db, int stationID, char state);
     static int batchUpdateBikeState(Database& db, int stationID, char oldState, char newState, int bikeID = 0);
 
