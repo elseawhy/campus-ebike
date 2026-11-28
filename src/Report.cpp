@@ -87,23 +87,12 @@ void Report::viewDashboard(Database& db) {
             "Return to Main Menu"
         };
 
-        switch (Util::selectMenu("System Analytics & Reports", options, 82, reportInfo)) {
-            case 1:
-                currentPeriod = ReportPeriod::ALL_TIME;
-                break;
-            case 2:
-                currentPeriod = ReportPeriod::TODAY;
-                break;
-            case 3:
-                currentPeriod = ReportPeriod::PAST_7_DAYS;
-                break;
-            case 4:
-                currentPeriod = ReportPeriod::PAST_30_DAYS;
-                break;
-            case 5:
-                return;
-            default:
-                break;
+        int choice = Util::selectMenu("System Analytics & Reports", options, 82, reportInfo);
+        if (choice == 5) {
+            return;
+        }
+        if (choice >= 1 && choice <= 4) {
+            currentPeriod = static_cast<ReportPeriod>(choice);
         }
     }
 }

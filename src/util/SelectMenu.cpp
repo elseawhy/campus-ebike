@@ -3,6 +3,28 @@
 
 using namespace std;
 
+static void renderMenu(const string& title,
+                       const string options[],
+                       int optionCount,
+                       int width,
+                       const string& headerText,
+                       int selected) {
+    Util::clearScreen();
+    Util::printHeader(title, width, '=');
+    if (!headerText.empty()) {
+        cout << headerText;
+        Util::printDivider(width, '-');
+    }
+    for (int i = 0; i < optionCount; ++i) {
+        if (selected < 0) {
+            cout << (i + 1) << ". " << options[i] << "\n";
+        } else {
+            cout << ((i == selected) ? "  > " : "    ") << (i + 1) << ". " << options[i] << "\n";
+        }
+    }
+    Util::printDivider(width, '=');
+}
+
 int Util::selectMenuWithCount(const string& title, const string options[], int optionCount, int width, const string& headerText) {
     if (optionCount <= 0) {
         return 0;
@@ -10,16 +32,7 @@ int Util::selectMenuWithCount(const string& title, const string options[], int o
 
     if (!isInteractive()) {
         while (true) {
-            clearScreen();
-            printHeader(title, width, '=');
-            if (!headerText.empty()) {
-                cout << headerText;
-                printDivider(width, '-');
-            }
-            for (int i = 0; i < optionCount; ++i) {
-                cout << (i + 1) << ". " << options[i] << "\n";
-            }
-            printDivider(width, '=');
+            renderMenu(title, options, optionCount, width, headerText, -1);
             int choice = getInput("Enter your choice: ");
             if (choice >= 1 && choice <= optionCount) {
                 clearScreen();
@@ -33,22 +46,7 @@ int Util::selectMenuWithCount(const string& title, const string options[], int o
 
     while (true) {
         if (needsRedraw) {
-            clearScreen();
-            printHeader(title, width, '=');
-            if (!headerText.empty()) {
-                cout << headerText;
-                printDivider(width, '-');
-            }
-
-            for (int i = 0; i < optionCount; ++i) {
-                if (i == selected) {
-                    cout << "  > " << (i + 1) << ". " << options[i] << "\n";
-                } else {
-                    cout << "    " << (i + 1) << ". " << options[i] << "\n";
-                }
-            }
-
-            printDivider(width, '=');
+            renderMenu(title, options, optionCount, width, headerText, selected);
             cout << "Use Up/Down Arrow keys to move, Enter to select.\n";
             needsRedraw = false;
         }
