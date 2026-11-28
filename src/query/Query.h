@@ -143,6 +143,9 @@ public:
     static mysqlpp::StoreQueryResult getActiveRentalForUser(Database& db, int userID);
     static int createRental(Database& db, int userID, int bikeID);
     static void returnBike(Database& db, int rentalID, int bikeID, int dropOffStationID);
+    static void markBikeStolen(Database& db, int rentalID, int bikeID, int offenderUserID, bool banUser);
+    static void getRentalCounts(Database& db, int& activeCount, int& completedCount);
+    static mysqlpp::StoreQueryResult getRentalHistory(Database& db, int userID = 0, int statusFilter = 0);
     static UserRentalSummary getUserRentalSummary(Database& db, int userID, char role);
 
     // --- Report & Analytics Queries (implemented in ReportQuery.cpp) ---

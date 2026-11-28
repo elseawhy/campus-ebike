@@ -155,6 +155,7 @@
     <ClCompile Include="src\query\ReportQuery.cpp" />
     <ClCompile Include="src\query\UserQuery.cpp" />
     <ClCompile Include="src\rental\ActiveRental.cpp" />
+    <ClCompile Include="src\rental\RentalHistory.cpp" />
     <ClCompile Include="src\rental\RentBike.cpp" />
     <ClCompile Include="src\Report.cpp" />
     <ClCompile Include="src\Settings.cpp" />

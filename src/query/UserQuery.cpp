@@ -2,11 +2,12 @@
 
 mysqlpp::StoreQueryResult Query::authenticate(Database& db, const std::string& username, const std::string& password) {
     mysqlpp::Query query = db.getConnection().query();
-    query << "SELECT UserID, Name, Username, Role "
+    query << "SELECT UserID, Name, Username, Role, "
+          << "       DATE_FORMAT(DeletionDate, '%Y-%m-%d %H:%i') AS DeletionDate, "
+          << "       DeletionReason "
           << "FROM USER "
           << "WHERE Username = " << mysqlpp::quote << username
-          << "  AND Password = " << mysqlpp::quote << password
-          << "  AND DeletionDate IS NULL;";
+          << "  AND Password = " << mysqlpp::quote << password << ";";
     return query.store();
 }
 

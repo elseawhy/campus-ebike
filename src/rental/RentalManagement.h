@@ -13,6 +13,8 @@ public:
 
     void rentBike();
     void activeRental();
+    void rentalHistory();
+    void menu();
 
     struct RentalCost {
         int billableMinutes;
@@ -28,6 +30,8 @@ private:
     Database& db;
     int currentUserID;
     char currentRole; // 'S', 'N', 'E', 'A'
+
+    void manageActiveRentals();
 };
 
 #endif // RENTAL_MANAGEMENT_H

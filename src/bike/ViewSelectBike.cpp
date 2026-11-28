@@ -19,7 +19,7 @@ BikeManagement::SelectedBike BikeManagement::selectBike(int locationID,
 
     if (!result || result.empty()) {
         if (state == 'A') {
-            cout << "No available bikes currently at this station.\n";
+            cout << "No available bikes currently at this location.\n";
         } else {
             cout << "No bikes found matching the criteria.\n";
         }
@@ -81,7 +81,7 @@ void BikeManagement::viewSelectBike() {
             int action = 0;
             if (currentRole == 'A') {
                 const string options[] = {
-                    "Change Station Location",
+                    "Change Location",
                     "Change Bike State",
                     "Delete Bike",
                     "Return to Bike List"
@@ -89,7 +89,7 @@ void BikeManagement::viewSelectBike() {
                 action = Util::selectMenu("Selected Bike #" + to_string(selectedID), options, 62, info);
             } else {
                 const string options[] = {
-                    "Change Station Location",
+                    "Change Location",
                     "Change Bike State",
                     "Return to Bike List"
                 };
@@ -97,6 +97,13 @@ void BikeManagement::viewSelectBike() {
                 if (action == 3) action = 4;
             }
             statusMessage = "";
+
+            if (action != 4 && currentState == 'I') {
+                cout << "[ERROR] Bike #" << selectedID << " is currently In Use ('I').\n";
+                cout << "Please end or mark it stolen from Rental Management first.\n\n";
+                Util::pause();
+                continue;
+            }
 
             switch (action) {
                 case 1: {

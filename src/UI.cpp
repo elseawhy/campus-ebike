@@ -79,6 +79,20 @@ void UI::login() {
             mysqlpp::StoreQueryResult result = Query::authenticate(db, username, password);
 
             if (result && !result.empty()) {
+                if (!result[0]["DeletionDate"].is_null()) {
+                    string reason = result[0]["DeletionReason"].is_null()
+                        ? "No reason provided"
+                        : string(result[0]["DeletionReason"]);
+                    Util::clearScreen();
+                    Util::printHeader("Account Deactivated", 55, '=');
+                    cout << "[ERROR] This account has been deactivated.\n";
+                    cout << "Reason : " << reason << "\n";
+                    cout << "Date   : " << result[0]["DeletionDate"] << "\n\n";
+                    Util::printDivider(55, '=');
+                    Util::pause();
+                    return;
+                }
+
                 currentUserID   = result[0]["UserID"];
                 currentUserName = string(result[0]["Name"]);
                 currentRole     = result[0]["Role"].at(0); // 'S', 'N', 'E', or 'A'
@@ -130,7 +144,7 @@ string UI::riderHeader(const mysqlpp::StoreQueryResult& activeRentalResult) {
         header += " [LAST RIDE]  No past trips yet. Ready for your first ride!\n";
     }
     header += " [CAMPUS]     " + to_string(bikeStats.availableCount) + " bike(s) available across "
-            + to_string(bikeStats.totalLocations) + " station(s)\n";
+            + to_string(bikeStats.totalLocations) + " location(s)\n";
     return header;
 }
 
@@ -189,14 +203,14 @@ void UI::mainMenu() {
                 "Manage Profile", bikeOption, "Rental History", "Bike Management", "Logout"
             };
             action = Util::selectMenu("Campus E-Bike Rental System", options, 60, info);
-            if (action == 5) action = 8;
+            if (action == 5) action = 9;
             break;
         }
         case 'A': {
             info += adminHeader();
             const string options[] = {
                 "Manage Profile", bikeOption, "Rental History", "Bike Management",
-                "User Management", "Analytics & Reports", "System Settings", "Logout"
+                "User Management", "Rental Management", "Analytics & Reports", "System Settings", "Logout"
             };
             action = Util::selectMenu("Campus E-Bike Rental System", options, 60, info);
             break;
@@ -207,7 +221,7 @@ void UI::mainMenu() {
                 "Manage Profile", bikeOption, "Rental History", "Logout"
             };
             action = Util::selectMenu("Campus E-Bike Rental System", options, 60, info);
-            if (action == 4) action = 8;
+            if (action == 4) action = 9;
             break;
         }
     }
@@ -225,11 +239,11 @@ void UI::mainMenu() {
             }
             break;
         }
-        case 3:
-            Util::printHeader("Rental History", 55, '=');
-            cout << "\n[INFO] Rental History feature is under development.\n\n";
-            Util::pause();
+        case 3: {
+            RentalManagement rentalManagement(db, currentUserID, currentRole);
+            rentalManagement.rentalHistory();
             break;
+        }
         case 4: {
             BikeManagement bikeManagement(db, currentUserID, currentRole);
             bikeManagement.menu();
@@ -240,13 +254,18 @@ void UI::mainMenu() {
             userManagement.menu();
             break;
         }
-        case 6:
+        case 6: {
+            RentalManagement rentalManagement(db, currentUserID, currentRole);
+            rentalManagement.menu();
+            break;
+        }
+        case 7:
             Report::viewDashboard(db);
             break;
-        case 7:
+        case 8:
             Settings::manageSettings();
             break;
-        case 8:
+        case 9:
             logout();
             return;
     }
