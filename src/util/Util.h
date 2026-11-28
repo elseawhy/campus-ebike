@@ -43,7 +43,8 @@ public:
     static std::string formatMoney(double amount);
 
     // Generic tabular paginator: auto-calculates dynamic column widths, table dividers,
-    // renders headers and rows, and supports arrow-key row selection and page navigation.
+    // renders headers and rows, and supports arrow-key row selection, keyword search,
+    // and page navigation.
     // Returns:
     //   > 0 : Selected entity ID from column 0
     //     0 : User chose to Cancel (Escape)
@@ -61,6 +62,7 @@ private:
     static const int KEY_RIGHT = 4;
     static const int KEY_ENTER = 5;
     static const int KEY_ESCAPE = 6;
+    static const int KEY_SEARCH = 7;
 
     static bool isInteractive();
     static int readKey();

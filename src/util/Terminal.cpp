@@ -1,5 +1,4 @@
 #include "util/Util.h"
-#include <cstdio>
 #include <iostream>
 
 using namespace std;
@@ -51,6 +50,7 @@ int Util::readKey() {
     }
     if (input == '\r' || input == '\n') return KEY_ENTER;
     if (input == 27) return KEY_ESCAPE;
+    if (input == 's' || input == 'S' || input == '/') return KEY_SEARCH;
     if (input == 3) exit(0); // Ctrl+C
     return 0;
 }
@@ -131,6 +131,7 @@ int Util::readKey() {
     }
     if (bytesRead == 1 && (key[0] == '\n' || key[0] == '\r')) return KEY_ENTER;
     if (bytesRead == 1 && key[0] == 27) return KEY_ESCAPE;
+    if (bytesRead == 1 && (key[0] == 's' || key[0] == 'S' || key[0] == '/')) return KEY_SEARCH;
     if (bytesRead == 1 && key[0] == 3) exit(0); // Ctrl+C
     return 0;
 }
@@ -177,7 +178,8 @@ void Util::printHeader(const string& title, int width, char ch) {
 }
 
 string Util::formatMoney(double amount) {
-    char buffer[32];
-    snprintf(buffer, sizeof(buffer), "%.2f", amount);
-    return string(buffer);
+    long long totalCents = static_cast<long long>((amount < 0.0 ? -amount : amount) * 100.0 + 0.5);
+    string sign = (amount < 0.0 && totalCents > 0) ? "-" : "";
+    long long cents = totalCents % 100;
+    return sign + to_string(totalCents / 100) + "." + (cents < 10 ? "0" : "") + to_string(cents);
 }
