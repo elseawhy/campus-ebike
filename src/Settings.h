@@ -30,7 +30,6 @@ public:
 
 private:
     Settings() = delete;
-    static std::string trim(const std::string& str);
     static std::string normalizeKey(const std::string& key);
 };
 

@@ -6,7 +6,7 @@ mysqlpp::StoreQueryResult Query::getActiveRentalForUser(Database& db, int userID
     mysqlpp::Query query = db.getConnection().query(R"(
         SELECT r.RentalID, r.BikeID, r.StartTime,
                TIMESTAMPDIFF(SECOND, r.StartTime, NOW()) AS ElapsedSeconds,
-               b.ModelID, m.ModelName, b.LocationID, l.LocationName,
+               m.ModelName, l.LocationName,
                COALESCE(rh.HourlyRate, 0.00) AS HourlyRate
         FROM RENTAL r
         JOIN BIKE b ON r.BikeID = b.BikeID
@@ -106,10 +106,11 @@ mysqlpp::StoreQueryResult Query::getRentalHistory(Database& db, int userID, int 
         sql += "COALESCE(DATE_FORMAT(r.EndTime, '%Y-%m-%d %H:%i'), '-') AS 'End Time', ";
     }
     sql += "CONCAT(" + billableMinsExpr + ", ' min') AS 'Duration', "
-         + feeExpr + " AS '" + (statusFilter == 1 ? "Est. Fee" : "Total") + "', "
-         + std::string(R"(
-        r.UserID AS RawUserID, u.Name AS RiderName, u.Username AS RiderUsername, u.Role AS RiderRole,
-        r.BikeID AS RawBikeID, m.ModelName AS RawModelName, )");
+         + feeExpr + " AS '" + (statusFilter == 1 ? "Est. Fee" : "Total") + "', ";
+    if (userID <= 0) {
+        sql += "r.UserID AS RawUserID, u.Name AS RiderName, u.Username AS RiderUsername, ";
+    }
+    sql += "u.Role AS RiderRole, r.BikeID AS RawBikeID, m.ModelName AS RawModelName, ";
     if (statusFilter == 1) {
         sql += "l.LocationName AS CurrentLocation, ";
     }

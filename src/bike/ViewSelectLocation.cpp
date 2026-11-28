@@ -44,14 +44,13 @@ int BikeManagement::selectLocation(string* locationName,
 
 void BikeManagement::viewLocation() {
     while (true) {
-        string locationName;
-        int selectedID = selectLocation(&locationName);
+        int selectedID = selectLocation();
         if (selectedID <= 0) {
             break;
         }
 
         bool inLocationDetails = true;
-        string statusMessage = "";
+        string statusMessage;
         while (inLocationDetails) {
             mysqlpp::StoreQueryResult locationResult;
             try {
@@ -68,7 +67,7 @@ void BikeManagement::viewLocation() {
                 break;
             }
 
-            locationName = string(locationResult[0]["Location Name"]);
+            string locationName = string(locationResult[0]["Location Name"]);
             int capacity = static_cast<int>(locationResult[0]["Capacity"]);
             int parkedBikes = static_cast<int>(locationResult[0]["Parked Bikes"]);
 
@@ -99,7 +98,7 @@ void BikeManagement::viewLocation() {
                 action = Util::selectMenu("Selected Location: " + locationName, options, 65, info);
                 if (action == 2) action = 5;
             }
-            statusMessage = "";
+            statusMessage.clear();
 
             switch (action) {
                 case 1: {
@@ -213,6 +212,5 @@ void BikeManagement::viewLocation() {
                     break;
             }
         }
-        Util::clearScreen();
     }
 }

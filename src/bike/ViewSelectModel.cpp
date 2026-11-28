@@ -40,15 +40,14 @@ int BikeManagement::selectModel(string* modelName,
 
 void BikeManagement::viewModel() {
     while (true) {
-        string modelName;
-        int selectedID = selectModel(&modelName);
+        int selectedID = selectModel();
         if (selectedID <= 0) {
             break;
         }
 
         // Inspect and manage selected model
         bool inModelDetails = true;
-        string statusMessage = "";
+        string statusMessage;
         while (inModelDetails) {
             mysqlpp::StoreQueryResult modelResult;
             try {
@@ -65,7 +64,7 @@ void BikeManagement::viewModel() {
                 break;
             }
 
-            modelName = string(modelResult[0]["ModelName"]);
+            string modelName = string(modelResult[0]["ModelName"]);
             double currentRate = static_cast<double>(modelResult[0]["HourlyRate"]);
 
             string info = "  Model ID:       #" + to_string(selectedID) + "\n"
@@ -95,7 +94,7 @@ void BikeManagement::viewModel() {
                 if (action == 1) action = 3;
                 else if (action == 2) action = 5;
             }
-            statusMessage = "";
+            statusMessage.clear();
 
             switch (action) {
                 case 1: {
@@ -152,12 +151,10 @@ void BikeManagement::viewModel() {
                             cout << "No rate history found.\n";
                         } else {
                             for (size_t i = 0; i < historyResult.size(); ++i) {
-                                string startDate = historyResult[i]["StartDate"].is_null() ? "N/A" : string(historyResult[i]["StartDate"]);
-                                string endDate = historyResult[i]["EndDate"].is_null() ? "Active Now" : string(historyResult[i]["EndDate"]);
                                 cout << left << setw(9) << historyResult[i]["RateID"]
-                                     << "RM " << fixed << setprecision(2) << setw(13) << static_cast<double>(historyResult[i]["HourlyRate"])
-                                     << setw(20) << startDate
-                                     << setw(20) << endDate << "\n";
+                                     << setw(16) << ("RM " + Util::formatMoney(static_cast<double>(historyResult[i]["HourlyRate"])))
+                                     << setw(20) << (historyResult[i]["StartDate"].is_null() ? "N/A" : string(historyResult[i]["StartDate"]))
+                                     << setw(20) << (historyResult[i]["EndDate"].is_null() ? "Active Now" : string(historyResult[i]["EndDate"])) << "\n";
                             }
                             Util::printDivider(65, '-');
                         }
@@ -209,6 +206,5 @@ void BikeManagement::viewModel() {
                     break;
             }
         }
-        Util::clearScreen();
     }
 }

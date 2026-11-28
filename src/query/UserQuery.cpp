@@ -33,11 +33,10 @@ mysqlpp::StoreQueryResult Query::getAllUsers(Database& db) {
     )").store();
 }
 
-// Fetch full profile and soft-deletion info for a single user
+// Fetch profile details for a single active user
 mysqlpp::StoreQueryResult Query::getUserDetails(Database& db, int userID) {
     return db.getConnection().query(std::string(R"(
-        SELECT UserID, Name, Email, Username, PhoneNumber, Role,
-               DeletionReason, DATE_FORMAT(DeletionDate, '%Y-%m-%d %H:%i') AS DeletionDate
+        SELECT UserID, Name, Email, Username, PhoneNumber, Role
         FROM USER
         WHERE UserID = )") + std::to_string(userID) + ";"
     ).store();
@@ -131,7 +130,9 @@ mysqlpp::StoreQueryResult Query::getDeletedUsers(Database& db) {
                u.Username AS 'Username',
                u.Name AS 'Full Name',
                COALESCE(DATE_FORMAT(u.DeletionDate, '%Y-%m-%d %H:%i'), 'N/A') AS 'Deletion Date',
-               COALESCE(u.DeletionReason, 'N/A') AS 'Deletion Reason'
+               COALESCE(u.DeletionReason, 'N/A') AS 'Deletion Reason',
+               u.Email,
+               u.PhoneNumber
         FROM USER u
         WHERE u.DeletionDate IS NOT NULL
         ORDER BY u.DeletionDate DESC, u.UserID DESC;

@@ -130,9 +130,9 @@ void BikeManagement::repairBike() {
                 if (bikeID <= 0) {
                     break;
                 }
-                string modelName = "";
+                string modelName;
                 int existingRepairID = -1;
-                string issue = "";
+                string issue;
 
                 for (size_t i = 0; i < bikeResult.size(); ++i) {
                     if (static_cast<int>(bikeResult[i][0]) == bikeID) {

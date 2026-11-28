@@ -177,6 +177,12 @@ void Util::printHeader(const string& title, int width, char ch) {
     cout << string(leftPad, ch) << " " << title << " " << string(padding - leftPad, ch) << "\n";
 }
 
+string Util::trim(const string& text) {
+    size_t start = text.find_first_not_of(" \t\r\n");
+    if (start == string::npos) return "";
+    return text.substr(start, text.find_last_not_of(" \t\r\n") - start + 1);
+}
+
 string Util::formatMoney(double amount) {
     long long totalCents = static_cast<long long>((amount < 0.0 ? -amount : amount) * 100.0 + 0.5);
     string sign = (amount < 0.0 && totalCents > 0) ? "-" : "";

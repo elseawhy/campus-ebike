@@ -16,19 +16,17 @@ RentalManagement::RentalCost RentalManagement::calculateCost(long long elapsedSe
     return { billableMinutes, standardFee, standardFee - totalPayable, totalPayable };
 }
 
-RentalManagement::RentalCost RentalManagement::calculateCost(long long elapsedSeconds, double hourlyRate) const {
-    return calculateCost(elapsedSeconds, hourlyRate, currentRole);
-}
-
 void RentalManagement::activeRental() {
     while (true) {
-
         mysqlpp::StoreQueryResult activeResult;
         try {
             activeResult = Query::getActiveRentalForUser(db, currentUserID);
         } catch (const mysqlpp::Exception& exception) {
             cerr << "[ERROR] Failed to query active rental: " << exception.what() << "\n\n";
             Util::pause();
+            return;
+        }
+        if (!activeResult || activeResult.empty()) {
             return;
         }
 
@@ -40,7 +38,7 @@ void RentalManagement::activeRental() {
         long long seconds = static_cast<long long>(activeResult[0]["ElapsedSeconds"]);
         double hourlyRate = static_cast<double>(activeResult[0]["HourlyRate"]);
 
-        RentalCost cost = calculateCost(seconds, hourlyRate);
+        RentalCost cost = calculateCost(seconds, hourlyRate, currentRole);
 
         string info = "Rental ID       : #" + to_string(rentalID) + "\n"
                     + "Bike ID         : #" + to_string(bikeID) + " (" + modelName + ")\n"
@@ -95,7 +93,7 @@ void RentalManagement::activeRental() {
                         // Fallback to seconds
                     }
 
-                    RentalCost finalCost = calculateCost(finalSeconds, hourlyRate);
+                    RentalCost finalCost = calculateCost(finalSeconds, hourlyRate, currentRole);
 
                     Util::clearScreen();
                     Util::printHeader("Confirm Trip Return", 60, '=');

@@ -139,3 +139,7 @@ void UserManagement::addUser() {
 
     collectAndCreateUser(db, roleChar, "Add New " + getRoleDisplayName(roleChar) + " Account");
 }
+
+void UserManagement::registerAccount(Database& db) {
+    collectAndCreateUser(db, 'N', "New Account Registration");
+}

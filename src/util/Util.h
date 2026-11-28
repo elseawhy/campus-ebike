@@ -27,6 +27,7 @@ public:
 
     static std::string readLine(const std::string& prompt = "");
     static std::string readPassword(const std::string& prompt = "");
+    static std::string trim(const std::string& text);
 
     template <size_t N>
     static int selectMenu(const std::string& title,

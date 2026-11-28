@@ -19,21 +19,6 @@ double Settings::applyDiscount(double amount, char role) {
     return (role == 'S') ? (amount * (1.0 - (discount / 100.0))) : amount;
 }
 
-string Settings::trim(const string& str) {
-    size_t first = 0;
-    while (first < str.size() && (str[first] == ' ' || str[first] == '\t' || str[first] == '\r' || str[first] == '\n')) {
-        first++;
-    }
-    if (first == str.size()) {
-        return "";
-    }
-    size_t last = str.size() - 1;
-    while (last > first && (str[last] == ' ' || str[last] == '\t' || str[last] == '\r' || str[last] == '\n')) {
-        last--;
-    }
-    return str.substr(first, last - first + 1);
-}
-
 string Settings::normalizeKey(const string& key) {
     string normalized;
     for (char ch : key) {
@@ -65,7 +50,7 @@ bool Settings::load(const string& filename) {
 
     string line;
     while (getline(file, line)) {
-        string trimmed = trim(line);
+        string trimmed = Util::trim(line);
         if (trimmed.empty() || trimmed[0] == '#' || trimmed[0] == ';' || trimmed[0] == '[') {
             continue;
         }
@@ -73,8 +58,8 @@ bool Settings::load(const string& filename) {
         size_t eqPos = trimmed.find('=');
         if (eqPos == string::npos) continue;
 
-        string key = normalizeKey(trim(trimmed.substr(0, eqPos)));
-        string val = trim(trimmed.substr(eqPos + 1));
+        string key = normalizeKey(Util::trim(trimmed.substr(0, eqPos)));
+        string val = Util::trim(trimmed.substr(eqPos + 1));
 
         if (key == "dbhost" || key == "host") {
             if (!val.empty()) dbHost = val;
@@ -147,7 +132,7 @@ static void editDbText(const string& label, string& field, const string& promptN
 }
 
 void Settings::manageSettings() {
-    string statusMessage = "";
+    string statusMessage;
 
     while (true) {
         const string options[] = {
@@ -161,10 +146,11 @@ void Settings::manageSettings() {
             "Return to Main Menu"
         };
 
-        string promptHeader = statusMessage.empty() ? "" : ("  " + statusMessage + "\n");
-        statusMessage = "";
+        int choice = Util::selectMenu("System Settings", options, 72,
+            statusMessage.empty() ? "" : ("  " + statusMessage + "\n"));
+        statusMessage.clear();
 
-        switch (Util::selectMenu("System Settings", options, 72, promptHeader)) {
+        switch (choice) {
             case 1:
                 editDbText("Database Host", dbHost, "database host", statusMessage);
                 break;

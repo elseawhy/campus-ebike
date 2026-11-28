@@ -21,8 +21,6 @@ private:
     char currentRole; // 'S', 'N', 'E', 'A'
     string currentUserName;
 
-    string getRoleDisplayName() const;
-
     void login();
     void logout();
     std::string riderHeader(const mysqlpp::StoreQueryResult& activeRentalResult);

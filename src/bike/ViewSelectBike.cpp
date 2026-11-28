@@ -52,7 +52,7 @@ void BikeManagement::viewSelectBike() {
 
         // Inspect and manage selected bike
         bool inBikeDetails = true;
-        string statusMessage = "";
+        string statusMessage;
         while (inBikeDetails) {
             mysqlpp::StoreQueryResult bikeResult;
             try {
@@ -96,7 +96,7 @@ void BikeManagement::viewSelectBike() {
                 action = Util::selectMenu("Selected Bike #" + to_string(selectedID), options, 62, info);
                 if (action == 3) action = 4;
             }
-            statusMessage = "";
+            statusMessage.clear();
 
             if (action != 4 && currentState == 'I') {
                 cout << "[ERROR] Bike #" << selectedID << " is currently In Use ('I').\n";

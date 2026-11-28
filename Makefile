@@ -42,7 +42,6 @@ SRCS = $(SRC_DIR)/main.cpp \
        $(SRC_DIR)/user/ViewSelectUser.cpp \
        $(SRC_DIR)/user/AddUser.cpp \
        $(SRC_DIR)/user/Profile.cpp \
-       $(SRC_DIR)/user/Register.cpp \
        $(SRC_DIR)/rental/RentBike.cpp \
        $(SRC_DIR)/rental/ActiveRental.cpp \
        $(SRC_DIR)/rental/RentalHistory.cpp

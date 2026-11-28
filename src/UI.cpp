@@ -8,12 +8,8 @@
 #include "util/Util.h"
 #include <iostream>
 
-UI::UI(Database& db) 
-    : db(db), loggedIn(false), currentUserID(-1), currentRole('\0'), currentUserName("") {}
-
-string UI::getRoleDisplayName() const {
-    return UserManagement::getRoleDisplayName(currentRole);
-}
+UI::UI(Database& db)
+    : db(db), loggedIn(false), currentUserID(-1), currentRole('\0') {}
 
 bool UI::isLoggedIn() const {
     return loggedIn;
@@ -80,13 +76,12 @@ void UI::login() {
 
             if (result && !result.empty()) {
                 if (!result[0]["DeletionDate"].is_null()) {
-                    string reason = result[0]["DeletionReason"].is_null()
-                        ? "No reason provided"
-                        : string(result[0]["DeletionReason"]);
                     Util::clearScreen();
                     Util::printHeader("Account Deactivated", 55, '=');
                     cout << "[ERROR] This account has been deactivated.\n";
-                    cout << "Reason : " << reason << "\n";
+                    cout << "Reason : "
+                         << (result[0]["DeletionReason"].is_null() ? "No reason provided" : string(result[0]["DeletionReason"]))
+                         << "\n";
                     cout << "Date   : " << result[0]["DeletionDate"] << "\n\n";
                     Util::printDivider(55, '=');
                     Util::pause();
@@ -165,9 +160,10 @@ string UI::staffHeader() {
     } else {
         header += " [MY TICKET]    No active repair ticket assigned\n";
     }
-    int operational = bikeStats.availableCount + bikeStats.inUseCount;
     header += " [FLEET STATUS] " + to_string(bikeStats.availableCount) + " / " + to_string(bikeStats.totalBikes)
-            + " bikes available (" + to_string((bikeStats.totalBikes > 0) ? (operational * 100 / bikeStats.totalBikes) : 0) + "% operational)\n";
+            + " bikes available ("
+            + to_string((bikeStats.totalBikes > 0) ? ((bikeStats.availableCount + bikeStats.inUseCount) * 100 / bikeStats.totalBikes) : 0)
+            + "% operational)\n";
     return header;
 }
 
@@ -179,7 +175,7 @@ string UI::adminHeader() {
     return " [ACTIVE RENTALS] " + to_string(bikeStats.inUseCount) + " active rental(s) on campus right now\n"
          + " [FLEET HEALTH]   " + to_string(bikeStats.availableCount) + " Available | "
          + to_string(attentionNeeded) + " Need Attention | " + to_string(bikeStats.totalBikes) + " Total\n"
-         + " [USER BASE]      " + to_string(Query::getUserRoleCounts(db).totalUsers) + " registered account(s)\n";
+         + " [USER BASE]      " + to_string(bikeStats.activeUsers) + " registered account(s)\n";
 }
 
 void UI::mainMenu() {
@@ -191,7 +187,7 @@ void UI::mainMenu() {
     }
     bool hasActiveRental = !activeRentalResult.empty();
 
-    string info = "Logged in as: " + currentUserName + " (" + getRoleDisplayName() + ")\n"
+    string info = "Logged in as: " + currentUserName + " (" + UserManagement::getRoleDisplayName(currentRole) + ")\n"
                 + string(60, '-') + "\n";
 
     string bikeOption = hasActiveRental ? ("Active Rental (Bike #" + string(activeRentalResult[0]["BikeID"]) + ")") : "Rent a Bike";
@@ -239,26 +235,18 @@ void UI::mainMenu() {
             }
             break;
         }
-        case 3: {
-            RentalManagement rentalManagement(db, currentUserID, currentRole);
-            rentalManagement.rentalHistory();
+        case 3:
+            RentalManagement(db, currentUserID, currentRole).rentalHistory();
             break;
-        }
-        case 4: {
-            BikeManagement bikeManagement(db, currentUserID, currentRole);
-            bikeManagement.menu();
+        case 4:
+            BikeManagement(db, currentUserID, currentRole).menu();
             break;
-        }
-        case 5: {
-            UserManagement userManagement(db, currentUserID);
-            userManagement.menu();
+        case 5:
+            UserManagement(db, currentUserID).menu();
             break;
-        }
-        case 6: {
-            RentalManagement rentalManagement(db, currentUserID, currentRole);
-            rentalManagement.menu();
+        case 6:
+            RentalManagement(db, currentUserID, currentRole).menu();
             break;
-        }
         case 7:
             Report::viewDashboard(db);
             break;

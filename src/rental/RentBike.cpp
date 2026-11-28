@@ -13,8 +13,6 @@ void RentalManagement::rentBike() {
     BikeManagement bikeManagement(db, currentUserID, currentRole);
 
     while (true) {
-        Util::clearScreen();
-
         // 1. Select Pick-up Location
         string locationName;
         int locationID = bikeManagement.selectLocation(&locationName, nullptr, "Rent a Bike - Select Pick-up Location");

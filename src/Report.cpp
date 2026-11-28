@@ -28,7 +28,7 @@ void Report::viewDashboard(Database& db) {
         char timeBuffer[32];
         strftime(timeBuffer, sizeof(timeBuffer), "%Y-%m-%d %H:%M:%S", localTime);
 
-        string reportInfo = "  Period: [" + string(data.periodLabel) + "] | Generated: " + string(timeBuffer) + "\n"
+        string reportInfo = "  Period: [" + data.periodLabel + "] | Generated: " + string(timeBuffer) + "\n"
                           + string(82, '-') + "\n";
 
         // 1. FINANCIAL SUMMARY

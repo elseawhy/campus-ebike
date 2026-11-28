@@ -19,7 +19,6 @@ struct ModelTripStat {
 };
 
 struct ReportData {
-    ReportPeriod period = ReportPeriod::ALL_TIME;
     std::string periodLabel = "All-Time";
 
     // Financial
@@ -74,6 +73,7 @@ struct BikeDashboardStats {
     int deletedCount = 0;
     int totalLocations = 0;
     int totalCapacity = 0;
+    int activeUsers = 0;
 };
 
 struct UserRentalSummary {

@@ -28,7 +28,7 @@ void UserManagement::viewSelectUser() {
             break;
         }
         bool userSelected = true;
-        string statusMessage = "";
+        string statusMessage;
         while (userSelected) {
             mysqlpp::StoreQueryResult userResult;
             try {
@@ -71,14 +71,14 @@ void UserManagement::viewSelectUser() {
                 "Return to User List"
             };
 
-            statusMessage = "";
+            statusMessage.clear();
 
             switch (Util::selectMenu("Selected User Details (ID #" + to_string(selectedID) + ")", options, 68, info)) {
                 case 1: {
                     // Edit user columns directly from top
                     bool editingUser = true;
                     bool needsReload = false;
-                    string editStatus = "";
+                    string editStatus;
                     mysqlpp::StoreQueryResult editResult = userResult;
                     while (editingUser) {
                         if (needsReload) {
@@ -122,7 +122,7 @@ void UserManagement::viewSelectUser() {
                             "Done / Go Back"
                         };
 
-                        editStatus = "";
+                        editStatus.clear();
 
                         switch (Util::selectMenu("Update User Details (ID #" + to_string(selectedID) + ")", editOptions, 68, editInfo)) {
                             case 1: {
@@ -271,24 +271,21 @@ void UserManagement::viewDeletedUser() {
             break;
         }
 
-        try {
-            mysqlpp::StoreQueryResult details = Query::getUserDetails(db, selectedID);
-            if (details && !details.empty()) {
+        for (size_t i = 0; i < result.size(); ++i) {
+            if (static_cast<int>(result[i][0]) == selectedID) {
                 Util::clearScreen();
                 Util::printHeader("Deleted User #" + to_string(selectedID), 55, '=');
-                cout << "Full Name:        " << details[0]["Name"] << "\n";
-                cout << "Username:         " << details[0]["Username"] << "\n";
-                cout << "Email Address:    " << details[0]["Email"] << "\n";
-                cout << "Phone Number:     " << details[0]["PhoneNumber"] << "\n";
-                cout << "Role:             " << getRoleDisplayName(details[0]["Role"].at(0)) << "\n";
-                cout << "Deletion Date:    " << (details[0]["DeletionDate"].is_null() ? "N/A" : string(details[0]["DeletionDate"])) << "\n";
-                cout << "Deletion Reason:  " << (details[0]["DeletionReason"].is_null() ? "N/A" : string(details[0]["DeletionReason"])) << "\n";
+                cout << "Full Name:        " << result[i]["Full Name"] << "\n";
+                cout << "Username:         " << result[i]["Username"] << "\n";
+                cout << "Email Address:    " << result[i]["Email"] << "\n";
+                cout << "Phone Number:     " << result[i]["PhoneNumber"] << "\n";
+                cout << "Role:             " << result[i]["Role"] << "\n";
+                cout << "Deletion Date:    " << result[i]["Deletion Date"] << "\n";
+                cout << "Deletion Reason:  " << result[i]["Deletion Reason"] << "\n";
                 Util::printDivider(55, '=');
                 Util::pause();
+                break;
             }
-        } catch (const mysqlpp::Exception& exception) {
-            cerr << "[ERROR] Query failed: " << exception.what() << "\n\n";
-            Util::pause();
         }
     }
 }

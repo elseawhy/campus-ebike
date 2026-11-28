@@ -99,9 +99,6 @@
     <ClCompile Include="src\user\Profile.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="src\user\Register.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="src\user\UserMenu.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

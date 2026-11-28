@@ -6,7 +6,6 @@ using namespace std;
 // Gather financial, model-popularity, maintenance, fleet, and user analytics for the chosen report period
 ReportData Query::generateReport(Database& db, ReportPeriod period) {
     ReportData data;
-    data.period = period;
 
     string dateCutoff;
     switch (period) {

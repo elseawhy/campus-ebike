@@ -5,7 +5,7 @@ BikeDashboardStats Query::getBikeDashboardStats(Database& db) {
     BikeDashboardStats stats;
     try {
         mysqlpp::StoreQueryResult result = db.getConnection().query(R"(
-            SELECT b.*, l.* FROM (
+            SELECT b.*, l.*, u.activeUsers FROM (
                 SELECT
                     COUNT(CASE WHEN State != 'X' THEN 1 END) AS totalBikes,
                     COUNT(CASE WHEN State = 'A' THEN 1 END) AS availableCount,
@@ -19,7 +19,11 @@ BikeDashboardStats Query::getBikeDashboardStats(Database& db) {
             ) b CROSS JOIN (
                 SELECT COUNT(*) AS totalLocations, COALESCE(SUM(Capacity), 0) AS totalCapacity
                 FROM LOCATION
-            ) l;
+            ) l CROSS JOIN (
+                SELECT COUNT(*) AS activeUsers
+                FROM USER
+                WHERE DeletionDate IS NULL
+            ) u;
         )").store();
         if (result && !result.empty()) {
             stats.totalBikes       = static_cast<int>(result[0]["totalBikes"]);
@@ -32,6 +36,7 @@ BikeDashboardStats Query::getBikeDashboardStats(Database& db) {
             stats.deletedCount     = static_cast<int>(result[0]["deletedCount"]);
             stats.totalLocations   = static_cast<int>(result[0]["totalLocations"]);
             stats.totalCapacity    = static_cast<int>(result[0]["totalCapacity"]);
+            stats.activeUsers      = static_cast<int>(result[0]["activeUsers"]);
         }
     } catch (const mysqlpp::Exception&) {
         // Fall back to empty defaults on query failure
@@ -147,7 +152,6 @@ mysqlpp::StoreQueryResult Query::getBikes(Database& db, int stationID, char stat
                        WHEN 'X' THEN 'Disposed'
                        ELSE b.State
                    END AS 'State',
-                   b.State AS RawState,
                    COALESCE(r.HourlyRate, 0.00) AS RawHourlyRate
             FROM BIKE b
             JOIN MODEL m ON b.ModelID = m.ModelID
@@ -165,11 +169,10 @@ mysqlpp::StoreQueryResult Query::getBikes(Database& db, int stationID, char stat
     return db.getConnection().query(sql + "ORDER BY b.BikeID ASC;").store();
 }
 
-// Fetch full details (model, location, state, disposal info) for one bike
+// Fetch model, location, and state details for one bike
 mysqlpp::StoreQueryResult Query::getBikeDetails(Database& db, int bikeID) {
     return db.getConnection().query(std::string(R"(
-        SELECT b.BikeID, m.ModelName, l.LocationName, b.State,
-               b.DeletionReason, DATE_FORMAT(b.DeletionDate, '%Y-%m-%d %H:%i') AS DeletionDate
+        SELECT m.ModelName, l.LocationName, b.State
         FROM BIKE b
         JOIN MODEL m ON b.ModelID = m.ModelID
         JOIN LOCATION l ON b.LocationID = l.LocationID

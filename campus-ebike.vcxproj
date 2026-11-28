@@ -162,7 +162,6 @@
     <ClCompile Include="src\UI.cpp" />
     <ClCompile Include="src\user\AddUser.cpp" />
     <ClCompile Include="src\user\Profile.cpp" />
-    <ClCompile Include="src\user\Register.cpp" />
     <ClCompile Include="src\user\UserMenu.cpp" />
     <ClCompile Include="src\user\ViewSelectUser.cpp" />
     <ClCompile Include="src\util\Paginate.cpp" />

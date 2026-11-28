@@ -1,5 +1,6 @@
 #include "Database.h"
 #include "Settings.h"
+#include "util/Util.h"
 #include <iostream>
 
 using namespace std;
@@ -25,35 +26,27 @@ bool Database::databaseConfig() {
 }
 
 void Database::promptFirstBoot() {
-    string input;
+    cout << "=====================================================\n"
+         << "       CAMPUS E-BIKE SYSTEM - FIRST BOOT SETUP       \n"
+         << "=====================================================\n"
+         << "No configuration found. Please enter database details\n"
+         << "(Press Enter to accept [defaults]):\n\n";
 
-    cout << "=====================================================\n";
-    cout << "       CAMPUS E-BIKE SYSTEM - FIRST BOOT SETUP       \n";
-    cout << "=====================================================\n";
-    cout << "No configuration found. Please enter database details\n";
-    cout << "(Press Enter to accept [defaults]):\n\n";
-
-    cout << "Database Host [localhost]: ";
-    getline(cin, input);
+    string input = Util::readLine("Database Host [localhost]: ");
     if (!input.empty()) Settings::dbHost = input;
 
-    cout << "Database Port [3306]: ";
-    getline(cin, input);
+    input = Util::readLine("Database Port [3306]: ");
     if (!input.empty()) {
         try { Settings::dbPort = static_cast<unsigned int>(stoul(input)); } catch (...) {}
     }
 
-    cout << "Database Name [campus_ebike_db]: ";
-    getline(cin, input);
+    input = Util::readLine("Database Name [campus_ebike_db]: ");
     if (!input.empty()) Settings::dbName = input;
 
-    cout << "Database User [root]: ";
-    getline(cin, input);
+    input = Util::readLine("Database User [root]: ");
     if (!input.empty()) Settings::dbUser = input;
 
-    cout << "Database Password: ";
-    getline(cin, input);
-    Settings::dbPass = input;
+    Settings::dbPass = Util::readLine("Database Password: ");
 
     cout << "=====================================================\n\n";
 }

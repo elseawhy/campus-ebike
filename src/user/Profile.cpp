@@ -50,7 +50,7 @@ bool UserManagement::editUserField(Database& db,
 }
 
 void UserManagement::manageProfile(Database& db, int userID, string& currentUserName) {
-    string statusMessage = "";
+    string statusMessage;
 
     while (true) {
         mysqlpp::StoreQueryResult userResult;
@@ -92,7 +92,7 @@ void UserManagement::manageProfile(Database& db, int userID, string& currentUser
             "Return to Main Menu"
         };
 
-        statusMessage = "";
+        statusMessage.clear();
 
         switch (Util::selectMenu("My Profile", options, 76, info)) {
             case 1:

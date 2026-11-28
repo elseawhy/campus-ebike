@@ -5,12 +5,6 @@
 
 using namespace std;
 
-static string trimWhitespace(const string& text) {
-    size_t start = text.find_first_not_of(" \t\r\n");
-    if (start == string::npos) return "";
-    return text.substr(start, text.find_last_not_of(" \t\r\n") - start + 1);
-}
-
 static string toLowerText(const string& text) {
     string lowered = text;
     for (char& character : lowered) {
@@ -43,26 +37,24 @@ static int collectPageRows(const mysqlpp::StoreQueryResult& result,
                            int pageRows[],
                            int& totalMatches,
                            int& totalPages) {
-    int totalRows = static_cast<int>(result.size());
-    totalMatches = 0;
-    for (int row = 0; row < totalRows; ++row) {
-        if (rowMatches(result, row, displayColumns, lowerQuery)) totalMatches++;
-    }
-
-    totalPages = (totalMatches + pageSize - 1) / pageSize;
-    if (totalPages == 0) totalPages = 1;
     if (currentPage < 0) currentPage = 0;
-    if (currentPage >= totalPages) currentPage = totalPages - 1;
-
+    int totalRows = static_cast<int>(result.size());
     int startIndex = currentPage * pageSize;
-    int matchIndex = 0;
+    totalMatches = 0;
     int rowsOnPage = 0;
-    for (int row = 0; row < totalRows && rowsOnPage < pageSize; ++row) {
+
+    for (int row = 0; row < totalRows; ++row) {
         if (!rowMatches(result, row, displayColumns, lowerQuery)) continue;
-        if (matchIndex >= startIndex) {
+        if (totalMatches >= startIndex && rowsOnPage < pageSize) {
             pageRows[rowsOnPage++] = row;
         }
-        matchIndex++;
+        totalMatches++;
+    }
+
+    totalPages = (totalMatches > 0) ? ((totalMatches + pageSize - 1) / pageSize) : 1;
+    if (currentPage >= totalPages) {
+        currentPage = totalPages - 1;
+        return collectPageRows(result, displayColumns, lowerQuery, currentPage, pageSize, pageRows, totalMatches, totalPages);
     }
     return rowsOnPage;
 }
@@ -194,7 +186,7 @@ int Util::paginate(const mysqlpp::StoreQueryResult& result,
                     if (currentPage + 1 < totalPages) currentPage++;
                     break;
                 case 3:
-                    searchQuery = trimWhitespace(readLine("Enter search keyword (leave blank to clear): "));
+                    searchQuery = trim(readLine("Enter search keyword (leave blank to clear): "));
                     lowerQuery = toLowerText(searchQuery);
                     currentPage = 0;
                     break;
@@ -275,7 +267,7 @@ int Util::paginate(const mysqlpp::StoreQueryResult& result,
                 needsRedraw = true;
             }
         } else if (key == KEY_SEARCH) {
-            searchQuery = trimWhitespace(readLine("\nSearch keyword (leave blank to clear): "));
+            searchQuery = trim(readLine("\nSearch keyword (leave blank to clear): "));
             lowerQuery = toLowerText(searchQuery);
             currentPage = 0;
             selected = 0;

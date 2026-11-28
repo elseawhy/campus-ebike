@@ -6,8 +6,6 @@
 using namespace std;
 
 void BikeManagement::addBike() {
-    Util::clearScreen();
-
     // 1. Select destination location (Location FIRST)
     string locationName;
     int availableSlots = 0;

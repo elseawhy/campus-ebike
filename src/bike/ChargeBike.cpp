@@ -61,7 +61,7 @@ void BikeManagement::chargeBatchBikes(int stationID, const string& stationName, 
              << (plugIn ? "plug in" : "unplug") << ":\n";
         for (size_t i = 0; i < bikes.size(); ++i) {
             cout << "  - Bike #" << bikes[i]["Bike ID"]
-                 << " (" << string(bikes[i]["Model Name"]) << ")\n";
+                 << " (" << bikes[i]["Model Name"] << ")\n";
         }
         Util::printDivider(65, '-');
 
