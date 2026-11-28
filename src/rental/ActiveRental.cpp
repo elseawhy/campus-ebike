@@ -6,15 +6,18 @@
 
 using namespace std;
 
-RentalManagement::RentalCost RentalManagement::calculateCost(long long elapsedSeconds, double hourlyRate) const {
+RentalManagement::RentalCost RentalManagement::calculateCost(long long elapsedSeconds, double hourlyRate, char role) {
     int billableMinutes = static_cast<int>((elapsedSeconds + 59) / 60);
     if (billableMinutes < 1) billableMinutes = 1;
 
     double standardFee = (billableMinutes / 60.0) * hourlyRate;
-    double discount = (currentRole == 'S') ? (standardFee * (Settings::discount / 100.0)) : 0.0;
-    double totalPayable = standardFee - discount;
+    double totalPayable = Settings::applyDiscount(standardFee, role);
 
-    return { billableMinutes, standardFee, discount, totalPayable };
+    return { billableMinutes, standardFee, standardFee - totalPayable, totalPayable };
+}
+
+RentalManagement::RentalCost RentalManagement::calculateCost(long long elapsedSeconds, double hourlyRate) const {
+    return calculateCost(elapsedSeconds, hourlyRate, currentRole);
 }
 
 void RentalManagement::activeRental() {
@@ -115,7 +118,7 @@ void RentalManagement::activeRental() {
 
                     // End rental & transition bike to Low Battery ('L') at drop-off station
                     try {
-                        Query::returnBike(db, rentalID, bikeID, dropOffStationID, 'L');
+                        Query::returnBike(db, rentalID, bikeID, dropOffStationID);
 
                         Util::clearScreen();
                         Util::printHeader("Trip Completed - Rental Receipt", 60, '=');

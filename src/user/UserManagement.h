@@ -32,6 +32,15 @@ private:
 
     // Shared helper for account creation workflow
     static bool collectAndCreateUser(Database& db, char roleChar, const string& headerTitle);
+    static bool editUserField(Database& db,
+                              int userID,
+                              const string& headerTitle,
+                              const string& displayLabel,
+                              const string& promptLabel,
+                              const string& column,
+                              const string& currentValue,
+                              string& statusMessage,
+                              string* updatedValue = nullptr);
 };
 
 #endif // USER_MANAGEMENT_H

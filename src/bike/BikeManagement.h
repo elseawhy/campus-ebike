@@ -19,15 +19,12 @@ public:
     void menu();
     int selectLocation(string* locationName = nullptr, 
                        int* availableSlots = nullptr, 
-                       const string& header = "",
-                       int* page = nullptr);
+                       const string& header = "");
     int selectModel(string* modelName = nullptr, 
-                    const string& header = "",
-                    int* page = nullptr);
+                    const string& header = "");
     SelectedBike selectBike(int locationID = 0,
                             char state = '\0',
-                            const string& header = "",
-                            int* page = nullptr);
+                            const string& header = "");
 
 private:
     Database& db;

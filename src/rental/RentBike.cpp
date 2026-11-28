@@ -40,7 +40,7 @@ void RentalManagement::rentBike() {
 
             bool isStudent = (currentRole == 'S');
             if (isStudent) {
-                double discountedRate = bike.hourlyRate * (1.0 - (Settings::discount / 100.0));
+                double discountedRate = Settings::applyDiscount(bike.hourlyRate, currentRole);
                 cout << "Pricing Tier    : Student (" << static_cast<int>(Settings::discount) << "% Discount Eligible!)\n";
                 cout << "Discounted Rate : RM " << Util::formatMoney(discountedRate) << " / hour\n";
             } else {

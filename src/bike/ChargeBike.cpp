@@ -50,7 +50,7 @@ void BikeManagement::chargeBatchBikes(int stationID, const string& stationName, 
     Util::clearScreen();
     Util::printHeader((plugIn ? "Plug In ALL Low Battery Bikes - " : "Unplug ALL Full Bikes - ") + stationName, 65, '=');
     try {
-        mysqlpp::StoreQueryResult bikes = Query::getBikesByStationAndState(db, stationID, oldState);
+        mysqlpp::StoreQueryResult bikes = Query::getBikes(db, stationID, oldState);
         if (!bikes || bikes.empty()) {
             cout << "No " << stateWord << " bikes found at " << stationName << ".\n\n";
             Util::pause();
@@ -60,8 +60,8 @@ void BikeManagement::chargeBatchBikes(int stationID, const string& stationName, 
         cout << "Found " << bikes.size() << " " << stateWord << " bike(s) to "
              << (plugIn ? "plug in" : "unplug") << ":\n";
         for (size_t i = 0; i < bikes.size(); ++i) {
-            cout << "  - Bike #" << bikes[i]["BikeID"]
-                 << " (" << string(bikes[i]["ModelName"]) << ")\n";
+            cout << "  - Bike #" << bikes[i]["Bike ID"]
+                 << " (" << string(bikes[i]["Model Name"]) << ")\n";
         }
         Util::printDivider(65, '-');
 

@@ -13,8 +13,7 @@ static int renderPageTable(const mysqlpp::StoreQueryResult& result,
                            int displayCols,
                            const string& title,
                            int selected,
-                           int minWidth,
-                           char bottomDivider) {
+                           int minWidth) {
     int columnWidth[16] = {0};
     int tableWidth = 2; // 2-char cursor prefix
     for (int col = 0; col < displayCols; ++col) {
@@ -55,17 +54,23 @@ static int renderPageTable(const mysqlpp::StoreQueryResult& result,
         cout << "\n";
     }
 
-    Util::printDivider(totalWidth, bottomDivider);
+    Util::printDivider(totalWidth, (selected < 0) ? '-' : '=');
     return totalWidth;
 }
 
 int Util::paginate(const mysqlpp::StoreQueryResult& result,
-                   int& currentPage,
                    const string& title,
                    const string& actionLabel,
                    int columnCount) {
     if (!result || result.empty()) {
         return 0;
+    }
+
+    static int currentPage = 0;
+    static string lastTitle;
+    if (title != lastTitle) {
+        currentPage = 0;
+        lastTitle = title;
     }
 
     int totalRows = static_cast<int>(result.size());
@@ -88,7 +93,7 @@ int Util::paginate(const mysqlpp::StoreQueryResult& result,
 
             int minWidth = static_cast<int>(26 + actionLabel.length());
             if (minWidth < 70) minWidth = 70;
-            int totalWidth = renderPageTable(result, currentPage, totalPages, startIndex, endIndex, displayCols, title, -1, minWidth, '-');
+            int totalWidth = renderPageTable(result, currentPage, totalPages, startIndex, endIndex, displayCols, title, -1, minWidth);
 
             if (totalPages > 1) {
                 cout << "[1] Previous Page | [2] Next Page | [3] " << actionLabel << " | [4] Cancel\n";
@@ -149,7 +154,7 @@ int Util::paginate(const mysqlpp::StoreQueryResult& result,
             int minWidth = static_cast<int>(hint.length());
             if (minWidth < 60) minWidth = 60;
 
-            renderPageTable(result, currentPage, totalPages, startIndex, endIndex, displayCols, title, selected, minWidth, '=');
+            renderPageTable(result, currentPage, totalPages, startIndex, endIndex, displayCols, title, selected, minWidth);
             cout << hint << "\n";
             needsRedraw = false;
         }

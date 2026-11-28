@@ -7,48 +7,42 @@
 using namespace std;
 
 int BikeManagement::selectModel(string* modelName, 
-                                const string& header,
-                                int* page) {
-    int localPage = 0;
-    int& currentPage = (page != nullptr) ? *page : localPage;
+                                const string& header) {
     string title = header.empty() ? "BIKE MODELS" : header;
+    mysqlpp::StoreQueryResult result;
+    try {
+        result = Query::getAllModelsWithRates(db);
+    } catch (const mysqlpp::Exception& exception) {
+        cerr << "[ERROR] Failed to query models: " << exception.what() << "\n\n";
+        Util::pause();
+        return 0;
+    }
 
-    while (true) {
-        mysqlpp::StoreQueryResult result;
-        try {
-            result = Query::getAllModelsWithRates(db);
-        } catch (const mysqlpp::Exception& exception) {
-            cerr << "[ERROR] Failed to query models: " << exception.what() << "\n\n";
-            Util::pause();
-            return 0;
-        }
+    if (!result || result.empty()) {
+        cout << "No bike models currently in the system.\n";
+        Util::pause();
+        return 0;
+    }
 
-        if (!result || result.empty()) {
-            cout << "No bike models currently in the system.\n";
-            Util::pause();
-            return 0;
-        }
-
-        int selectedID = Util::paginate(result, currentPage, title, "Select Model", 4);
-        if (selectedID <= 0) {
-            return 0;
-        }
-        for (size_t i = 0; i < result.size(); ++i) {
-            if (static_cast<int>(result[i][0]) == selectedID) {
-                if (modelName != nullptr) {
-                    *modelName = string(result[i][1]);
-                }
-                return selectedID;
+    int selectedID = Util::paginate(result, title, "Select Model", 4);
+    if (selectedID <= 0) {
+        return 0;
+    }
+    for (size_t i = 0; i < result.size(); ++i) {
+        if (static_cast<int>(result[i][0]) == selectedID) {
+            if (modelName != nullptr) {
+                *modelName = string(result[i][1]);
             }
+            return selectedID;
         }
     }
+    return 0;
 }
 
 void BikeManagement::viewModel() {
-    int currentPage = 0;
     while (true) {
         string modelName;
-        int selectedID = selectModel(&modelName, "BIKE MODELS", &currentPage);
+        int selectedID = selectModel(&modelName);
         if (selectedID <= 0) {
             break;
         }

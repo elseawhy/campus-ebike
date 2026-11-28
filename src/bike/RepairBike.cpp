@@ -108,8 +108,6 @@ void BikeManagement::repairBike() {
             }
 
             // Damaged bikes at station (linking reporter issue description)
-            int currentPage = 0;
-
             while (true) {
                 mysqlpp::StoreQueryResult bikeResult;
                 try {
@@ -128,7 +126,7 @@ void BikeManagement::repairBike() {
                     break;
                 }
 
-                int bikeID = Util::paginate(bikeResult, currentPage, "DAMAGED BIKES - " + stationName, "Start Repair on Bike", 3);
+                int bikeID = Util::paginate(bikeResult, "DAMAGED BIKES - " + stationName, "Start Repair on Bike", 3);
                 if (bikeID <= 0) {
                     break;
                 }

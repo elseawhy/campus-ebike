@@ -48,7 +48,6 @@ public:
     //   > 0 : Selected entity ID from column 0
     //     0 : User chose to Cancel (Escape)
     static int paginate(const mysqlpp::StoreQueryResult& result,
-                        int& currentPage,
                         const std::string& title,
                         const std::string& actionLabel = "Select Item",
                         int columnCount = 0);

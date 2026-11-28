@@ -37,26 +37,23 @@ mysqlpp::StoreQueryResult Query::getUserDetails(Database& db, int userID) {
     return query.store();
 }
 
-bool Query::usernameExists(Database& db, const std::string& username, int excludeUserID) {
+static bool userFieldExists(Database& db, const std::string& column, const std::string& value, int excludeUserID) {
     mysqlpp::Query query = db.getConnection().query();
-    query << "SELECT UserID FROM USER WHERE Username = " << mysqlpp::quote << username;
+    query << "SELECT UserID FROM USER WHERE " << column << " = " << mysqlpp::quote << value;
     if (excludeUserID > 0) {
         query << " AND UserID != " << excludeUserID;
     }
     query << ";";
-    mysqlpp::StoreQueryResult res = query.store();
-    return (res && !res.empty());
+    mysqlpp::StoreQueryResult result = query.store();
+    return (result && !result.empty());
+}
+
+bool Query::usernameExists(Database& db, const std::string& username, int excludeUserID) {
+    return userFieldExists(db, "Username", username, excludeUserID);
 }
 
 bool Query::emailExists(Database& db, const std::string& email, int excludeUserID) {
-    mysqlpp::Query query = db.getConnection().query();
-    query << "SELECT UserID FROM USER WHERE Email = " << mysqlpp::quote << email;
-    if (excludeUserID > 0) {
-        query << " AND UserID != " << excludeUserID;
-    }
-    query << ";";
-    mysqlpp::StoreQueryResult res = query.store();
-    return (res && !res.empty());
+    return userFieldExists(db, "Email", email, excludeUserID);
 }
 
 int Query::createUser(Database& db, const std::string& name, const std::string& email, const std::string& username, const std::string& phone, const std::string& password, char role) {
@@ -72,44 +69,9 @@ int Query::createUser(Database& db, const std::string& name, const std::string& 
     return static_cast<int>(query.insert_id());
 }
 
-void Query::updateUserRole(Database& db, int userID, char newRole) {
+void Query::updateUserField(Database& db, int userID, const std::string& column, const std::string& value) {
     mysqlpp::Query query = db.getConnection().query();
-    query << "UPDATE USER SET Role = " << mysqlpp::quote << std::string(1, newRole)
-          << " WHERE UserID = " << userID << ";";
-    query.execute();
-}
-
-void Query::updateUserName(Database& db, int userID, const std::string& name) {
-    mysqlpp::Query query = db.getConnection().query();
-    query << "UPDATE USER SET Name = " << mysqlpp::quote << name
-          << " WHERE UserID = " << userID << ";";
-    query.execute();
-}
-
-void Query::updateUserUsername(Database& db, int userID, const std::string& username) {
-    mysqlpp::Query query = db.getConnection().query();
-    query << "UPDATE USER SET Username = " << mysqlpp::quote << username
-          << " WHERE UserID = " << userID << ";";
-    query.execute();
-}
-
-void Query::updateUserEmail(Database& db, int userID, const std::string& email) {
-    mysqlpp::Query query = db.getConnection().query();
-    query << "UPDATE USER SET Email = " << mysqlpp::quote << email
-          << " WHERE UserID = " << userID << ";";
-    query.execute();
-}
-
-void Query::updateUserPhone(Database& db, int userID, const std::string& phone) {
-    mysqlpp::Query query = db.getConnection().query();
-    query << "UPDATE USER SET PhoneNumber = " << mysqlpp::quote << phone
-          << " WHERE UserID = " << userID << ";";
-    query.execute();
-}
-
-void Query::updateUserPassword(Database& db, int userID, const std::string& newPassword) {
-    mysqlpp::Query query = db.getConnection().query();
-    query << "UPDATE USER SET Password = " << mysqlpp::quote << newPassword
+    query << "UPDATE USER SET " << column << " = " << mysqlpp::quote << value
           << " WHERE UserID = " << userID << ";";
     query.execute();
 }
@@ -118,8 +80,8 @@ bool Query::verifyPassword(Database& db, int userID, const std::string& password
     mysqlpp::Query query = db.getConnection().query();
     query << "SELECT UserID FROM USER WHERE UserID = " << userID
           << " AND Password = " << mysqlpp::quote << password << ";";
-    mysqlpp::StoreQueryResult res = query.store();
-    return (res && !res.empty());
+    mysqlpp::StoreQueryResult result = query.store();
+    return (result && !result.empty());
 }
 
 void Query::checkUserDependencies(Database& db, int userID, int& activeRentals, int& activeRepairs) {
@@ -127,19 +89,15 @@ void Query::checkUserDependencies(Database& db, int userID, int& activeRentals, 
     activeRepairs = 0;
     try {
         mysqlpp::Query query = db.getConnection().query();
-        query << "SELECT COUNT(*) AS total FROM RENTAL WHERE UserID = " << userID << " AND EndTime IS NULL;";
-        mysqlpp::StoreQueryResult rentRes = query.store();
-        if (rentRes && !rentRes.empty()) {
-            activeRentals = static_cast<int>(rentRes[0]["total"]);
+        query << "SELECT "
+              << "  (SELECT COUNT(*) FROM RENTAL WHERE UserID = " << userID << " AND EndTime IS NULL) AS activeRentals, "
+              << "  (SELECT COUNT(*) FROM REPAIR WHERE UserID = " << userID << " AND DateFixed IS NULL) AS activeRepairs;";
+        mysqlpp::StoreQueryResult result = query.store();
+        if (result && !result.empty()) {
+            activeRentals = static_cast<int>(result[0]["activeRentals"]);
+            activeRepairs = static_cast<int>(result[0]["activeRepairs"]);
         }
-
-        query.reset();
-        query << "SELECT COUNT(*) AS total FROM REPAIR WHERE UserID = " << userID << " AND DateFixed IS NULL;";
-        mysqlpp::StoreQueryResult repRes = query.store();
-        if (repRes && !repRes.empty()) {
-            activeRepairs = static_cast<int>(repRes[0]["total"]);
-        }
-    } catch (...) {}
+    } catch (const mysqlpp::Exception&) {}
 }
 
 void Query::deleteUser(Database& db, int userID, const std::string& reason) {
@@ -170,14 +128,23 @@ mysqlpp::StoreQueryResult Query::getDeletedUsers(Database& db) {
     return query.store();
 }
 
-int Query::countTotalUsers(Database& db) {
+UserRoleCounts Query::getUserRoleCounts(Database& db) {
+    UserRoleCounts counts;
     try {
         mysqlpp::Query query = db.getConnection().query();
-        query << "SELECT COUNT(*) AS total FROM USER WHERE DeletionDate IS NULL;";
-        mysqlpp::StoreQueryResult res = query.store();
-        if (res && !res.empty()) {
-            return static_cast<int>(res[0]["total"]);
+        query << "SELECT Role, COUNT(*) AS Count FROM USER WHERE DeletionDate IS NULL GROUP BY Role;";
+        mysqlpp::StoreQueryResult result = query.store();
+        if (result) {
+            for (size_t i = 0; i < result.size(); ++i) {
+                char role = result[i]["Role"].at(0);
+                int count = static_cast<int>(result[i]["Count"]);
+                counts.totalUsers += count;
+                if (role == 'S') counts.studentCount = count;
+                else if (role == 'N') counts.nonStudentCount = count;
+                else if (role == 'E') counts.staffCount = count;
+                else if (role == 'A') counts.adminCount = count;
+            }
         }
-    } catch (...) {}
-    return 0;
+    } catch (const mysqlpp::Exception&) {}
+    return counts;
 }

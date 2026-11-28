@@ -8,51 +8,45 @@ using namespace std;
 
 int BikeManagement::selectLocation(string* locationName, 
                                    int* availableSlots, 
-                                   const string& header,
-                                   int* page) {
-    int localPage = 0;
-    int& currentPage = (page != nullptr) ? *page : localPage;
+                                   const string& header) {
     string title = header.empty() ? ((currentRole == 'A') ? "LOCATIONS" : "CAMPUS LOCATIONS") : header;
+    mysqlpp::StoreQueryResult result;
+    try {
+        result = Query::getStationsWithCounts(db);
+    } catch (const mysqlpp::Exception& exception) {
+        cerr << "[ERROR] Failed to query locations: " << exception.what() << "\n\n";
+        Util::pause();
+        return 0;
+    }
 
-    while (true) {
-        mysqlpp::StoreQueryResult result;
-        try {
-            result = Query::getStationsWithCounts(db);
-        } catch (const mysqlpp::Exception& exception) {
-            cerr << "[ERROR] Failed to query locations: " << exception.what() << "\n\n";
-            Util::pause();
-            return 0;
-        }
+    if (!result || result.empty()) {
+        cout << "No campus locations currently configured in the system.\n";
+        Util::pause();
+        return 0;
+    }
 
-        if (!result || result.empty()) {
-            cout << "No campus locations currently configured in the system.\n";
-            Util::pause();
-            return 0;
-        }
-
-        int selectedID = Util::paginate(result, currentPage, title, "Select Location");
-        if (selectedID <= 0) {
-            return 0;
-        }
-        for (size_t i = 0; i < result.size(); ++i) {
-            if (static_cast<int>(result[i][0]) == selectedID) {
-                if (locationName != nullptr) {
-                    *locationName = string(result[i]["Location Name"]);
-                }
-                if (availableSlots != nullptr) {
-                    *availableSlots = static_cast<int>(result[i]["Free Slots"]);
-                }
-                return selectedID;
+    int selectedID = Util::paginate(result, title, "Select Location");
+    if (selectedID <= 0) {
+        return 0;
+    }
+    for (size_t i = 0; i < result.size(); ++i) {
+        if (static_cast<int>(result[i][0]) == selectedID) {
+            if (locationName != nullptr) {
+                *locationName = string(result[i]["Location Name"]);
             }
+            if (availableSlots != nullptr) {
+                *availableSlots = static_cast<int>(result[i]["Free Slots"]);
+            }
+            return selectedID;
         }
     }
+    return 0;
 }
 
 void BikeManagement::viewLocation() {
-    int currentPage = 0;
     while (true) {
         string locationName;
-        int selectedID = selectLocation(&locationName, nullptr, (currentRole == 'A') ? "LOCATIONS" : "CAMPUS LOCATIONS", &currentPage);
+        int selectedID = selectLocation(&locationName);
         if (selectedID <= 0) {
             break;
         }
@@ -62,36 +56,28 @@ void BikeManagement::viewLocation() {
         while (inLocationDetails) {
             mysqlpp::StoreQueryResult locationResult;
             try {
-                locationResult = Query::getStationsWithCounts(db);
+                locationResult = Query::getStationsWithCounts(db, selectedID);
             } catch (const mysqlpp::Exception& exception) {
                 cerr << "[ERROR] Query failed: " << exception.what() << "\n\n";
                 Util::pause();
                 break;
             }
 
-            int foundIndex = -1;
-            for (size_t i = 0; i < locationResult.size(); ++i) {
-                if (static_cast<int>(locationResult[i][0]) == selectedID) {
-                    foundIndex = static_cast<int>(i);
-                    break;
-                }
-            }
-
-            if (foundIndex < 0) {
+            if (!locationResult || locationResult.empty()) {
                 cout << "[ERROR] Location ID #" << selectedID << " no longer exists.\n\n";
                 Util::pause();
                 break;
             }
 
-            locationName = string(locationResult[foundIndex][1]);
-            int capacity = static_cast<int>(locationResult[foundIndex][2]);
-            int parkedBikes = static_cast<int>(locationResult[foundIndex][3]);
+            locationName = string(locationResult[0]["Location Name"]);
+            int capacity = static_cast<int>(locationResult[0]["Capacity"]);
+            int parkedBikes = static_cast<int>(locationResult[0]["Parked Bikes"]);
 
             string info = "  Location ID:   #" + to_string(selectedID) + "\n"
                         + "  Location Name: " + locationName + "\n"
                         + "  Dock Capacity: " + to_string(capacity) + " bike(s)\n"
                         + "  Parked Bikes:  " + to_string(parkedBikes) + " bike(s)\n"
-                        + "  Free Slots:    " + string(locationResult[foundIndex][4]) + " slot(s)\n";
+                        + "  Free Slots:    " + string(locationResult[0]["Free Slots"]) + " slot(s)\n";
             if (!statusMessage.empty()) {
                 info += "  " + statusMessage + "\n";
             }

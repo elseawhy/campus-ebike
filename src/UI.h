@@ -25,7 +25,9 @@ private:
 
     void login();
     void logout();
-    std::string getDashboardHeader(bool hasActiveRental, const mysqlpp::StoreQueryResult& activeRentalResult);
+    std::string riderHeader(const mysqlpp::StoreQueryResult& activeRentalResult);
+    std::string staffHeader();
+    std::string adminHeader();
 };
 
 #endif

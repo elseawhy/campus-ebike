@@ -6,8 +6,6 @@
 using namespace std;
 
 void UserManagement::viewSelectUser() {
-    int currentPage = 0;
-
     while (true) {
         mysqlpp::StoreQueryResult result;
 
@@ -25,7 +23,7 @@ void UserManagement::viewSelectUser() {
             break;
         }
 
-        int selectedID = Util::paginate(result, currentPage, "ALL USERS", "Select User");
+        int selectedID = Util::paginate(result, "ALL USERS", "Select User");
         if (selectedID <= 0) {
             break;
         }
@@ -135,7 +133,7 @@ void UserManagement::viewSelectUser() {
                                 };
                                 int roleChoice = Util::selectMenu("Update Role (ID #" + to_string(selectedID) + ")", roleOptions, 60,
                                     "  User: " + currentUsername + " | Current Role: " + getRoleDisplayName(currentRole) + " (" + currentRole + ")\n");
-                                char newRole = (roleChoice == 1) ? 'S' : (roleChoice == 2) ? 'N' : (roleChoice == 3) ? 'E' : (roleChoice == 4) ? 'A' : '\0';
+                                char newRole = (roleChoice >= 1 && roleChoice <= 4) ? "SNEA"[roleChoice - 1] : '\0';
 
                                 if (newRole != '\0' && newRole != currentRole) {
                                     if (selectedID == currentUserID && newRole != 'A') {
@@ -143,7 +141,7 @@ void UserManagement::viewSelectUser() {
                                         Util::pause();
                                     } else {
                                         try {
-                                            Query::updateUserRole(db, selectedID, newRole);
+                                            Query::updateUserField(db, selectedID, "Role", string(1, newRole));
                                             editStatus = "[SUCCESS] User role updated to " + getRoleDisplayName(newRole) + "!";
                                         } catch (const mysqlpp::Exception& exception) {
                                             Util::clearScreen();
@@ -156,105 +154,39 @@ void UserManagement::viewSelectUser() {
                                 }
                                 break;
                             }
-                            case 2: {
-                                Util::printHeader("Change Name (ID #" + to_string(selectedID) + ")", 55, '-');
-                                cout << "Current Name: " << currentName << "\n\n";
-                                string newName = Util::readLine("Enter new full name (or press Enter to cancel): ");
-                                if (newName.empty() || newName == currentName) {
-                                    editStatus = "No changes made.";
-                                } else {
-                                    try {
-                                        Query::updateUserName(db, selectedID, newName);
-                                        editStatus = "[SUCCESS] Name updated successfully!";
-                                    } catch (const mysqlpp::Exception& exception) {
-                                        Util::clearScreen();
-                                        cerr << "[ERROR] Update failed: " << exception.what() << "\n\n";
-                                        Util::pause();
-                                    }
-                                }
+                            case 2:
+                                editUserField(db, selectedID, "Change Name (ID #" + to_string(selectedID) + ")",
+                                    "Name", "full name", "Name", currentName, editStatus);
                                 break;
-                            }
-                            case 3: {
-                                Util::printHeader("Change Username (ID #" + to_string(selectedID) + ")", 55, '-');
-                                cout << "Current Username: " << currentUsername << "\n\n";
-                                string newUsername = Util::readLine("Enter new username (or press Enter to cancel): ");
-                                if (newUsername.empty() || newUsername == currentUsername) {
-                                    editStatus = "No changes made.";
-                                } else if (Query::usernameExists(db, newUsername, selectedID)) {
-                                    Util::clearScreen();
-                                    cout << "[ERROR] The username '" << newUsername << "' is already taken.\n\n";
-                                    Util::pause();
-                                } else {
-                                    try {
-                                        Query::updateUserUsername(db, selectedID, newUsername);
-                                        editStatus = "[SUCCESS] Username updated successfully!";
-                                    } catch (const mysqlpp::Exception& exception) {
-                                        Util::clearScreen();
-                                        cerr << "[ERROR] Update failed: " << exception.what() << "\n\n";
-                                        Util::pause();
-                                    }
-                                }
+                            case 3:
+                                editUserField(db, selectedID, "Change Username (ID #" + to_string(selectedID) + ")",
+                                    "Username", "username", "Username", currentUsername, editStatus);
                                 break;
-                            }
-                            case 4: {
-                                Util::printHeader("Change Email (ID #" + to_string(selectedID) + ")", 55, '-');
-                                cout << "Current Email: " << currentEmail << "\n\n";
-                                string newEmail = Util::readLine("Enter new email address (or press Enter to cancel): ");
-                                if (newEmail.empty() || newEmail == currentEmail) {
-                                    editStatus = "No changes made.";
-                                } else if (Query::emailExists(db, newEmail, selectedID)) {
-                                    Util::clearScreen();
-                                    cout << "[ERROR] The email '" << newEmail << "' is already in use by another user.\n\n";
-                                    Util::pause();
-                                } else {
-                                    try {
-                                        Query::updateUserEmail(db, selectedID, newEmail);
-                                        editStatus = "[SUCCESS] Email updated successfully!";
-                                    } catch (const mysqlpp::Exception& exception) {
-                                        Util::clearScreen();
-                                        cerr << "[ERROR] Update failed: " << exception.what() << "\n\n";
-                                        Util::pause();
-                                    }
-                                }
+                            case 4:
+                                editUserField(db, selectedID, "Change Email (ID #" + to_string(selectedID) + ")",
+                                    "Email", "email address", "Email", currentEmail, editStatus);
                                 break;
-                            }
-                            case 5: {
-                                Util::printHeader("Change Phone Number (ID #" + to_string(selectedID) + ")", 55, '-');
-                                cout << "Current Phone Number: " << currentPhone << "\n\n";
-                                string newPhone = Util::readLine("Enter new phone number (or press Enter to cancel): ");
-                                if (newPhone.empty() || newPhone == currentPhone) {
-                                    editStatus = "No changes made.";
-                                } else {
-                                    try {
-                                        Query::updateUserPhone(db, selectedID, newPhone);
-                                        editStatus = "[SUCCESS] Phone number updated successfully!";
-                                    } catch (const mysqlpp::Exception& exception) {
-                                        Util::clearScreen();
-                                        cerr << "[ERROR] Update failed: " << exception.what() << "\n\n";
-                                        Util::pause();
-                                    }
-                                }
+                            case 5:
+                                editUserField(db, selectedID, "Change Phone Number (ID #" + to_string(selectedID) + ")",
+                                    "Phone Number", "phone number", "PhoneNumber", currentPhone, editStatus);
                                 break;
-                            }
                             case 6: {
                                 Util::printHeader("Reset Password for " + currentUsername, 55, '-');
                                 string newPassword = Util::readLine("Enter new password (or 0 to cancel): ");
                                 if (newPassword.empty() || newPassword == "0") {
                                     editStatus = "Password reset cancelled.";
+                                } else if (newPassword != Util::readLine("Confirm new password: ")) {
+                                    Util::clearScreen();
+                                    cout << "[ERROR] Passwords do not match. Reset cancelled.\n\n";
+                                    Util::pause();
                                 } else {
-                                    if (newPassword != Util::readLine("Confirm new password: ")) {
+                                    try {
+                                        Query::updateUserField(db, selectedID, "Password", newPassword);
+                                        editStatus = "[SUCCESS] Password for '" + currentUsername + "' has been reset.";
+                                    } catch (const mysqlpp::Exception& exception) {
                                         Util::clearScreen();
-                                        cout << "[ERROR] Passwords do not match. Reset cancelled.\n\n";
+                                        cerr << "[ERROR] Password reset failed: " << exception.what() << "\n\n";
                                         Util::pause();
-                                    } else {
-                                        try {
-                                            Query::updateUserPassword(db, selectedID, newPassword);
-                                            editStatus = "[SUCCESS] Password for '" + currentUsername + "' has been reset.";
-                                        } catch (const mysqlpp::Exception& exception) {
-                                            Util::clearScreen();
-                                            cerr << "[ERROR] Password reset failed: " << exception.what() << "\n\n";
-                                            Util::pause();
-                                        }
                                     }
                                 }
                                 break;
@@ -315,7 +247,6 @@ void UserManagement::viewSelectUser() {
 }
 
 void UserManagement::viewDeletedUser() {
-    int currentPage = 0;
     while (true) {
         mysqlpp::StoreQueryResult result;
         try {
@@ -333,7 +264,7 @@ void UserManagement::viewDeletedUser() {
             return;
         }
 
-        int selectedID = Util::paginate(result, currentPage, "DELETED USERS", "Select User", 6);
+        int selectedID = Util::paginate(result, "DELETED USERS", "Select User", 6);
         if (selectedID <= 0) {
             break;
         }

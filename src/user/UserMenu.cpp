@@ -20,28 +20,13 @@ string UserManagement::getRoleDisplayName(char role) {
 
 void UserManagement::menu() {
     while (true) {
-        mysqlpp::StoreQueryResult users;
-        int totalUsers = 0, adminCount = 0, staffCount = 0, studentCount = 0, nonStudentCount = 0;
-        try {
-            users = Query::getAllUsers(db);
-            totalUsers = static_cast<int>(users.size());
-            for (size_t i = 0; i < users.size(); ++i) {
-                switch (users[i]["Role"].at(0)) {
-                    case 'A': adminCount++; break;
-                    case 'E': staffCount++; break;
-                    case 'S': studentCount++; break;
-                    case 'N': nonStudentCount++; break;
-                }
-            }
-        } catch (const mysqlpp::Exception& exception) {
-            cerr << "[ERROR] Failed to fetch users: " << exception.what() << "\n\n";
-        }
+        UserRoleCounts counts = Query::getUserRoleCounts(db);
 
-        string info = "  Total Users: " + to_string(totalUsers)
-                    + " | Admin: " + to_string(adminCount)
-                    + " | Staff: " + to_string(staffCount)
-                    + " | Student: " + to_string(studentCount)
-                    + " | Non-Student: " + to_string(nonStudentCount) + "\n";
+        string info = "  Total Users: " + to_string(counts.totalUsers)
+                    + " | Admin: " + to_string(counts.adminCount)
+                    + " | Staff: " + to_string(counts.staffCount)
+                    + " | Student: " + to_string(counts.studentCount)
+                    + " | Non-Student: " + to_string(counts.nonStudentCount) + "\n";
 
         const string options[] = {
             "View & Select User",

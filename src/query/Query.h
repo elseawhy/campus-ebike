@@ -55,6 +55,14 @@ struct ReportData {
     int adminCount = 0;
 };
 
+struct UserRoleCounts {
+    int totalUsers = 0;
+    int studentCount = 0;
+    int nonStudentCount = 0;
+    int staffCount = 0;
+    int adminCount = 0;
+};
+
 struct BikeDashboardStats {
     int totalBikes = 0;
     int availableCount = 0;
@@ -86,17 +94,12 @@ public:
     static bool usernameExists(Database& db, const std::string& username, int excludeUserID = 0);
     static bool emailExists(Database& db, const std::string& email, int excludeUserID = 0);
     static int createUser(Database& db, const std::string& name, const std::string& email, const std::string& username, const std::string& phone, const std::string& password, char role);
-    static void updateUserRole(Database& db, int userID, char newRole);
-    static void updateUserName(Database& db, int userID, const std::string& name);
-    static void updateUserUsername(Database& db, int userID, const std::string& username);
-    static void updateUserEmail(Database& db, int userID, const std::string& email);
-    static void updateUserPhone(Database& db, int userID, const std::string& phone);
-    static void updateUserPassword(Database& db, int userID, const std::string& newPassword);
+    static void updateUserField(Database& db, int userID, const std::string& column, const std::string& value);
     static bool verifyPassword(Database& db, int userID, const std::string& password);
     static void checkUserDependencies(Database& db, int userID, int& activeRentals, int& activeRepairs);
     static void deleteUser(Database& db, int userID, const std::string& reason);
     static mysqlpp::StoreQueryResult getDeletedUsers(Database& db);
-    static int countTotalUsers(Database& db);
+    static UserRoleCounts getUserRoleCounts(Database& db);
 
     // --- Model & Pricing Queries (implemented in ModelQuery.cpp) ---
     static mysqlpp::StoreQueryResult getAllModelsWithRates(Database& db);
@@ -111,7 +114,7 @@ public:
 
     // --- Bike Fleet & Location Queries (implemented in BikeQuery.cpp) ---
     static BikeDashboardStats getBikeDashboardStats(Database& db);
-    static mysqlpp::StoreQueryResult getStationsWithCounts(Database& db);
+    static mysqlpp::StoreQueryResult getStationsWithCounts(Database& db, int locationID = 0);
     static bool locationExists(Database& db, const std::string& locationName);
     static int addLocation(Database& db, const std::string& locationName, int capacity);
     static void updateLocationName(Database& db, int locationID, const std::string& newName);
@@ -126,7 +129,6 @@ public:
     static void deleteBike(Database& db, int bikeID, const std::string& reason);
     static mysqlpp::StoreQueryResult getDeletedBikes(Database& db);
     static void getStationBatteryCounts(Database& db, int stationID, long long& lowBattery, long long& charging);
-    static mysqlpp::StoreQueryResult getBikesByStationAndState(Database& db, int stationID, char state);
     static int batchUpdateBikeState(Database& db, int stationID, char oldState, char newState, int bikeID = 0);
 
     // --- Repair Queries (implemented in RepairQuery.cpp) ---
@@ -140,7 +142,7 @@ public:
     // --- Rental Queries (implemented in RentalQuery.cpp) ---
     static mysqlpp::StoreQueryResult getActiveRentalForUser(Database& db, int userID);
     static int createRental(Database& db, int userID, int bikeID);
-    static void returnBike(Database& db, int rentalID, int bikeID, int dropOffStationID, char newState = 'L');
+    static void returnBike(Database& db, int rentalID, int bikeID, int dropOffStationID);
     static UserRentalSummary getUserRentalSummary(Database& db, int userID, char role);
 
     // --- Report & Analytics Queries (implemented in ReportQuery.cpp) ---

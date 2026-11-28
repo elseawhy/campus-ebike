@@ -4,42 +4,40 @@ BikeDashboardStats Query::getBikeDashboardStats(Database& db) {
     BikeDashboardStats stats;
     try {
         mysqlpp::Query query = db.getConnection().query();
-        query << "SELECT "
-              << "  COUNT(CASE WHEN State != 'X' THEN 1 END) AS totalBikes, "
-              << "  COUNT(CASE WHEN State = 'A' THEN 1 END) AS availableCount, "
-              << "  COUNT(CASE WHEN State = 'I' THEN 1 END) AS inUseCount, "
-              << "  COUNT(CASE WHEN State = 'L' THEN 1 END) AS lowBattery, "
-              << "  COUNT(CASE WHEN State = 'C' THEN 1 END) AS charging, "
-              << "  COUNT(CASE WHEN State = 'D' THEN 1 END) AS damagedCount, "
-              << "  COUNT(CASE WHEN State = 'R' THEN 1 END) AS repairCount, "
-              << "  COUNT(CASE WHEN State = 'X' THEN 1 END) AS deletedCount "
-              << "FROM BIKE;";
-        mysqlpp::StoreQueryResult res = query.store();
-        if (res && !res.empty()) {
-            stats.totalBikes       = static_cast<int>(res[0]["totalBikes"]);
-            stats.availableCount   = static_cast<int>(res[0]["availableCount"]);
-            stats.inUseCount       = static_cast<int>(res[0]["inUseCount"]);
-            stats.lowBatteryCount  = static_cast<int>(res[0]["lowBattery"]);
-            stats.chargingCount    = static_cast<int>(res[0]["charging"]);
-            stats.damagedCount     = static_cast<int>(res[0]["damagedCount"]);
-            stats.repairCount      = static_cast<int>(res[0]["repairCount"]);
-            stats.deletedCount     = static_cast<int>(res[0]["deletedCount"]);
+        query << "SELECT b.*, l.* FROM ("
+              << "  SELECT "
+              << "    COUNT(CASE WHEN State != 'X' THEN 1 END) AS totalBikes, "
+              << "    COUNT(CASE WHEN State = 'A' THEN 1 END) AS availableCount, "
+              << "    COUNT(CASE WHEN State = 'I' THEN 1 END) AS inUseCount, "
+              << "    COUNT(CASE WHEN State = 'L' THEN 1 END) AS lowBattery, "
+              << "    COUNT(CASE WHEN State = 'C' THEN 1 END) AS charging, "
+              << "    COUNT(CASE WHEN State = 'D' THEN 1 END) AS damagedCount, "
+              << "    COUNT(CASE WHEN State = 'R' THEN 1 END) AS repairCount, "
+              << "    COUNT(CASE WHEN State = 'X' THEN 1 END) AS deletedCount "
+              << "  FROM BIKE"
+              << ") b CROSS JOIN ("
+              << "  SELECT COUNT(*) AS totalLocations, COALESCE(SUM(Capacity), 0) AS totalCapacity FROM LOCATION"
+              << ") l;";
+        mysqlpp::StoreQueryResult result = query.store();
+        if (result && !result.empty()) {
+            stats.totalBikes       = static_cast<int>(result[0]["totalBikes"]);
+            stats.availableCount   = static_cast<int>(result[0]["availableCount"]);
+            stats.inUseCount       = static_cast<int>(result[0]["inUseCount"]);
+            stats.lowBatteryCount  = static_cast<int>(result[0]["lowBattery"]);
+            stats.chargingCount    = static_cast<int>(result[0]["charging"]);
+            stats.damagedCount     = static_cast<int>(result[0]["damagedCount"]);
+            stats.repairCount      = static_cast<int>(result[0]["repairCount"]);
+            stats.deletedCount     = static_cast<int>(result[0]["deletedCount"]);
+            stats.totalLocations   = static_cast<int>(result[0]["totalLocations"]);
+            stats.totalCapacity    = static_cast<int>(result[0]["totalCapacity"]);
         }
-
-        query.reset();
-        query << "SELECT COUNT(*) AS totalLocations, COALESCE(SUM(Capacity), 0) AS totalCapacity FROM LOCATION;";
-        mysqlpp::StoreQueryResult locRes = query.store();
-        if (locRes && !locRes.empty()) {
-            stats.totalLocations = static_cast<int>(locRes[0]["totalLocations"]);
-            stats.totalCapacity  = static_cast<int>(locRes[0]["totalCapacity"]);
-        }
-    } catch (...) {
+    } catch (const mysqlpp::Exception&) {
         // Fall back to empty defaults on query failure
     }
     return stats;
 }
 
-mysqlpp::StoreQueryResult Query::getStationsWithCounts(Database& db) {
+mysqlpp::StoreQueryResult Query::getStationsWithCounts(Database& db, int locationID) {
     mysqlpp::Query query = db.getConnection().query();
     query << "SELECT l.LocationID AS 'Location ID', "
           << "       l.LocationName AS 'Location Name', "
@@ -48,8 +46,11 @@ mysqlpp::StoreQueryResult Query::getStationsWithCounts(Database& db) {
           << "       l.Capacity AS 'Capacity', "
           << "       GREATEST(0, l.Capacity - COUNT(CASE WHEN b.State NOT IN ('I', 'X') THEN 1 END)) AS 'Free Slots' "
           << "FROM LOCATION l "
-          << "LEFT JOIN BIKE b ON l.LocationID = b.LocationID "
-          << "GROUP BY l.LocationID, l.LocationName, l.Capacity "
+          << "LEFT JOIN BIKE b ON l.LocationID = b.LocationID ";
+    if (locationID > 0) {
+        query << "WHERE l.LocationID = " << locationID << " ";
+    }
+    query << "GROUP BY l.LocationID, l.LocationName, l.Capacity "
           << "ORDER BY l.LocationID ASC;";
     return query.store();
 }
@@ -118,18 +119,7 @@ mysqlpp::StoreQueryResult Query::getBikes(Database& db, int stationID, char stat
         query << "SELECT b.BikeID AS 'Bike ID', "
               << "       m.ModelName AS 'Model Name', "
               << "       CONCAT('RM ', FORMAT(COALESCE(r.HourlyRate, 0.00), 2)) AS 'Rate (RM/hr)', "
-              << "       COALESCE(r.HourlyRate, 0.00) AS RawHourlyRate "
-              << "FROM BIKE b "
-              << "JOIN MODEL m ON b.ModelID = m.ModelID "
-              << "JOIN LOCATION l ON b.LocationID = l.LocationID "
-              << "LEFT JOIN RATE_HISTORY r ON m.ModelID = r.ModelID AND r.EndDate IS NULL "
-              << "WHERE b.LocationID = " << stationID << " ";
-        if (stateFilter != '\0') {
-            query << "AND b.State = " << mysqlpp::quote << std::string(1, stateFilter) << " ";
-        } else {
-            query << "AND b.State NOT IN ('I', 'X') ";
-        }
-        query << "ORDER BY b.BikeID ASC;";
+              << "       COALESCE(r.HourlyRate, 0.00) AS RawHourlyRate ";
     } else {
         query << "SELECT b.BikeID AS 'Bike ID', "
               << "       m.ModelName AS 'Model Name', "
@@ -145,19 +135,19 @@ mysqlpp::StoreQueryResult Query::getBikes(Database& db, int stationID, char stat
               << "           ELSE b.State "
               << "       END AS 'State', "
               << "       b.State AS RawState, "
-              << "       COALESCE(r.HourlyRate, 0.00) AS RawHourlyRate "
-              << "FROM BIKE b "
-              << "JOIN MODEL m ON b.ModelID = m.ModelID "
-              << "JOIN LOCATION l ON b.LocationID = l.LocationID "
-              << "LEFT JOIN RATE_HISTORY r ON m.ModelID = r.ModelID AND r.EndDate IS NULL "
-              << "WHERE 1 = 1 ";
-        if (stateFilter != '\0') {
-            query << "AND b.State = " << mysqlpp::quote << std::string(1, stateFilter) << " ";
-        } else {
-            query << "AND b.State != 'X' ";
-        }
-        query << "ORDER BY b.BikeID ASC;";
+              << "       COALESCE(r.HourlyRate, 0.00) AS RawHourlyRate ";
     }
+    query << "FROM BIKE b "
+          << "JOIN MODEL m ON b.ModelID = m.ModelID "
+          << "JOIN LOCATION l ON b.LocationID = l.LocationID "
+          << "LEFT JOIN RATE_HISTORY r ON m.ModelID = r.ModelID AND r.EndDate IS NULL "
+          << "WHERE " << (stationID > 0 ? ("b.LocationID = " + std::to_string(stationID)) : "1 = 1") << " ";
+    if (stateFilter != '\0') {
+        query << "AND b.State = " << mysqlpp::quote << std::string(1, stateFilter) << " ";
+    } else {
+        query << (stationID > 0 ? "AND b.State NOT IN ('I', 'X') " : "AND b.State != 'X' ");
+    }
+    query << "ORDER BY b.BikeID ASC;";
     return query.store();
 }
 
@@ -222,16 +212,6 @@ void Query::getStationBatteryCounts(Database& db, int stationID, long long& lowB
         lowBattery = static_cast<long long>(res[0]["lowBattery"]);
         charging = static_cast<long long>(res[0]["charging"]);
     }
-}
-
-mysqlpp::StoreQueryResult Query::getBikesByStationAndState(Database& db, int stationID, char state) {
-    mysqlpp::Query query = db.getConnection().query();
-    query << "SELECT b.BikeID, m.ModelName "
-          << "FROM BIKE b "
-          << "JOIN MODEL m ON b.ModelID = m.ModelID "
-          << "WHERE b.LocationID = " << stationID << " AND b.State = " << mysqlpp::quote << std::string(1, state) << " "
-          << "ORDER BY b.BikeID ASC;";
-    return query.store();
 }
 
 int Query::batchUpdateBikeState(Database& db, int stationID, char oldState, char newState, int bikeID) {

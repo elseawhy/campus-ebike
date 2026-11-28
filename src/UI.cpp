@@ -51,16 +51,14 @@ void UI::authMenu() {
 }
 
 void UI::login() {
-    const int maxAttempts = 3;
     int attempts = 0;
 
-    while (attempts < maxAttempts) {
+    while (attempts < 3) {
         Util::clearScreen();
         Util::printHeader("User Login", 50, '-');
 
         if (attempts > 0) {
-            int remaining = maxAttempts - attempts;
-            cout << "Notice: " << remaining << " login attempt(s) remaining.\n";
+            cout << "Notice: " << (3 - attempts) << " login attempt(s) remaining.\n";
             Util::printDivider(50, '-');
         }
 
@@ -90,10 +88,9 @@ void UI::login() {
                 return;
             } else {
                 attempts++;
-                int remaining = maxAttempts - attempts;
                 Util::clearScreen();
-                if (remaining > 0) {
-                    cout << "[ERROR] Invalid username or password. " << remaining << " attempt(s) remaining.\n\n";
+                if (attempts < 3) {
+                    cout << "[ERROR] Invalid username or password. " << (3 - attempts) << " attempt(s) remaining.\n\n";
                     Util::pause();
                 } else {
                     cout << "[ERROR] Maximum login attempts reached. Returning to main menu.\n\n";
@@ -109,125 +106,110 @@ void UI::login() {
     }
 }
 
-string UI::getDashboardHeader(bool hasActiveRental, const mysqlpp::StoreQueryResult& activeRentalResult) {
-    string header = string(60, '-') + "\n";
+string UI::riderHeader(const mysqlpp::StoreQueryResult& activeRentalResult) {
+    if (!activeRentalResult.empty()) {
+        long long elapsedSec = static_cast<long long>(activeRentalResult[0]["ElapsedSeconds"]);
+        RentalManagement::RentalCost est = RentalManagement::calculateCost(
+            elapsedSec, static_cast<double>(activeRentalResult[0]["HourlyRate"]), currentRole);
 
-    if (currentRole == 'S' || currentRole == 'N') {
-        if (hasActiveRental && !activeRentalResult.empty()) {
-            int bikeID = static_cast<int>(activeRentalResult[0]["BikeID"]);
-            string model = string(activeRentalResult[0]["ModelName"]);
-            long long elapsedSec = static_cast<long long>(activeRentalResult[0]["ElapsedSeconds"]);
-            double rate = static_cast<double>(activeRentalResult[0]["HourlyRate"]);
-            int elapsedMins = static_cast<int>((elapsedSec + 59) / 60);
-            if (elapsedMins < 1) elapsedMins = 1;
-            double fee = (elapsedMins / 60.0) * rate;
-            if (currentRole == 'S') fee *= (1.0 - (Settings::discount / 100.0));
-
-            header += " [ACTIVE TRIP]  Bike #" + to_string(bikeID) + " (" + model + ")\n";
-            header += " [PICK-UP]      " + string(activeRentalResult[0]["LocationName"]) + "\n";
-            header += " [ELAPSED]      " + to_string(elapsedSec / 60) + " min(s) elapsed | Current Est: RM "
-                    + Util::formatMoney(fee) + "\n";
-        } else {
-            UserRentalSummary userStats = Query::getUserRentalSummary(db, currentUserID, currentRole);
-            BikeDashboardStats bikeStats = Query::getBikeDashboardStats(db);
-
-            header += " [MY STATS]   Total Rides : " + to_string(userStats.totalCompletedRides) + " trip(s) completed\n";
-            if (userStats.hasLastRide) {
-                header += " [LAST RIDE]  Bike #" + to_string(userStats.lastBikeID) + " (" + userStats.lastModelName
-                        + ") | " + to_string(userStats.lastMinutes) + " mins | RM "
-                        + Util::formatMoney(userStats.lastFee) + "\n";
-            } else {
-                header += " [LAST RIDE]  No past trips yet. Ready for your first ride!\n";
-            }
-            header += " [CAMPUS]     " + to_string(bikeStats.availableCount) + " bike(s) available across "
-                    + to_string(bikeStats.totalLocations) + " station(s)\n";
-        }
-    } else if (currentRole == 'E') {
-        BikeDashboardStats bikeStats = Query::getBikeDashboardStats(db);
-        mysqlpp::StoreQueryResult activeRepair;
-        try {
-            activeRepair = Query::getActiveRepairForStaff(db, currentUserID);
-        } catch (...) {}
-
-        header += " [WORK QUEUE]   " + to_string(bikeStats.lowBatteryCount) + " bike(s) need charging | "
-                + to_string(bikeStats.damagedCount) + " damaged bike(s)\n";
-        if (activeRepair && !activeRepair.empty()) {
-            header += " [MY TICKET]    Ongoing Repair: Bike #" + string(activeRepair[0]["BikeID"])
-                    + " (" + string(activeRepair[0]["ModelName"]) + ")\n";
-        } else {
-            header += " [MY TICKET]    No active repair ticket assigned\n";
-        }
-        int operational = bikeStats.availableCount + bikeStats.inUseCount;
-        header += " [FLEET STATUS] " + to_string(bikeStats.availableCount) + " / " + to_string(bikeStats.totalBikes)
-                + " bikes available (" + to_string((bikeStats.totalBikes > 0) ? (operational * 100 / bikeStats.totalBikes) : 0) + "% operational)\n";
-    } else if (currentRole == 'A') {
-        BikeDashboardStats bikeStats = Query::getBikeDashboardStats(db);
-        int attentionNeeded = bikeStats.lowBatteryCount + bikeStats.chargingCount +
-                              bikeStats.damagedCount + bikeStats.repairCount;
-
-        header += " [ACTIVE RENTALS] " + to_string(bikeStats.inUseCount) + " active rental(s) on campus right now\n";
-        header += " [FLEET HEALTH]   " + to_string(bikeStats.availableCount) + " Available | "
-                + to_string(attentionNeeded) + " Need Attention | " + to_string(bikeStats.totalBikes) + " Total\n";
-        header += " [USER BASE]      " + to_string(Query::countTotalUsers(db)) + " registered account(s)\n";
+        return " [ACTIVE TRIP]  Bike #" + string(activeRentalResult[0]["BikeID"]) + " (" + string(activeRentalResult[0]["ModelName"]) + ")\n"
+             + " [PICK-UP]      " + string(activeRentalResult[0]["LocationName"]) + "\n"
+             + " [ELAPSED]      " + to_string(elapsedSec / 60) + " min(s) elapsed | Current Est: RM "
+             + Util::formatMoney(est.totalPayable) + "\n";
     }
 
+    UserRentalSummary userStats = Query::getUserRentalSummary(db, currentUserID, currentRole);
+    BikeDashboardStats bikeStats = Query::getBikeDashboardStats(db);
+
+    string header = " [MY STATS]   Total Rides : " + to_string(userStats.totalCompletedRides) + " trip(s) completed\n";
+    if (userStats.hasLastRide) {
+        header += " [LAST RIDE]  Bike #" + to_string(userStats.lastBikeID) + " (" + userStats.lastModelName
+                + ") | " + to_string(userStats.lastMinutes) + " mins | RM "
+                + Util::formatMoney(userStats.lastFee) + "\n";
+    } else {
+        header += " [LAST RIDE]  No past trips yet. Ready for your first ride!\n";
+    }
+    header += " [CAMPUS]     " + to_string(bikeStats.availableCount) + " bike(s) available across "
+            + to_string(bikeStats.totalLocations) + " station(s)\n";
     return header;
 }
 
-void UI::mainMenu() {
-    bool hasActiveRental = false;
-    int activeBikeID = 0;
-    mysqlpp::StoreQueryResult activeRentalResult;
+string UI::staffHeader() {
+    BikeDashboardStats bikeStats = Query::getBikeDashboardStats(db);
+    mysqlpp::StoreQueryResult activeRepair;
     try {
-        activeRentalResult = Query::getActiveRentalForUser(db, currentUserID);
-        if (activeRentalResult && !activeRentalResult.empty()) {
-            hasActiveRental = true;
-            activeBikeID = static_cast<int>(activeRentalResult[0]["BikeID"]);
-        }
+        activeRepair = Query::getActiveRepairForStaff(db, currentUserID);
     } catch (const mysqlpp::Exception&) {
         // Fallback silently if query fails
     }
 
-    string info = "Logged in as: " + currentUserName + " (" + getRoleDisplayName();
-    if (currentRole == 'S') {
-        info += " - " + to_string(static_cast<int>(Settings::discount)) + "% Discount";
+    string header = " [WORK QUEUE]   " + to_string(bikeStats.lowBatteryCount) + " bike(s) need charging | "
+                  + to_string(bikeStats.damagedCount) + " damaged bike(s)\n";
+    if (activeRepair && !activeRepair.empty()) {
+        header += " [MY TICKET]    Ongoing Repair: Bike #" + string(activeRepair[0]["BikeID"])
+                + " (" + string(activeRepair[0]["ModelName"]) + ")\n";
+    } else {
+        header += " [MY TICKET]    No active repair ticket assigned\n";
     }
-    info += ")\n";
+    int operational = bikeStats.availableCount + bikeStats.inUseCount;
+    header += " [FLEET STATUS] " + to_string(bikeStats.availableCount) + " / " + to_string(bikeStats.totalBikes)
+            + " bikes available (" + to_string((bikeStats.totalBikes > 0) ? (operational * 100 / bikeStats.totalBikes) : 0) + "% operational)\n";
+    return header;
+}
 
-    info += getDashboardHeader(hasActiveRental, activeRentalResult);
+string UI::adminHeader() {
+    BikeDashboardStats bikeStats = Query::getBikeDashboardStats(db);
+    int attentionNeeded = bikeStats.lowBatteryCount + bikeStats.chargingCount +
+                          bikeStats.damagedCount + bikeStats.repairCount;
 
+    return " [ACTIVE RENTALS] " + to_string(bikeStats.inUseCount) + " active rental(s) on campus right now\n"
+         + " [FLEET HEALTH]   " + to_string(bikeStats.availableCount) + " Available | "
+         + to_string(attentionNeeded) + " Need Attention | " + to_string(bikeStats.totalBikes) + " Total\n"
+         + " [USER BASE]      " + to_string(Query::getUserRoleCounts(db).totalUsers) + " registered account(s)\n";
+}
+
+void UI::mainMenu() {
+    mysqlpp::StoreQueryResult activeRentalResult;
+    try {
+        activeRentalResult = Query::getActiveRentalForUser(db, currentUserID);
+    } catch (const mysqlpp::Exception&) {
+        // Fallback silently if query fails
+    }
+    bool hasActiveRental = !activeRentalResult.empty();
+
+    string info = "Logged in as: " + currentUserName + " (" + getRoleDisplayName() + ")\n"
+                + string(60, '-') + "\n";
+
+    string bikeOption = hasActiveRental ? ("Active Rental (Bike #" + string(activeRentalResult[0]["BikeID"]) + ")") : "Rent a Bike";
     int action = 0;
-    if (currentRole != 'A' && currentRole != 'E') {
-        const string options[] = {
-            "Manage Profile",
-            hasActiveRental ? ("Active Rental (Bike #" + to_string(activeBikeID) + ")") : "Rent a Bike",
-            "Rental History",
-            "Logout"
-        };
-        action = Util::selectMenu("Campus E-Bike Rental System", options, 60, info);
-        if (action == 4) action = 8;
-    } else if (currentRole == 'E') {
-        const string options[] = {
-            "Manage Profile",
-            hasActiveRental ? ("Active Rental (Bike #" + to_string(activeBikeID) + ")") : "Rent a Bike",
-            "Rental History",
-            "Bike Management",
-            "Logout"
-        };
-        action = Util::selectMenu("Campus E-Bike Rental System", options, 60, info);
-        if (action == 5) action = 8;
-    } else if (currentRole == 'A') {
-        const string options[] = {
-            "Manage Profile",
-            hasActiveRental ? ("Active Rental (Bike #" + to_string(activeBikeID) + ")") : "Rent a Bike",
-            "Rental History",
-            "Bike Management",
-            "User Management",
-            "Analytics & Reports",
-            "System Settings",
-            "Logout"
-        };
-        action = Util::selectMenu("Campus E-Bike Rental System", options, 60, info);
+    switch (currentRole) {
+        case 'E': {
+            info += staffHeader();
+            const string options[] = {
+                "Manage Profile", bikeOption, "Rental History", "Bike Management", "Logout"
+            };
+            action = Util::selectMenu("Campus E-Bike Rental System", options, 60, info);
+            if (action == 5) action = 8;
+            break;
+        }
+        case 'A': {
+            info += adminHeader();
+            const string options[] = {
+                "Manage Profile", bikeOption, "Rental History", "Bike Management",
+                "User Management", "Analytics & Reports", "System Settings", "Logout"
+            };
+            action = Util::selectMenu("Campus E-Bike Rental System", options, 60, info);
+            break;
+        }
+        default: {
+            info += riderHeader(activeRentalResult);
+            const string options[] = {
+                "Manage Profile", bikeOption, "Rental History", "Logout"
+            };
+            action = Util::selectMenu("Campus E-Bike Rental System", options, 60, info);
+            if (action == 4) action = 8;
+            break;
+        }
     }
 
     switch (action) {

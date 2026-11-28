@@ -7,51 +7,45 @@ using namespace std;
 
 BikeManagement::SelectedBike BikeManagement::selectBike(int locationID,
                                                           char state,
-                                                          const string& header,
-                                                          int* page) {
-    int localPage = 0;
-    int& currentPage = (page != nullptr) ? *page : localPage;
+                                                          const string& header) {
+    mysqlpp::StoreQueryResult result;
+    try {
+        result = Query::getBikes(db, locationID, state);
+    } catch (const mysqlpp::Exception& exception) {
+        cerr << "[ERROR] Failed to query bikes: " << exception.what() << "\n\n";
+        Util::pause();
+        return {};
+    }
 
-    while (true) {
-        mysqlpp::StoreQueryResult result;
-        try {
-            result = Query::getBikes(db, locationID, state);
-        } catch (const mysqlpp::Exception& exception) {
-            cerr << "[ERROR] Failed to query bikes: " << exception.what() << "\n\n";
-            Util::pause();
-            return {};
+    if (!result || result.empty()) {
+        if (state == 'A') {
+            cout << "No available bikes currently at this station.\n";
+        } else {
+            cout << "No bikes found matching the criteria.\n";
         }
+        Util::pause();
+        return {};
+    }
 
-        if (!result || result.empty()) {
-            if (state == 'A') {
-                cout << "No available bikes currently at this station.\n";
-            } else {
-                cout << "No bikes found matching the criteria.\n";
-            }
-            Util::pause();
-            return {};
-        }
-
-        int selectedID = Util::paginate(result, currentPage, header.empty() ? "ALL BIKES" : header, "Select Bike", (locationID > 0) ? 3 : 4);
-        if (selectedID <= 0) {
-            return {};
-        }
-        for (size_t i = 0; i < result.size(); ++i) {
-            if (static_cast<int>(result[i][0]) == selectedID) {
-                return {
-                    selectedID,
-                    string(result[i]["Model Name"]),
-                    static_cast<double>(result[i]["RawHourlyRate"])
-                };
-            }
+    int selectedID = Util::paginate(result, header.empty() ? "ALL BIKES" : header, "Select Bike", (locationID > 0) ? 3 : 4);
+    if (selectedID <= 0) {
+        return {};
+    }
+    for (size_t i = 0; i < result.size(); ++i) {
+        if (static_cast<int>(result[i][0]) == selectedID) {
+            return {
+                selectedID,
+                string(result[i]["Model Name"]),
+                static_cast<double>(result[i]["RawHourlyRate"])
+            };
         }
     }
+    return {};
 }
 
 void BikeManagement::viewSelectBike() {
-    int currentPage = 0;
     while (true) {
-        int selectedID = selectBike(0, '\0', "ALL BIKES", &currentPage).id;
+        int selectedID = selectBike().id;
         if (selectedID <= 0) {
             break;
         }
@@ -132,7 +126,7 @@ void BikeManagement::viewSelectBike() {
                     };
                     int stateChoice = Util::selectMenu("Change State - Bike #" + to_string(selectedID), stateOptions, 55,
                         "  Current State: " + getStateDisplayName(currentState) + " (" + currentState + ")\n");
-                    char newState = (stateChoice == 1) ? 'A' : (stateChoice == 2) ? 'L' : (stateChoice == 3) ? 'C' : (stateChoice == 4) ? 'D' : '\0';
+                    char newState = (stateChoice >= 1 && stateChoice <= 4) ? "ALCD"[stateChoice - 1] : '\0';
                     if (newState != '\0') {
                         try {
                             Query::updateBikeState(db, selectedID, newState);
@@ -182,7 +176,6 @@ void BikeManagement::viewSelectBike() {
 }
 
 void BikeManagement::viewDeletedBike() {
-    int currentPage = 0;
     while (true) {
         mysqlpp::StoreQueryResult result;
         try {
@@ -200,27 +193,24 @@ void BikeManagement::viewDeletedBike() {
             return;
         }
 
-        int selectedID = Util::paginate(result, currentPage, "DELETED BIKES", "Select Bike", 5);
+        int selectedID = Util::paginate(result, "DELETED BIKES", "Select Bike", 5);
         if (selectedID <= 0) {
             break;
         }
 
-        try {
-            mysqlpp::StoreQueryResult details = Query::getBikeDetails(db, selectedID);
-            if (details && !details.empty()) {
+        for (size_t i = 0; i < result.size(); ++i) {
+            if (static_cast<int>(result[i][0]) == selectedID) {
                 Util::clearScreen();
                 Util::printHeader("Deleted Bike #" + to_string(selectedID), 55, '=');
-                cout << "Model:            " << details[0]["ModelName"] << "\n";
-                cout << "Last Location:    " << details[0]["LocationName"] << "\n";
+                cout << "Model:            " << result[i]["Model Name"] << "\n";
+                cout << "Last Location:    " << result[i]["Last Location"] << "\n";
                 cout << "State:            Disposed (X)\n";
-                cout << "Deletion Date:    " << (details[0]["DeletionDate"].is_null() ? "N/A" : string(details[0]["DeletionDate"])) << "\n";
-                cout << "Deletion Reason:  " << (details[0]["DeletionReason"].is_null() ? "N/A" : string(details[0]["DeletionReason"])) << "\n";
+                cout << "Deletion Date:    " << result[i]["Deletion Date"] << "\n";
+                cout << "Deletion Reason:  " << result[i]["Deletion Reason"] << "\n";
                 Util::printDivider(55, '=');
                 Util::pause();
+                break;
             }
-        } catch (const mysqlpp::Exception& exception) {
-            cerr << "[ERROR] Query failed: " << exception.what() << "\n\n";
-            Util::pause();
         }
     }
 }

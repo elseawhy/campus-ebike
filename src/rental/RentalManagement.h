@@ -21,6 +21,7 @@ public:
         double totalPayable;
     };
 
+    static RentalCost calculateCost(long long elapsedSeconds, double hourlyRate, char role);
     RentalCost calculateCost(long long elapsedSeconds, double hourlyRate) const;
 
 private:
