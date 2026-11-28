@@ -45,8 +45,7 @@ static int renderPageTable(const mysqlpp::StoreQueryResult& result,
     Util::printDivider(totalWidth, '-');
 
     for (int row = startIndex; row < endIndex; ++row) {
-        int pageRow = row - startIndex;
-        cout << ((pageRow == selected) ? "> " : "  ");
+        cout << (((row - startIndex) == selected) ? "> " : "  ");
         for (int col = 0; col < displayCols; ++col) {
             cout << left << setw(columnWidth[col] + 2)
                  << (result[row][col].is_null() ? "-" : string(result[row][col]));

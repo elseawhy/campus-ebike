@@ -86,12 +86,12 @@ void BikeManagement::chargeBatchBikes(int stationID, const string& stationName, 
 void BikeManagement::chargeBike() {
     while (true) {
         string stationName;
-        int stationID = selectLocation(&stationName, nullptr, "Select Station to Charge Bikes");
+        int stationID = selectLocation(&stationName, nullptr, "Select Location to Charge Bikes");
         if (stationID <= 0) {
             return;
         }
 
-        // Station Charging Hub Loop
+        // Location Charging Hub Loop
         bool stationActive = true;
         while (stationActive) {
             long long lowBattery = 0;
@@ -103,7 +103,7 @@ void BikeManagement::chargeBike() {
                 cerr << "[ERROR] Failed to query counts: " << exception.what() << "\n\n";
             }
 
-            string info = "Station Location  : " + stationName + " (ID #" + to_string(stationID) + ")\n"
+            string info = "Location          : " + stationName + " (ID #" + to_string(stationID) + ")\n"
                         + "Low Battery ('L') : " + to_string(lowBattery) + " bike(s)\n"
                         + "Charging    ('C') : " + to_string(charging) + " bike(s)\n";
 
@@ -112,7 +112,7 @@ void BikeManagement::chargeBike() {
                 "Plug In ALL Low Battery Bikes",
                 "Unplug a Bike (Select from list)",
                 "Unplug ALL Full Bikes",
-                "Change Station",
+                "Change Location",
                 "Return to Bike Management"
             };
 

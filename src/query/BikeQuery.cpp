@@ -138,9 +138,11 @@ mysqlpp::StoreQueryResult Query::getBikes(Database& db, int stationID, char stat
               << "       COALESCE(r.HourlyRate, 0.00) AS RawHourlyRate ";
     }
     query << "FROM BIKE b "
-          << "JOIN MODEL m ON b.ModelID = m.ModelID "
-          << "JOIN LOCATION l ON b.LocationID = l.LocationID "
-          << "LEFT JOIN RATE_HISTORY r ON m.ModelID = r.ModelID AND r.EndDate IS NULL "
+          << "JOIN MODEL m ON b.ModelID = m.ModelID ";
+    if (stationID <= 0) {
+        query << "JOIN LOCATION l ON b.LocationID = l.LocationID ";
+    }
+    query << "LEFT JOIN RATE_HISTORY r ON m.ModelID = r.ModelID AND r.EndDate IS NULL "
           << "WHERE " << (stationID > 0 ? ("b.LocationID = " + std::to_string(stationID)) : "1 = 1") << " ";
     if (stateFilter != '\0') {
         query << "AND b.State = " << mysqlpp::quote << std::string(1, stateFilter) << " ";

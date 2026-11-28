@@ -8,17 +8,17 @@ using namespace std;
 void BikeManagement::addBike() {
     Util::clearScreen();
 
-    // 1. Select destination station (Location FIRST)
-    string stationName;
+    // 1. Select destination location (Location FIRST)
+    string locationName;
     int availableSlots = 0;
-    int stationID = selectLocation(&stationName, &availableSlots, "Add Bike(s) - Select Station");
-    if (stationID <= 0) {
+    int locationID = selectLocation(&locationName, &availableSlots, "Add Bike(s) - Select Location");
+    if (locationID <= 0) {
         return;
     }
 
     if (availableSlots <= 0) {
         Util::clearScreen();
-        cout << "[ERROR] Station '" << stationName << "' is full! Cannot add more bikes.\n\n";
+        cout << "[ERROR] Location '" << locationName << "' is full! Cannot add more bikes.\n\n";
         Util::pause();
         return;
     }
@@ -33,7 +33,7 @@ void BikeManagement::addBike() {
     // 3. Amount / Quantity (Bulk addition)
     Util::clearScreen();
     Util::printHeader("Add Bike(s) - Quantity", 60, '=');
-    cout << "Station         : " << stationName << "\n";
+    cout << "Location        : " << locationName << "\n";
     cout << "Model           : " << modelName << " (ID #" << modelID << ")\n";
     cout << "Available Slots : " << availableSlots << " bike(s)\n";
     Util::printDivider(60, '-');
@@ -44,19 +44,19 @@ void BikeManagement::addBike() {
         cout << "Add Bike cancelled.\n\n";
     } else if (quantity > availableSlots) {
         Util::clearScreen();
-        cout << "[ERROR] Cannot add " << quantity << " bike(s). Station only has "
+        cout << "[ERROR] Cannot add " << quantity << " bike(s). Location only has "
              << availableSlots << " slot(s) remaining.\n\n";
         Util::pause();
     } else {
         // 4. Insert bikes in bulk
         try {
-            int firstID = Query::insertBikes(db, modelID, stationID, quantity);
+            int firstID = Query::insertBikes(db, modelID, locationID, quantity);
 
             Util::clearScreen();
             Util::printHeader("Bikes Successfully Added", 60, '=');
             cout << "[SUCCESS] " << quantity << " new bike(s) successfully added to the fleet!\n";
             Util::printDivider(60, '-');
-            cout << "Station      : " << stationName << " (ID #" << stationID << ")\n";
+            cout << "Location     : " << locationName << " (ID #" << locationID << ")\n";
             cout << "Model        : " << modelName << " (ID #" << modelID << ")\n";
             cout << "Quantity     : " << quantity << " bike(s)\n";
             if (quantity == 1) {

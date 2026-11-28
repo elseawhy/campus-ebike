@@ -9,7 +9,6 @@ using namespace std;
 int BikeManagement::selectLocation(string* locationName, 
                                    int* availableSlots, 
                                    const string& header) {
-    string title = header.empty() ? ((currentRole == 'A') ? "LOCATIONS" : "CAMPUS LOCATIONS") : header;
     mysqlpp::StoreQueryResult result;
     try {
         result = Query::getStationsWithCounts(db);
@@ -25,7 +24,7 @@ int BikeManagement::selectLocation(string* locationName,
         return 0;
     }
 
-    int selectedID = Util::paginate(result, title, "Select Location");
+    int selectedID = Util::paginate(result, header.empty() ? ((currentRole == 'A') ? "LOCATIONS" : "CAMPUS LOCATIONS") : header, "Select Location");
     if (selectedID <= 0) {
         return 0;
     }

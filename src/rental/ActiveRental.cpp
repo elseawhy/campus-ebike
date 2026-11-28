@@ -44,7 +44,7 @@ void RentalManagement::activeRental() {
 
         string info = "Rental ID       : #" + to_string(rentalID) + "\n"
                     + "Bike ID         : #" + to_string(bikeID) + " (" + modelName + ")\n"
-                    + "Pick-up Station : " + pickUpStationName + "\n"
+                    + "Pick-up Location: " + pickUpStationName + "\n"
                     + "Start Time      : " + startTime + "\n"
                     + "Elapsed Time    : " + to_string(seconds / 3600) + "h "
                     + to_string((seconds % 3600) / 60) + "m " + to_string(seconds % 60) + "s ("
@@ -71,17 +71,17 @@ void RentalManagement::activeRental() {
                 while (true) {
                     string dropOffStationName;
                     int availableSlots = 0;
-                    int dropOffStationID = bikeManagement.selectLocation(&dropOffStationName, &availableSlots, "Return Bike - Select Drop-off Station");
+                    int dropOffStationID = bikeManagement.selectLocation(&dropOffStationName, &availableSlots, "Return Bike - Select Drop-off Location");
                     if (dropOffStationID <= 0) {
                         break; // User cancelled drop-off selection, return to ongoing rental menu
                     }
 
                     if (availableSlots <= 0) {
                         Util::clearScreen();
-                        cout << "[ERROR] Station '" << dropOffStationName << "' has no free docking slots!\n";
-                        cout << "Please return your bike to a station with available capacity.\n\n";
+                        cout << "[ERROR] Location '" << dropOffStationName << "' has no free docking slots!\n";
+                        cout << "Please return your bike to a location with available capacity.\n\n";
                         Util::pause();
-                        continue; // Loop back to select another station
+                        continue; // Loop back to select another location
                     }
 
                     // Recalculate final duration and fee up to the exact moment of return
@@ -99,7 +99,7 @@ void RentalManagement::activeRental() {
 
                     Util::clearScreen();
                     Util::printHeader("Confirm Trip Return", 60, '=');
-                    cout << "Drop-off Station : " << dropOffStationName << "\n";
+                    cout << "Drop-off Location: " << dropOffStationName << "\n";
                     cout << "Total Duration   : " << finalCost.billableMinutes << " minute(s)\n";
                     cout << "Standard Charge  : RM " << Util::formatMoney(finalCost.standardFee) << "\n";
                     if (currentRole == 'S') {
@@ -124,8 +124,8 @@ void RentalManagement::activeRental() {
                         Util::printHeader("Trip Completed - Rental Receipt", 60, '=');
                         cout << "Rental ID        : #" << rentalID << "\n";
                         cout << "Bike ID          : #" << bikeID << " (" << modelName << ")\n";
-                        cout << "Pick-up Station  : " << pickUpStationName << "\n";
-                        cout << "Drop-off Station : " << dropOffStationName << "\n";
+                        cout << "Pick-up Location : " << pickUpStationName << "\n";
+                        cout << "Drop-off Location: " << dropOffStationName << "\n";
                         cout << "Start Time       : " << startTime << "\n";
                         cout << "Total Duration   : " << finalCost.billableMinutes << " minute(s)\n";
                         Util::printDivider(60, '-');

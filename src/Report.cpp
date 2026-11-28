@@ -13,6 +13,10 @@ static string pad(string text, int width) {
     return text;
 }
 
+static int percentOf(int part, int total) {
+    return (total > 0) ? static_cast<int>((part * 100.0) / total + 0.5) : 0;
+}
+
 void Report::viewDashboard(Database& db) {
     ReportPeriod currentPeriod = ReportPeriod::ALL_TIME;
 
@@ -49,7 +53,7 @@ void Report::viewDashboard(Database& db) {
         reportInfo += "  FLEET & UTILIZATION\n";
         reportInfo += "    Active Rentals Now:      " + to_string(data.activeRentals) + " bike(s) currently on the road\n";
         reportInfo += "    Fleet Size:              " + to_string(data.totalBikes) + " bike(s) across "
-                    + to_string(data.totalStations) + " station(s) (Total Capacity: " + to_string(data.totalCapacity) + ")\n";
+                    + to_string(data.totalStations) + " location(s) (Total Capacity: " + to_string(data.totalCapacity) + ")\n";
         reportInfo += "    Fleet Status:            " + pad("Available: " + to_string(data.availableBikes), 17) + " | In Use: " + to_string(data.inUseBikes) + "\n";
         reportInfo += "                             " + pad("Charging: " + to_string(data.chargingBikes), 17) + " | Low Battery: " + to_string(data.lowBatteryBikes) + "\n";
         reportInfo += "                             " + pad("Damaged: " + to_string(data.damagedBikes), 17) + " | Under Repair: " + to_string(data.underRepairBikes) + "\n\n";
@@ -59,8 +63,7 @@ void Report::viewDashboard(Database& db) {
         if (data.popularModels.empty()) {
             reportInfo += "    (No completed rentals recorded in this period)\n";
         } else {
-            size_t maxModels = data.popularModels.size() > 5 ? 5 : data.popularModels.size();
-            for (size_t i = 0; i < maxModels; ++i) {
+            for (size_t i = 0; i < data.popularModels.size() && i < 5; ++i) {
                 reportInfo += "    " + to_string(i + 1) + ". " + pad(data.popularModels[i].modelName, 24)
                             + " " + to_string(data.popularModels[i].trips) + " trip(s) | RM "
                             + Util::formatMoney(data.popularModels[i].revenue) + " revenue\n";
@@ -69,13 +72,10 @@ void Report::viewDashboard(Database& db) {
         reportInfo += "\n";
 
         // 4. USER DEMOGRAPHICS
-        int studentPct = (data.totalUsers > 0) ? static_cast<int>((data.studentCount * 100.0) / data.totalUsers + 0.5) : 0;
-        int nonStudentPct = (data.totalUsers > 0) ? static_cast<int>((data.nonStudentCount * 100.0) / data.totalUsers + 0.5) : 0;
-
         reportInfo += "  USER DEMOGRAPHICS\n";
         reportInfo += "    Total Registered Users:  " + to_string(data.totalUsers) + "\n";
-        reportInfo += "    User Breakdown:          Students: " + to_string(data.studentCount) + " (" + to_string(studentPct) + "%)"
-                    + " | Public: " + to_string(data.nonStudentCount) + " (" + to_string(nonStudentPct) + "%)"
+        reportInfo += "    User Breakdown:          Students: " + to_string(data.studentCount) + " (" + to_string(percentOf(data.studentCount, data.totalUsers)) + "%)"
+                    + " | Public: " + to_string(data.nonStudentCount) + " (" + to_string(percentOf(data.nonStudentCount, data.totalUsers)) + "%)"
                     + " | Staff: " + to_string(data.staffCount)
                     + " | Admin: " + to_string(data.adminCount) + "\n";
 

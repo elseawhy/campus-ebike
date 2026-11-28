@@ -1,16 +1,7 @@
 #include "query/Query.h"
-#include "rental/RentalManagement.h"
-#include <algorithm>
-#include <map>
+#include "Settings.h"
 
 using namespace std;
-
-static bool comparePopularModels(const ModelTripStat& first, const ModelTripStat& second) {
-    if (first.trips != second.trips) {
-        return first.trips > second.trips;
-    }
-    return first.revenue > second.revenue;
-}
 
 ReportData Query::generateReport(Database& db, ReportPeriod period) {
     ReportData data;
@@ -43,44 +34,36 @@ ReportData Query::generateReport(Database& db, ReportPeriod period) {
     try {
         mysqlpp::Query query = db.getConnection().query();
 
-        // 1. Completed Rentals & Revenue
-        query << "SELECT r.RentalID, r.UserID, u.Role, r.StartTime, r.EndTime, "
-              << "       TIMESTAMPDIFF(SECOND, r.StartTime, r.EndTime) AS ElapsedSeconds, "
-              << "       m.ModelName, "
-              << "       COALESCE(rh.HourlyRate, 5.00) AS HourlyRate "
+        // 1. Completed Rentals & Revenue (aggregated by model in SQL)
+        double studentMultiplier = 1.0 - (Settings::discount / 100.0);
+        string billableMinutesSql = "GREATEST(1, FLOOR((TIMESTAMPDIFF(SECOND, r.StartTime, r.EndTime) + 59) / 60))";
+        query << "SELECT m.ModelName, "
+              << "       COUNT(*) AS Trips, "
+              << "       SUM(" << billableMinutesSql << ") AS TotalMinutes, "
+              << "       SUM((" << billableMinutesSql << " / 60.0) * COALESCE(rh.HourlyRate, 5.00) * "
+              << "           CASE WHEN u.Role = 'S' THEN " << studentMultiplier << " ELSE 1.0 END) AS Revenue "
               << "FROM RENTAL r "
               << "JOIN USER u ON r.UserID = u.UserID "
               << "JOIN BIKE b ON r.BikeID = b.BikeID "
               << "JOIN MODEL m ON b.ModelID = m.ModelID "
               << "LEFT JOIN RATE_HISTORY rh ON m.ModelID = rh.ModelID AND rh.EndDate IS NULL "
-              << "WHERE r.EndTime IS NOT NULL " << rentalDateFilter << ";";
+              << "WHERE r.EndTime IS NOT NULL" << rentalDateFilter << " "
+              << "GROUP BY m.ModelName "
+              << "ORDER BY Trips DESC, Revenue DESC;";
 
-        mysqlpp::StoreQueryResult rentalResult = query.store();
-
-        map<string, ModelTripStat> modelMap;
-
-        if (rentalResult) {
-            data.completedTrips = static_cast<int>(rentalResult.size());
-            for (size_t i = 0; i < rentalResult.size(); ++i) {
-                RentalManagement::RentalCost cost = RentalManagement::calculateCost(
-                    static_cast<long long>(rentalResult[i]["ElapsedSeconds"]),
-                    static_cast<double>(rentalResult[i]["HourlyRate"]),
-                    rentalResult[i]["Role"].at(0));
-                data.totalTripMinutes += cost.billableMinutes;
-                data.grossRevenue += cost.totalPayable;
-
-                string modelName = string(rentalResult[i]["ModelName"]);
-                modelMap[modelName].modelName = modelName;
-                modelMap[modelName].trips += 1;
-                modelMap[modelName].revenue += cost.totalPayable;
+        mysqlpp::StoreQueryResult modelResult = query.store();
+        if (modelResult) {
+            for (size_t i = 0; i < modelResult.size(); ++i) {
+                ModelTripStat stat;
+                stat.modelName = string(modelResult[i]["ModelName"]);
+                stat.trips = static_cast<int>(modelResult[i]["Trips"]);
+                stat.revenue = static_cast<double>(modelResult[i]["Revenue"]);
+                data.completedTrips += stat.trips;
+                data.totalTripMinutes += static_cast<int>(modelResult[i]["TotalMinutes"]);
+                data.grossRevenue += stat.revenue;
+                data.popularModels.push_back(stat);
             }
         }
-
-        // Rank popular models
-        for (auto& pair : modelMap) {
-            data.popularModels.push_back(pair.second);
-        }
-        sort(data.popularModels.begin(), data.popularModels.end(), comparePopularModels);
 
         // 2. Active Rentals & Maintenance Summary
         query.reset();

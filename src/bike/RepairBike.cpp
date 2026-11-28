@@ -102,7 +102,7 @@ void BikeManagement::repairBike() {
         } else {
             // Branch B: No ongoing repair ticket -> Select Location first
             string stationName;
-            int stationID = selectLocation(&stationName, nullptr, "Select Station with Damaged Bikes");
+            int stationID = selectLocation(&stationName, nullptr, "Select Location with Damaged Bikes");
             if (stationID <= 0) {
                 return;
             }

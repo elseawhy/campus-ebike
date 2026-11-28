@@ -15,34 +15,33 @@ void RentalManagement::rentBike() {
     while (true) {
         Util::clearScreen();
 
-        // 1. Select Pick-up Station
-        string stationName;
-        int stationID = bikeManagement.selectLocation(&stationName, nullptr, "Rent a Bike - Select Pick-up Station");
-        if (stationID <= 0) {
-            return; // Cancel at station level exits to Main Menu
+        // 1. Select Pick-up Location
+        string locationName;
+        int locationID = bikeManagement.selectLocation(&locationName, nullptr, "Rent a Bike - Select Pick-up Location");
+        if (locationID <= 0) {
+            return; // Cancel at location level exits to Main Menu
         }
 
         while (true) {
-            // 2. Select Available Bike at the Station
+            // 2. Select Available Bike at the Location
             BikeManagement::SelectedBike bike = bikeManagement.selectBike(
-                stationID, 'A', "Available Bikes at " + stationName);
+                locationID, 'A', "Available Bikes at " + locationName);
             if (bike.id <= 0) {
-                // Cancelled or no bikes available -> Step back to Station Selection
+                // Cancelled or no bikes available -> Step back to Location Selection
                 break;
             }
 
             // 3. Ride Summary & Checkout Confirmation
             Util::clearScreen();
             Util::printHeader("Rental Checkout Confirmation", 60, '=');
-            cout << "Pick-up Station : " << stationName << "\n";
+            cout << "Pick-up Location: " << locationName << "\n";
             cout << "Selected Bike   : #" << bike.id << " (" << bike.modelName << ")\n";
             cout << "Standard Rate   : RM " << Util::formatMoney(bike.hourlyRate) << " / hour\n";
 
             bool isStudent = (currentRole == 'S');
             if (isStudent) {
-                double discountedRate = Settings::applyDiscount(bike.hourlyRate, currentRole);
                 cout << "Pricing Tier    : Student (" << static_cast<int>(Settings::discount) << "% Discount Eligible!)\n";
-                cout << "Discounted Rate : RM " << Util::formatMoney(discountedRate) << " / hour\n";
+                cout << "Discounted Rate : RM " << Util::formatMoney(Settings::applyDiscount(bike.hourlyRate, currentRole)) << " / hour\n";
             } else {
                 cout << "Pricing Tier    : Standard (Non-Student)\n";
             }
@@ -52,7 +51,7 @@ void RentalManagement::rentBike() {
                 Util::clearScreen();
                 cout << "Rental checkout cancelled.\n\n";
                 Util::pause();
-                // Step back to Bike Selection at the same station
+                // Step back to Bike Selection at the same location
                 continue;
             }
 
@@ -64,7 +63,7 @@ void RentalManagement::rentBike() {
                 Util::printHeader("Rental Session Started", 60, '=');
                 cout << "Rental ID       : #" << rentalID << "\n";
                 cout << "Bike ID         : #" << bike.id << " (" << bike.modelName << ")\n";
-                cout << "Pick-up Station : " << stationName << "\n";
+                cout << "Pick-up Location: " << locationName << "\n";
                 cout << "Status          : In Use ('I')\n";
                 Util::printDivider(60, '-');
                 if (isStudent) {

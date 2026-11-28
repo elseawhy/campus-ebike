@@ -57,12 +57,10 @@ void Query::assignExistingRepair(Database& db, int repairID, int staffID, int bi
 }
 
 void Query::createNewRepair(Database& db, int staffID, int bikeID, const std::string& desc) {
-    std::string finalDesc = desc.empty() ? "Damaged bike undergoing maintenance." : desc;
-
     mysqlpp::Query query = db.getConnection().query();
     query << "INSERT INTO REPAIR (UserID, BikeID, Description, DateReported) "
           << "VALUES (" << staffID << ", " << bikeID << ", "
-          << mysqlpp::quote << finalDesc << ", NOW());";
+          << mysqlpp::quote << (desc.empty() ? "Damaged bike undergoing maintenance." : desc) << ", NOW());";
     query.execute();
 
     query.reset();

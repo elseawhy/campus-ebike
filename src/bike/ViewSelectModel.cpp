@@ -8,7 +8,6 @@ using namespace std;
 
 int BikeManagement::selectModel(string* modelName, 
                                 const string& header) {
-    string title = header.empty() ? "BIKE MODELS" : header;
     mysqlpp::StoreQueryResult result;
     try {
         result = Query::getAllModelsWithRates(db);
@@ -24,7 +23,7 @@ int BikeManagement::selectModel(string* modelName,
         return 0;
     }
 
-    int selectedID = Util::paginate(result, title, "Select Model", 4);
+    int selectedID = Util::paginate(result, header.empty() ? "BIKE MODELS" : header, "Select Model", 4);
     if (selectedID <= 0) {
         return 0;
     }
@@ -68,12 +67,11 @@ void BikeManagement::viewModel() {
 
             modelName = string(modelResult[0]["ModelName"]);
             double currentRate = static_cast<double>(modelResult[0]["HourlyRate"]);
-            string effectiveDate = modelResult[0]["StartDate"].is_null() ? "N/A" : string(modelResult[0]["StartDate"]);
 
             string info = "  Model ID:       #" + to_string(selectedID) + "\n"
                         + "  Model Name:     " + modelName + "\n"
                         + "  Current Rate:   RM " + Util::formatMoney(currentRate) + " / hour\n"
-                        + "  Effective Date: " + effectiveDate + "\n";
+                        + "  Effective Date: " + (modelResult[0]["StartDate"].is_null() ? "N/A" : string(modelResult[0]["StartDate"])) + "\n";
             if (!statusMessage.empty()) {
                 info += "  " + statusMessage + "\n";
             }

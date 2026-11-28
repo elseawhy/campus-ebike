@@ -52,15 +52,13 @@ void UserManagement::viewSelectUser() {
             char roleChar = userResult[0]["Role"].at(0);
             string username = string(userResult[0]["Username"]);
             string fullName = string(userResult[0]["Name"]);
-            string email = string(userResult[0]["Email"]);
-            string phone = string(userResult[0]["PhoneNumber"]);
 
             string info = "  User ID:        " + string(userResult[0]["UserID"]) + "\n"
                         + "  Role:           " + getRoleDisplayName(roleChar) + " (" + roleChar + ")\n"
                         + "  Full Name:      " + fullName + "\n"
                         + "  Username:       " + username + "\n"
-                        + "  Email Address:  " + email + "\n"
-                        + "  Phone Number:   " + phone + "\n"
+                        + "  Email Address:  " + string(userResult[0]["Email"]) + "\n"
+                        + "  Phone Number:   " + string(userResult[0]["PhoneNumber"]) + "\n"
                         + "  Active Rentals: " + to_string(activeRentals) + " bike(s)\n"
                         + "  Open Repairs:   " + to_string(activeRepairs) + " repair job(s)\n";
             if (!statusMessage.empty()) {
@@ -79,23 +77,27 @@ void UserManagement::viewSelectUser() {
                 case 1: {
                     // Edit user columns directly from top
                     bool editingUser = true;
+                    bool needsReload = false;
                     string editStatus = "";
+                    mysqlpp::StoreQueryResult editResult = userResult;
                     while (editingUser) {
-                        mysqlpp::StoreQueryResult editResult;
-                        try {
-                            editResult = Query::getUserDetails(db, selectedID);
-                        } catch (const mysqlpp::Exception& exception) {
-                            cerr << "[ERROR] Query failed: " << exception.what() << "\n\n";
-                            Util::pause();
-                            break;
-                        }
+                        if (needsReload) {
+                            try {
+                                editResult = Query::getUserDetails(db, selectedID);
+                            } catch (const mysqlpp::Exception& exception) {
+                                cerr << "[ERROR] Query failed: " << exception.what() << "\n\n";
+                                Util::pause();
+                                break;
+                            }
 
-                        if (!editResult || editResult.empty()) {
-                            cout << "[ERROR] User ID #" << selectedID << " does not exist.\n\n";
-                            Util::pause();
-                            userSelected = false;
-                            break;
+                            if (!editResult || editResult.empty()) {
+                                cout << "[ERROR] User ID #" << selectedID << " does not exist.\n\n";
+                                Util::pause();
+                                userSelected = false;
+                                break;
+                            }
                         }
+                        needsReload = true;
 
                         char currentRole = editResult[0]["Role"].at(0);
                         string currentUsername = string(editResult[0]["Username"]);

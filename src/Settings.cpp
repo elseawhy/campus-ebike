@@ -161,10 +161,10 @@ void Settings::manageSettings() {
             "Return to Main Menu"
         };
 
-        int choice = Util::selectMenu("System Settings", options, 72, statusMessage.empty() ? "" : ("  " + statusMessage + "\n"));
+        string promptHeader = statusMessage.empty() ? "" : ("  " + statusMessage + "\n");
         statusMessage = "";
 
-        switch (choice) {
+        switch (Util::selectMenu("System Settings", options, 72, promptHeader)) {
             case 1:
                 editDbText("Database Host", dbHost, "database host", statusMessage);
                 break;
