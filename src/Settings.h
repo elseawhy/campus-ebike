@@ -16,6 +16,9 @@ public:
     static int pageSize;
     static double discount;
 
+    // Return amount after applying the student discount for role 'S'
+    static double applyDiscount(double amount, char role);
+
     // Load from INI (with seamless migration from config.ini or legacy db.conf)
     static bool load(const std::string& filename = "settings.ini");
 

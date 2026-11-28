@@ -15,6 +15,10 @@ string Settings::dbPass = "";
 int Settings::pageSize = 10;
 double Settings::discount = 40.0;
 
+double Settings::applyDiscount(double amount, char role) {
+    return (role == 'S') ? (amount * (1.0 - (discount / 100.0))) : amount;
+}
+
 string Settings::trim(const string& str) {
     size_t first = 0;
     while (first < str.size() && (str[first] == ' ' || str[first] == '\t' || str[first] == '\r' || str[first] == '\n')) {
@@ -47,36 +51,14 @@ bool Settings::load(const string& filename) {
 
     // If settings.ini is not found, check for config.ini or legacy db.conf to migrate seamlessly
     if (!file.is_open()) {
-        if (filename != "config.ini") {
-            ifstream configIni("config.ini");
-            if (configIni.is_open()) {
-                configIni.close();
-                if (load("config.ini")) {
+        if (filename == "settings.ini") {
+            const char* legacyFiles[] = { "config.ini", "db.conf" };
+            for (const char* legacyFile : legacyFiles) {
+                if (load(legacyFile)) {
                     save(filename);
                     return true;
                 }
             }
-        }
-
-        ifstream legacyFile("db.conf");
-        if (legacyFile.is_open()) {
-            string line;
-            while (getline(legacyFile, line)) {
-                size_t eqPos = line.find('=');
-                if (eqPos == string::npos) continue;
-                string key = normalizeKey(trim(line.substr(0, eqPos)));
-                string val = trim(line.substr(eqPos + 1));
-                if (key == "dbhost" || key == "host") dbHost = val;
-                else if (key == "dbport" || key == "port") {
-                    try { dbPort = static_cast<unsigned int>(stoul(val)); } catch (...) {}
-                }
-                else if (key == "dbname" || key == "database") dbName = val;
-                else if (key == "dbuser" || key == "user" || key == "username") dbUser = val;
-                else if (key == "dbpass" || key == "pass" || key == "password") dbPass = val;
-            }
-            legacyFile.close();
-            save(filename);
-            return true;
         }
         return false;
     }
@@ -151,8 +133,8 @@ bool Settings::save(const string& filename) {
     return true;
 }
 
-static void editDbText(const string& title, const string& label, string& field, const string& promptName, string& statusMessage) {
-    Util::printHeader(title, 55, '-');
+static void editDbText(const string& label, string& field, const string& promptName, string& statusMessage) {
+    Util::printHeader("Change " + label, 55, '-');
     cout << "Current " << label << ": " << field << "\n\n";
     string newValue = Util::readLine("Enter new " + promptName + " (or press Enter to cancel): ");
     if (newValue.empty() || newValue == field) {
@@ -184,7 +166,7 @@ void Settings::manageSettings() {
 
         switch (choice) {
             case 1:
-                editDbText("Change Database Host", "Database Host", dbHost, "database host", statusMessage);
+                editDbText("Database Host", dbHost, "database host", statusMessage);
                 break;
             case 2: {
                 Util::printHeader("Change Database Port", 55, '-');
@@ -204,10 +186,10 @@ void Settings::manageSettings() {
                 break;
             }
             case 3:
-                editDbText("Change Database Name", "Database Name", dbName, "database name", statusMessage);
+                editDbText("Database Name", dbName, "database name", statusMessage);
                 break;
             case 4:
-                editDbText("Change Database Username", "Database Username", dbUser, "database username", statusMessage);
+                editDbText("Database Username", dbUser, "database username", statusMessage);
                 break;
             case 5: {
                 Util::printHeader("Change Database Password", 55, '-');

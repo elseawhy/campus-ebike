@@ -17,9 +17,9 @@ mysqlpp::Connection& Database::getConnection() {
 }
 
 bool Database::databaseConfig() {
-    if (!Settings::load("settings.ini")) {
+    if (!Settings::load()) {
         promptFirstBoot();
-        return Settings::save("settings.ini");
+        return Settings::save();
     }
     return true;
 }
