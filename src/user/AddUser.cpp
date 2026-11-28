@@ -101,11 +101,10 @@ bool UserManagement::collectAndCreateUser(Database& db, char roleChar, const str
     }
 
     try {
-        int newUserID = Query::createUser(db, name, email, username, phone, password, roleChar);
+        Query::createUser(db, name, email, username, phone, password, roleChar);
         Util::clearScreen();
         Util::printHeader("Account Created Successfully!", 55, '=');
         cout << "[SUCCESS] User '" << name << "' registered successfully!\n";
-        cout << "User ID:      #" << newUserID << "\n";
         cout << "Username:     " << username << "\n";
         cout << "Account Type: " << getRoleDisplayName(roleChar) << "\n";
         if (roleChar == 'S') {

@@ -4,7 +4,6 @@
 #include "Database.h"
 #include <mysql++.h>
 #include <string>
-#include <vector>
 
 enum class ReportPeriod {
     ALL_TIME = 1,
@@ -44,8 +43,9 @@ struct ReportData {
     int damagedBikes = 0;
     int underRepairBikes = 0;
 
-    // Most popular models
-    std::vector<ModelTripStat> popularModels;
+    // Most popular models (top 5)
+    ModelTripStat popularModels[5];
+    int popularModelCount = 0;
 
     // User demographics
     int totalUsers = 0;
@@ -93,7 +93,7 @@ public:
     static mysqlpp::StoreQueryResult getUserDetails(Database& db, int userID);
     static bool usernameExists(Database& db, const std::string& username, int excludeUserID = 0);
     static bool emailExists(Database& db, const std::string& email, int excludeUserID = 0);
-    static int createUser(Database& db, const std::string& name, const std::string& email, const std::string& username, const std::string& phone, const std::string& password, char role);
+    static void createUser(Database& db, const std::string& name, const std::string& email, const std::string& username, const std::string& phone, const std::string& password, char role);
     static void updateUserField(Database& db, int userID, const std::string& column, const std::string& value);
     static bool verifyPassword(Database& db, int userID, const std::string& password);
     static void checkUserDependencies(Database& db, int userID, int& activeRentals, int& activeRepairs);

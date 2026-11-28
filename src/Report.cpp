@@ -33,8 +33,9 @@ void Report::viewDashboard(Database& db) {
 
         // 1. FINANCIAL SUMMARY
         double margin = (data.grossRevenue > 0.0001) ? ((data.netProfit / data.grossRevenue) * 100.0) : 0.0;
-        char marginBuffer[32];
-        snprintf(marginBuffer, sizeof(marginBuffer), "%.1f", margin);
+        long long marginTenths = static_cast<long long>((margin < 0.0 ? -margin : margin) * 10.0 + 0.5);
+        string marginText = string((margin < 0.0 && marginTenths > 0) ? "-" : "+")
+                          + to_string(marginTenths / 10) + "." + to_string(marginTenths % 10);
 
         reportInfo += "  FINANCIAL SUMMARY\n";
         reportInfo += "    Gross Rental Revenue:    RM " + Util::formatMoney(data.grossRevenue)
@@ -47,7 +48,7 @@ void Report::viewDashboard(Database& db) {
         reportInfo += ")\n";
         reportInfo += "    --------------------------------------------------------------------\n";
         reportInfo += "    NET PROFIT:              RM " + Util::formatMoney(data.netProfit)
-                    + "  (Margin: " + string(margin >= 0 ? "+" : "") + string(marginBuffer) + "%)\n\n";
+                    + "  (Margin: " + marginText + "%)\n\n";
 
         // 2. FLEET & UTILIZATION
         reportInfo += "  FLEET & UTILIZATION\n";
@@ -60,10 +61,10 @@ void Report::viewDashboard(Database& db) {
 
         // 3. MOST POPULAR BIKE MODELS
         reportInfo += "  MOST POPULAR BIKE MODELS\n";
-        if (data.popularModels.empty()) {
+        if (data.popularModelCount == 0) {
             reportInfo += "    (No completed rentals recorded in this period)\n";
         } else {
-            for (size_t i = 0; i < data.popularModels.size() && i < 5; ++i) {
+            for (int i = 0; i < data.popularModelCount; ++i) {
                 reportInfo += "    " + to_string(i + 1) + ". " + pad(data.popularModels[i].modelName, 24)
                             + " " + to_string(data.popularModels[i].trips) + " trip(s) | RM "
                             + Util::formatMoney(data.popularModels[i].revenue) + " revenue\n";
