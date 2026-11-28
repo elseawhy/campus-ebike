@@ -67,100 +67,72 @@ bool Util::isInteractive() {
     return isatty(STDIN_FILENO) != 0;
 }
 
+static bool enableRawMode(termios& oldTerm) {
+    if (!isatty(STDIN_FILENO) || tcgetattr(STDIN_FILENO, &oldTerm) != 0) {
+        return false;
+    }
+    termios rawTerm = oldTerm;
+    rawTerm.c_lflag &= ~(ICANON | ECHO);
+    rawTerm.c_cc[VMIN] = 1;
+    rawTerm.c_cc[VTIME] = 0;
+    tcsetattr(STDIN_FILENO, TCSANOW, &rawTerm);
+    return true;
+}
+
 string Util::readPassword(const string& prompt) {
     if (!prompt.empty()) {
         cout << prompt << flush;
     }
 
-    if (!isatty(STDIN_FILENO)) {
+    termios oldTerm;
+    if (!enableRawMode(oldTerm)) {
         return readLine();
     }
-
-    termios oldTerminal;
-    termios newTerminal;
-    if (tcgetattr(STDIN_FILENO, &oldTerminal) != 0) {
-        return readLine();
-    }
-    newTerminal = oldTerminal;
-    newTerminal.c_lflag &= ~(ICANON | ECHO);
-    tcsetattr(STDIN_FILENO, TCSANOW, &newTerminal);
 
     string password;
     char character;
-    while (read(STDIN_FILENO, &character, 1) == 1) {
-        if (character == '\n' || character == '\r') {
-            break;
-        } else if (character == 127 || character == '\b') {
+    while (read(STDIN_FILENO, &character, 1) == 1 && character != '\n' && character != '\r') {
+        if (character == 127 || character == '\b') {
             if (!password.empty()) {
                 password.pop_back();
                 cout << "\b \b" << flush;
             }
-        } else if (character == 3) { // Ctrl+C
-            tcsetattr(STDIN_FILENO, TCSANOW, &oldTerminal);
+        } else if (character == 3 || (character == 4 && password.empty())) { // Ctrl+C or Ctrl+D on empty input
+            tcsetattr(STDIN_FILENO, TCSANOW, &oldTerm);
             exit(0);
-        } else if (character == 4) { // Ctrl+D
-            if (password.empty()) {
-                tcsetattr(STDIN_FILENO, TCSANOW, &oldTerminal);
-                exit(0);
-            }
+        } else if (character == 4) { // Ctrl+D finishes input
             break;
         } else if (static_cast<unsigned char>(character) >= 32 && static_cast<unsigned char>(character) <= 126) {
             password.push_back(character);
             cout << '*' << flush;
         }
     }
-    tcsetattr(STDIN_FILENO, TCSANOW, &oldTerminal);
+    tcsetattr(STDIN_FILENO, TCSANOW, &oldTerm);
     cout << "\n";
     return password;
 }
 
 int Util::readKey() {
-    if (!isatty(STDIN_FILENO)) {
+    termios oldTerm;
+    if (!enableRawMode(oldTerm)) {
         return 0;
     }
 
-    termios oldTerminal;
-    termios newTerminal;
-    tcgetattr(STDIN_FILENO, &oldTerminal);
-    newTerminal = oldTerminal;
-    newTerminal.c_lflag &= ~(ICANON | ECHO);
-    newTerminal.c_cc[VMIN] = 1;
-    newTerminal.c_cc[VTIME] = 0;
-    tcsetattr(STDIN_FILENO, TCSANOW, &newTerminal);
+    char key[3] = {0, 0, 0};
+    ssize_t bytesRead = read(STDIN_FILENO, key, sizeof(key));
+    tcsetattr(STDIN_FILENO, TCSANOW, &oldTerm);
 
-    char input = 0;
-    if (read(STDIN_FILENO, &input, 1) != 1) {
-        tcsetattr(STDIN_FILENO, TCSANOW, &oldTerminal);
+    if (bytesRead == 3 && key[0] == 27 && key[1] == '[') {
+        if (key[2] == 'A') return KEY_UP;
+        if (key[2] == 'B') return KEY_DOWN;
+        if (key[2] == 'C') return KEY_RIGHT;
+        if (key[2] == 'D') return KEY_LEFT;
         return 0;
     }
-
-    int result = 0;
-
-    if (input == '\n' || input == '\r') {
-        result = KEY_ENTER;
-    } else if (input == 3) { // Ctrl+C
-        tcsetattr(STDIN_FILENO, TCSANOW, &oldTerminal);
-        exit(0);
-    } else if (input == 27) { // Escape or Arrow key sequence
-        newTerminal.c_cc[VMIN] = 0;
-        newTerminal.c_cc[VTIME] = 1;
-        tcsetattr(STDIN_FILENO, TCSANOW, &newTerminal);
-
-        char sequence[2] = {0, 0};
-        if (read(STDIN_FILENO, &sequence[0], 1) == 1 && sequence[0] == '[') {
-            if (read(STDIN_FILENO, &sequence[1], 1) == 1) {
-                if (sequence[1] == 'A') result = KEY_UP;
-                else if (sequence[1] == 'B') result = KEY_DOWN;
-                else if (sequence[1] == 'C') result = KEY_RIGHT;
-                else if (sequence[1] == 'D') result = KEY_LEFT;
-            }
-        } else {
-            result = KEY_ESCAPE;
-        }
-    }
-
-    tcsetattr(STDIN_FILENO, TCSANOW, &oldTerminal);
-    return result;
+    if (bytesRead == 1 && (key[0] == '\n' || key[0] == '\r')) return KEY_ENTER;
+    if (bytesRead == 1 && key[0] == 27) return KEY_ESCAPE;
+    if (bytesRead == 1 && key[0] == 3) exit(0); // Ctrl+C
+    return 0;
 }
 #endif
 
@@ -200,9 +172,8 @@ void Util::printHeader(const string& title, int width, char ch) {
     int titleLen = title.length();
     int padding = (width > titleLen + 2) ? (width - titleLen - 2) : 0;
     int leftPad = padding / 2;
-    int rightPad = padding - leftPad;
 
-    cout << string(leftPad, ch) << " " << title << " " << string(rightPad, ch) << "\n";
+    cout << string(leftPad, ch) << " " << title << " " << string(padding - leftPad, ch) << "\n";
 }
 
 string Util::formatMoney(double amount) {
