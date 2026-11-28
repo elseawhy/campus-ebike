@@ -21,13 +21,13 @@ private:
     bool connected;
 
     // Config method
-    bool databaseConfig();
+    bool databaseConfig(bool& isFirstSetup);
     void promptFirstBoot();
 
     // Schema and initialization
     bool connectToServer();
     bool createTablesIfNotExist();
-    bool seedDefaultAdmin();
+    bool seedDefaultAdmin(bool& isFirstSetup);
 };
 
 #endif

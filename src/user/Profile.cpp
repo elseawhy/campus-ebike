@@ -113,7 +113,7 @@ void UserManagement::manageProfile(Database& db, int userID, string& currentUser
                 break;
             case 5: {
                 Util::printHeader("Change Password", 55, '-');
-                string currentPassword = Util::readLine("Enter Current Password (or 0 to cancel): ");
+                string currentPassword = Util::readPassword("Enter Current Password (or 0 to cancel): ");
                 if (currentPassword.empty() || currentPassword == "0") {
                     statusMessage = "Password change cancelled.";
                     break;
@@ -133,7 +133,7 @@ void UserManagement::manageProfile(Database& db, int userID, string& currentUser
                     break;
                 }
 
-                string newPassword = Util::readLine("Enter New Password (or 0 to cancel): ");
+                string newPassword = Util::readPassword("Enter New Password (or 0 to cancel): ");
                 if (newPassword.empty() || newPassword == "0") {
                     statusMessage = "Password change cancelled.";
                     break;
@@ -144,7 +144,7 @@ void UserManagement::manageProfile(Database& db, int userID, string& currentUser
                     break;
                 }
 
-                if (newPassword != Util::readLine("Confirm New Password: ")) {
+                if (newPassword != Util::readPassword("Confirm New Password: ")) {
                     Util::clearScreen();
                     cout << "[ERROR] Passwords do not match. Change cancelled.\n\n";
                     Util::pause();

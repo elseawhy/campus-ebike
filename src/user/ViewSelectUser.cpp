@@ -174,10 +174,10 @@ void UserManagement::viewSelectUser() {
                                 break;
                             case 6: {
                                 Util::printHeader("Reset Password for " + currentUsername, 55, '-');
-                                string newPassword = Util::readLine("Enter new password (or 0 to cancel): ");
+                                string newPassword = Util::readPassword("Enter new password (or 0 to cancel): ");
                                 if (newPassword.empty() || newPassword == "0") {
                                     editStatus = "Password reset cancelled.";
-                                } else if (newPassword != Util::readLine("Confirm new password: ")) {
+                                } else if (newPassword != Util::readPassword("Confirm new password: ")) {
                                     Util::clearScreen();
                                     cout << "[ERROR] Passwords do not match. Reset cancelled.\n\n";
                                     Util::pause();

@@ -17,8 +17,9 @@ mysqlpp::Connection& Database::getConnection() {
     return conn;
 }
 
-bool Database::databaseConfig() {
+bool Database::databaseConfig(bool& isFirstSetup) {
     if (!Settings::load()) {
+        isFirstSetup = true;
         promptFirstBoot();
         return Settings::save();
     }
@@ -46,7 +47,7 @@ void Database::promptFirstBoot() {
     input = Util::readLine("Database User [root]: ");
     if (!input.empty()) Settings::dbUser = input;
 
-    Settings::dbPass = Util::readLine("Database Password: ");
+    Settings::dbPass = Util::readPassword("Database Password: ");
 
     cout << "=====================================================\n\n";
 }
@@ -163,11 +164,12 @@ bool Database::createTablesIfNotExist() {
     }
 }
 
-bool Database::seedDefaultAdmin() {
+bool Database::seedDefaultAdmin(bool& isFirstSetup) {
     try {
         mysqlpp::StoreQueryResult result = conn.query("SELECT COUNT(*) AS total FROM USER;").store();
 
         if (result && !result.empty() && static_cast<long long>(result[0]["total"]) == 0) {
+            isFirstSetup = true;
             cout << "Empty user table detected. Creating initial Admin account...\n";
             conn.query(R"(
                 INSERT INTO USER (Name, Email, Username, PhoneNumber, Password, Role)
@@ -183,8 +185,10 @@ bool Database::seedDefaultAdmin() {
 }
 
 bool Database::init() {
+    bool isFirstSetup = false;
+
     // 1. Manage database configuration
-    if (!databaseConfig()) {
+    if (!databaseConfig(isFirstSetup)) {
         return false;
     }
 
@@ -199,9 +203,12 @@ bool Database::init() {
     }
 
     // 4. Seed initial admin account
-    seedDefaultAdmin();
+    seedDefaultAdmin(isFirstSetup);
 
     connected = true;
     cout << "[SUCCESS] Database ready!\n\n";
+    if (isFirstSetup) {
+        Util::pause();
+    }
     return true;
 }

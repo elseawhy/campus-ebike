@@ -181,7 +181,7 @@ void Settings::manageSettings() {
                 Util::printHeader("Change Database Password", 55, '-');
                 cout << "Current Database Password: " << (dbPass.empty() ? "(not set)" : "********") << "\n\n";
                 cout << "(Enter new password, type 'CLEAR' to unset, or 0 to cancel)\n";
-                string newPass = Util::readLine("Enter new password: ");
+                string newPass = Util::readPassword("Enter new password: ");
                 if (newPass == "0" || newPass.empty()) {
                     statusMessage = "No changes made.";
                 } else if (newPass == "CLEAR") {

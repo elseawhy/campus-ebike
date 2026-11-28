@@ -5,9 +5,9 @@
 
 using namespace std;
 
-static bool promptRequiredField(const string& prompt, const string& fieldLabel, string& outValue) {
+static bool promptRequiredField(const string& prompt, const string& fieldLabel, string& outValue, bool isPassword = false) {
     while (true) {
-        outValue = Util::readLine(prompt);
+        outValue = isPassword ? Util::readPassword(prompt) : Util::readLine(prompt);
         if (outValue == "0") {
             Util::clearScreen();
             cout << "Registration cancelled.\n\n";
@@ -77,10 +77,10 @@ bool UserManagement::collectAndCreateUser(Database& db, char roleChar, const str
         password = "student123";
     } else {
         while (true) {
-            if (!promptRequiredField("Enter Password (or 0 to cancel): ", "Password", password)) {
+            if (!promptRequiredField("Enter Password (or 0 to cancel): ", "Password", password, true)) {
                 return false;
             }
-            string confirmPassword = Util::readLine("Confirm Password (or 0 to cancel): ");
+            string confirmPassword = Util::readPassword("Confirm Password (or 0 to cancel): ");
             if (confirmPassword == "0") {
                 Util::clearScreen();
                 cout << "Registration cancelled.\n\n";
