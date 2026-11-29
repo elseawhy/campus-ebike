@@ -1,14 +1,19 @@
 #include "query/Query.h"
 
+static std::string saltedHash(const std::string& param) {
+    return "(SELECT CONCAT(salt, ':', SHA2(CONCAT(salt, " + param + "), 256)) FROM (SELECT LOWER(HEX(RANDOM_BYTES(16))) AS salt) t)";
+}
+static const char* passwordMatch =
+    "Password = CONCAT(SUBSTRING_INDEX(Password, ':', 1), ':', SHA2(CONCAT(SUBSTRING_INDEX(Password, ':', 1), %1q), 256))";
+
 // Look up user credentials and any soft-deletion ban metadata for login validation
 mysqlpp::StoreQueryResult Query::authenticate(Database& db, const std::string& username, const std::string& password) {
-    mysqlpp::Query query = db.getConnection().query(R"(
+    mysqlpp::Query query = db.getConnection().query(std::string(R"(
         SELECT UserID, Name, Username, Role,
                DATE_FORMAT(DeletionDate, '%%Y-%%m-%%d %%H:%%i') AS DeletionDate,
                DeletionReason
         FROM USER
-        WHERE Username = %0q AND Password = %1q;
-    )");
+        WHERE Username = %0q AND )") + passwordMatch + ";");
     query.parse();
     return query.store(username, password);
 }
@@ -63,12 +68,11 @@ bool Query::emailExists(Database& db, const std::string& email, int excludeUserI
     return userFieldExists(db, "Email", email, excludeUserID);
 }
 
-// Insert a new user account record
+// Insert a new user account record with a per-user salted SHA-256 hash
 void Query::createUser(Database& db, const std::string& name, const std::string& email, const std::string& username, const std::string& phone, const std::string& password, char role) {
-    mysqlpp::Query query = db.getConnection().query(R"(
-        INSERT INTO USER (Name, Email, Username, PhoneNumber, Password, Role)
-        VALUES (%0q, %1q, %2q, %3q, %4q, %5q);
-    )");
+    mysqlpp::Query query = db.getConnection().query(
+        "INSERT INTO USER (Name, Email, Username, PhoneNumber, Password, Role) "
+        "VALUES (%0q, %1q, %2q, %3q, " + saltedHash("%4q") + ", %5q);");
     query.parse();
     query.execute(name, email, username, phone, password, role);
 }
@@ -76,15 +80,15 @@ void Query::createUser(Database& db, const std::string& name, const std::string&
 // Update a single profile/password column for the specified user
 void Query::updateUserField(Database& db, int userID, const std::string& column, const std::string& value) {
     mysqlpp::Query query = db.getConnection().query(
-        "UPDATE USER SET " + column + " = %0q WHERE UserID = %1;");
+        "UPDATE USER SET " + column + " = " + (column == "Password" ? saltedHash("%0q") : "%0q") + " WHERE UserID = %1;");
     query.parse();
     query.execute(value, userID);
 }
 
-// Verify whether the given password matches the user's stored password
+// Verify whether the given password matches the user's stored salted SHA-256 hash
 bool Query::verifyPassword(Database& db, int userID, const std::string& password) {
     mysqlpp::Query query = db.getConnection().query(
-        "SELECT UserID FROM USER WHERE UserID = %0 AND Password = %1q;");
+        std::string("SELECT UserID FROM USER WHERE UserID = %0 AND ") + passwordMatch + ";");
     query.parse();
     return !query.store(userID, password).empty();
 }

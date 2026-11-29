@@ -177,6 +177,11 @@ bool Database::seedDefaultAdmin(bool& isFirstSetup) {
             )").execute();
             cout << "[INFO] Default Admin created (Username: admin, Password: admin123, Role: A)\n";
         }
+        // Hash any remaining plaintext passwords with a per-user random salt ('salt:sha256')
+        conn.query(
+            "UPDATE USER u JOIN (SELECT UserID, LOWER(HEX(RANDOM_BYTES(16))) AS salt FROM USER WHERE Password NOT LIKE '%:%') s "
+            "ON u.UserID = s.UserID SET u.Password = CONCAT(s.salt, ':', SHA2(CONCAT(s.salt, u.Password), 256));"
+        ).execute();
         return true;
     } catch (const mysqlpp::Exception& exception) {
         cerr << "[ERROR] Seed check failed: " << exception.what() << "\n";
