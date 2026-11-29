@@ -13,13 +13,8 @@ int main() {
     }
 
     UI app(db);
-
     while (true) {
-        if (!app.isLoggedIn()) {
-            app.authMenu();
-        } else {
-            app.mainMenu();
-        }
+        app.isLoggedIn() ? app.mainMenu() : app.authMenu();
     }
     return 0;
 }

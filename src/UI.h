@@ -4,8 +4,6 @@
 #include "Database.h"
 #include <string>
 
-using namespace std;
-
 class UI {
 public:
     UI(Database& db);
@@ -19,7 +17,7 @@ private:
     bool loggedIn;
     int currentUserID;
     char currentRole; // 'S', 'N', 'E', 'A'
-    string currentUserName;
+    std::string currentUserName;
 
     void login();
     void logout();

@@ -8,6 +8,8 @@
 #include "util/Util.h"
 #include <iostream>
 
+using namespace std;
+
 UI::UI(Database& db)
     : db(db), loggedIn(false), currentUserID(-1), currentRole('\0') {}
 
@@ -19,37 +21,25 @@ void UI::logout() {
     loggedIn = false;
     currentUserID = -1;
     currentRole = '\0';
-    currentUserName = "";
+    currentUserName.clear();
     Util::clearScreen();
     cout << "You have been logged out.\n\n";
 }
 
 void UI::authMenu() {
-    const string options[] = {
-        "Login",
-        "Register",
-        "Exit"
-    };
+    const string options[] = { "Login", "Register", "Exit" };
 
     switch (Util::selectMenu("Campus E-Bike Rental System", options, 50)) {
-        case 1:
-            login();
-            break;
-        case 2:
-            UserManagement::registerAccount(db);
-            break;
+        case 1: login(); break;
+        case 2: UserManagement::registerAccount(db); break;
         case 3:
             cout << "Exiting the program. Goodbye!\n";
             exit(0);
-        default:
-            break;
     }
 }
 
 void UI::login() {
-    int attempts = 0;
-
-    while (attempts < 3) {
+    for (int attempts = 0; attempts < 3; ++attempts) {
         Util::clearScreen();
         Util::printHeader("User Login", 50, '-');
 
@@ -74,15 +64,14 @@ void UI::login() {
         try {
             mysqlpp::StoreQueryResult result = Query::authenticate(db, username, password);
 
-            if (result && !result.empty()) {
+            if (!result.empty()) {
                 if (!result[0]["DeletionDate"].is_null()) {
                     Util::clearScreen();
                     Util::printHeader("Account Deactivated", 55, '=');
-                    cout << "[ERROR] This account has been deactivated.\n";
-                    cout << "Reason : "
+                    cout << "[ERROR] This account has been deactivated.\n"
+                         << "Reason : "
                          << (result[0]["DeletionReason"].is_null() ? "No reason provided" : string(result[0]["DeletionReason"]))
-                         << "\n";
-                    cout << "Date   : " << result[0]["DeletionDate"] << "\n\n";
+                         << "\nDate   : " << result[0]["DeletionDate"] << "\n\n";
                     Util::printDivider(55, '=');
                     Util::pause();
                     return;
@@ -90,23 +79,18 @@ void UI::login() {
 
                 currentUserID   = result[0]["UserID"];
                 currentUserName = string(result[0]["Name"]);
-                currentRole     = result[0]["Role"].at(0); // 'S', 'N', 'E', or 'A'
+                currentRole     = result[0]["Role"].at(0);
                 loggedIn        = true;
 
                 Util::clearScreen();
                 return;
-            } else {
-                attempts++;
-                Util::clearScreen();
-                if (attempts < 3) {
-                    cout << "[ERROR] Invalid username or password. " << (3 - attempts) << " attempt(s) remaining.\n\n";
-                    Util::pause();
-                } else {
-                    cout << "[ERROR] Maximum login attempts reached. Returning to main menu.\n\n";
-                    Util::pause();
-                    return;
-                }
             }
+
+            Util::clearScreen();
+            cout << (attempts + 1 < 3
+                ? "[ERROR] Invalid username or password. " + to_string(2 - attempts) + " attempt(s) remaining.\n\n"
+                : "[ERROR] Maximum login attempts reached. Returning to main menu.\n\n");
+            Util::pause();
         } catch (const mysqlpp::Exception& exception) {
             cerr << "[ERROR] Database query error: " << exception.what() << "\n\n";
             Util::pause();
@@ -154,7 +138,7 @@ string UI::staffHeader() {
 
     string header = " [WORK QUEUE]   " + to_string(bikeStats.lowBatteryCount) + " bike(s) need charging | "
                   + to_string(bikeStats.damagedCount) + " damaged bike(s)\n";
-    if (activeRepair && !activeRepair.empty()) {
+    if (!activeRepair.empty()) {
         header += " [MY TICKET]    Ongoing Repair: Bike #" + string(activeRepair[0]["BikeID"])
                 + " (" + string(activeRepair[0]["ModelName"]) + ")\n";
     } else {
@@ -168,7 +152,7 @@ string UI::staffHeader() {
 }
 
 string UI::adminHeader() {
-    BikeDashboardStats bikeStats = Query::getBikeDashboardStats(db);
+    BikeDashboardStats bikeStats = Query::getBikeDashboardStats(db, true);
     int attentionNeeded = bikeStats.lowBatteryCount + bikeStats.chargingCount +
                           bikeStats.damagedCount + bikeStats.repairCount;
 
@@ -182,9 +166,7 @@ void UI::mainMenu() {
     mysqlpp::StoreQueryResult activeRentalResult;
     try {
         activeRentalResult = Query::getActiveRentalForUser(db, currentUserID);
-    } catch (const mysqlpp::Exception&) {
-        // Fallback silently if query fails
-    }
+    } catch (const mysqlpp::Exception&) {}
     bool hasActiveRental = !activeRentalResult.empty();
 
     string info = "Logged in as: " + currentUserName + " (" + UserManagement::getRoleDisplayName(currentRole) + ")\n"
@@ -198,8 +180,8 @@ void UI::mainMenu() {
             const string options[] = {
                 "Manage Profile", bikeOption, "Rental History", "Bike Management", "Logout"
             };
-            action = Util::selectMenu("Campus E-Bike Rental System", options, 60, info);
-            if (action == 5) action = 9;
+            const int staffActions[] = {0, 1, 2, 3, 4, 9};
+            action = staffActions[Util::selectMenu("Campus E-Bike Rental System", options, 60, info)];
             break;
         }
         case 'A': {
@@ -216,45 +198,26 @@ void UI::mainMenu() {
             const string options[] = {
                 "Manage Profile", bikeOption, "Rental History", "Logout"
             };
-            action = Util::selectMenu("Campus E-Bike Rental System", options, 60, info);
-            if (action == 4) action = 9;
+            const int riderActions[] = {0, 1, 2, 3, 9};
+            action = riderActions[Util::selectMenu("Campus E-Bike Rental System", options, 60, info)];
             break;
         }
     }
 
     switch (action) {
-        case 1:
-            UserManagement::manageProfile(db, currentUserID, currentUserName);
-            break;
+        case 1: UserManagement::manageProfile(db, currentUserID, currentUserName); break;
         case 2: {
             RentalManagement rentalManagement(db, currentUserID, currentRole);
-            if (hasActiveRental) {
-                rentalManagement.activeRental();
-            } else {
-                rentalManagement.rentBike();
-            }
+            if (hasActiveRental) rentalManagement.activeRental(activeRentalResult);
+            else rentalManagement.rentBike();
             break;
         }
-        case 3:
-            RentalManagement(db, currentUserID, currentRole).rentalHistory();
-            break;
-        case 4:
-            BikeManagement(db, currentUserID, currentRole).menu();
-            break;
-        case 5:
-            UserManagement(db, currentUserID).menu();
-            break;
-        case 6:
-            RentalManagement(db, currentUserID, currentRole).menu();
-            break;
-        case 7:
-            Report::viewDashboard(db);
-            break;
-        case 8:
-            Settings::manageSettings();
-            break;
-        case 9:
-            logout();
-            return;
+        case 3: RentalManagement(db, currentUserID, currentRole).rentalHistory(); break;
+        case 4: BikeManagement(db, currentUserID, currentRole).menu(); break;
+        case 5: UserManagement(db, currentUserID).menu(); break;
+        case 6: RentalManagement(db, currentUserID, currentRole).menu(); break;
+        case 7: Report::viewDashboard(db); break;
+        case 8: Settings::manageSettings(); break;
+        case 9: logout(); break;
     }
 }

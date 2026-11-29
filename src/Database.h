@@ -2,15 +2,9 @@
 #define DATABASE_H
 
 #include <mysql++/mysql++.h>
-#include <string>
-
-using namespace std;
 
 class Database {
 public:
-    Database();
-    ~Database();
-
     // Single entry point: checks config, connects, and initializes tables
     bool init();
 
@@ -18,7 +12,6 @@ public:
 
 private:
     mysqlpp::Connection conn;
-    bool connected;
 
     // Config method
     bool databaseConfig(bool& isFirstSetup);

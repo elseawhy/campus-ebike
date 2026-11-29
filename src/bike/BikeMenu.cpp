@@ -8,11 +8,7 @@ BikeManagement::BikeManagement(Database& db, int userID, char role)
     : db(db), currentUserID(userID), currentRole(role) {}
 
 static string formatCell(const string& label, int count, int width = 26) {
-    string text = "- " + label + ": " + to_string(count) + (count == 1 ? " bike" : " bikes");
-    if (static_cast<int>(text.length()) < width) {
-        text += string(width - text.length(), ' ');
-    }
-    return text;
+    return Util::padRight("- " + label + ": " + to_string(count) + (count == 1 ? " bike" : " bikes"), width);
 }
 
 void BikeManagement::menu() {
@@ -35,95 +31,63 @@ void BikeManagement::menu() {
         int activeBikeID = 0;
         try {
             mysqlpp::StoreQueryResult activeRepair = Query::getActiveRepairForStaff(db, currentUserID);
-            if (activeRepair && !activeRepair.empty()) {
+            if (!activeRepair.empty()) {
                 hasActiveRepair = true;
                 activeBikeID = static_cast<int>(activeRepair[0]["BikeID"]);
             }
-        } catch (const mysqlpp::Exception&) {
-            // Silently fallback if query fails
-        }
+        } catch (const mysqlpp::Exception&) {}
 
         if (hasActiveRepair) {
             info += " Notice: You have an ongoing repair ticket for Bike #" + to_string(activeBikeID) + "!\n";
-        } else if (stats.lowBatteryCount > 0 && stats.damagedCount > 0) {
-            info += " Notice: " + to_string(stats.lowBatteryCount) + " bike(s) need charging | "
-                 + to_string(stats.damagedCount) + " damaged bike(s) awaiting repair!\n";
-        } else if (stats.lowBatteryCount > 0) {
-            info += " Notice: " + to_string(stats.lowBatteryCount) + " bike(s) need charging!\n";
-        } else if (stats.damagedCount > 0) {
-            info += " Notice: " + to_string(stats.damagedCount) + " damaged bike(s) awaiting repair!\n";
+        } else if (stats.lowBatteryCount > 0 || stats.damagedCount > 0) {
+            info += " Notice: ";
+            if (stats.lowBatteryCount > 0) {
+                info += to_string(stats.lowBatteryCount) + " bike(s) need charging";
+                if (stats.damagedCount > 0) info += " | ";
+            }
+            if (stats.damagedCount > 0) {
+                info += to_string(stats.damagedCount) + " damaged bike(s) awaiting repair";
+            }
+            info += "!\n";
         } else if (stats.totalBikes == 0) {
             info += " Notice: No bikes currently in the system. Select 'Add Bike' below to add bikes.\n";
         } else {
             info += " Notice: All bikes are charged and operational.\n";
         }
 
+        string repairLabel = hasActiveRepair ? ("Active Repair (Bike #" + to_string(activeBikeID) + ")") : "Repair Bike";
         int action = 0;
         if (currentRole == 'A') {
             const string options[] = {
-                "View & Select Bike",
-                "Charge Bike",
-                hasActiveRepair ? ("Active Repair (Bike #" + to_string(activeBikeID) + ")") : "Repair Bike",
-                "Add Bike",
-                "View Deleted Bike",
-                "View & Update Model",
-                "Add Model",
-                "View & Update Location",
-                "Add Location",
-                "Return to Main Menu"
+                "View & Select Bike", "Charge Bike", repairLabel, "Add Bike", "View Deleted Bike",
+                "View & Update Model", "Add Model", "View & Update Location", "Add Location", "Return to Main Menu"
             };
             action = Util::selectMenu("Bike Management", options, 75, info);
         } else {
             const string options[] = {
-                "View & Select Bike",
-                "Charge Bike",
-                hasActiveRepair ? ("Active Repair (Bike #" + to_string(activeBikeID) + ")") : "Repair Bike",
-                "Add Bike",
-                "View Bike Models",
-                "View Locations",
-                "Return to Main Menu"
+                "View & Select Bike", "Charge Bike", repairLabel, "Add Bike",
+                "View Bike Models", "View Locations", "Return to Main Menu"
             };
-            action = Util::selectMenu("Bike Management", options, 75, info);
-            if (action == 5) action = 6;
-            else if (action == 6) action = 8;
-            else if (action == 7) action = 10;
+            const int staffActions[] = {0, 1, 2, 3, 4, 6, 8, 10};
+            action = staffActions[Util::selectMenu("Bike Management", options, 75, info)];
         }
 
         switch (action) {
-            case 1:
-                viewSelectBike();
-                break;
-            case 2:
-                chargeBike();
-                break;
-            case 3:
-                repairBike();
-                break;
-            case 4:
-                addBike();
-                break;
-            case 5:
-                viewDeletedBike();
-                break;
-            case 6:
-                viewModel();
-                break;
-            case 7:
-                addModel();
-                break;
-            case 8:
-                viewLocation();
-                break;
-            case 9:
-                addLocation();
-                break;
-            case 10:
-                return;
+            case 1: viewSelectBike(); break;
+            case 2: chargeBike(); break;
+            case 3: repairBike(); break;
+            case 4: addBike(); break;
+            case 5: viewDeletedBike(); break;
+            case 6: viewModel(); break;
+            case 7: addModel(); break;
+            case 8: viewLocation(); break;
+            case 9: addLocation(); break;
+            case 10: return;
         }
     }
 }
 
-string BikeManagement::getStateDisplayName(char state) const {
+string BikeManagement::getStateDisplayName(char state) {
     switch (state) {
         case 'A': return "Available";
         case 'I': return "In Use";

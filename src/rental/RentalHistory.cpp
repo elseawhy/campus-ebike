@@ -20,23 +20,15 @@ static void displayRentalReceipt(const mysqlpp::Row& row, bool showRider) {
         cout << "Rider            : " << row["RiderName"] << " (" << row["RiderUsername"]
              << " - " << UserManagement::getRoleDisplayName(riderRole) << ")\n";
     }
-    cout << "Bike             : #" << row["RawBikeID"] << " (" << row["RawModelName"] << ")\n";
-    cout << "Status           : " << (isActive ? "Active (Ongoing)" : "Completed") << "\n";
-    cout << "Start Time       : " << row["FullStartTime"] << "\n";
-    cout << "End Time         : " << (isActive ? "-" : string(row["FullEndTime"])) << "\n";
-    cout << "Duration         : " << (elapsedSeconds / 3600) << "h "
-         << ((elapsedSeconds % 3600) / 60) << "m " << (elapsedSeconds % 60) << "s ("
+    cout << "Bike             : #" << row["RawBikeID"] << " (" << row["RawModelName"] << ")\n"
+         << "Status           : " << (isActive ? "Active (Ongoing)" : "Completed") << "\n"
+         << "Start Time       : " << row["FullStartTime"] << "\n"
+         << "End Time         : " << (isActive ? "-" : string(row["FullEndTime"])) << "\n"
+         << "Duration         : " << Util::formatDuration(elapsedSeconds) << " ("
          << cost.billableMinutes << " min billable)\n";
     Util::printDivider(60, '-');
-    cout << "Standard Rate    : RM " << Util::formatMoney(hourlyRate) << " / hour\n";
-    cout << "Standard Charge  : RM " << Util::formatMoney(cost.standardFee) << "\n";
-    if (riderRole == 'S') {
-        cout << "Student Discount : -RM " << Util::formatMoney(cost.discount)
-             << " (" << static_cast<int>(Settings::discount) << "% off)\n";
-    }
-    Util::printDivider(60, '-');
-    cout << (isActive ? "CURRENT ESTIMATE : RM " : "TOTAL PAID       : RM ")
-         << Util::formatMoney(cost.totalPayable) << "\n";
+    cout << RentalManagement::formatCostBreakdown(
+        hourlyRate, cost, riderRole, isActive ? "CURRENT ESTIMATE " : "TOTAL PAID       ");
     Util::printDivider(60, '=');
     Util::pause();
 }
@@ -58,7 +50,7 @@ static void browseRentals(Database& db,
             return;
         }
 
-        if (!result || result.empty()) {
+        if (result.empty()) {
             Util::clearScreen();
             Util::printHeader(emptyHeader, 55, '=');
             cout << "\n" << emptyMessage << "\n\n";
@@ -67,17 +59,11 @@ static void browseRentals(Database& db,
             return;
         }
 
-        int selectedRentalID = Util::paginate(result, tableTitle, "View Receipt", 6);
-        if (selectedRentalID <= 0) {
+        int rowIndex = -1;
+        if (Util::paginate(result, tableTitle, "View Receipt", 6, &rowIndex) <= 0 || rowIndex < 0) {
             return;
         }
-
-        for (size_t index = 0; index < result.size(); ++index) {
-            if (static_cast<int>(result[index][0]) == selectedRentalID) {
-                displayRentalReceipt(result[index], showRider);
-                break;
-            }
-        }
+        displayRentalReceipt(result[rowIndex], showRider);
     }
 }
 
@@ -96,7 +82,7 @@ void RentalManagement::manageActiveRentals() {
             return;
         }
 
-        if (!result || result.empty()) {
+        if (result.empty()) {
             Util::clearScreen();
             Util::printHeader("Active Rentals", 55, '=');
             cout << "\nNo active rentals on campus right now.\n\n";
@@ -105,23 +91,13 @@ void RentalManagement::manageActiveRentals() {
             return;
         }
 
-        int selectedRentalID = Util::paginate(result, "ACTIVE RENTALS", "Manage Rental", 6);
-        if (selectedRentalID <= 0) {
+        int rowIndex = -1;
+        int selectedRentalID = Util::paginate(result, "ACTIVE RENTALS", "Manage Rental", 6, &rowIndex);
+        if (selectedRentalID <= 0 || rowIndex < 0) {
             return;
         }
 
-        int foundIndex = -1;
-        for (size_t index = 0; index < result.size(); ++index) {
-            if (static_cast<int>(result[index][0]) == selectedRentalID) {
-                foundIndex = static_cast<int>(index);
-                break;
-            }
-        }
-        if (foundIndex < 0) {
-            continue;
-        }
-
-        const mysqlpp::Row& row = result[foundIndex];
+        const mysqlpp::Row& row = result[rowIndex];
         int riderUserID = static_cast<int>(row["RawUserID"]);
         string riderName = string(row["RiderName"]);
         string riderUsername = string(row["RiderUsername"]);
@@ -136,8 +112,8 @@ void RentalManagement::manageActiveRentals() {
                     + "  Bike            : #" + to_string(bikeID) + " (" + modelName + ")\n"
                     + "  Last Location   : " + string(row["CurrentLocation"]) + "\n"
                     + "  Start Time      : " + string(row["FullStartTime"]) + "\n"
-                    + "  Elapsed Time    : " + to_string(elapsedSeconds / 3600) + "h "
-                    + to_string((elapsedSeconds % 3600) / 60) + "m (" + to_string(cost.billableMinutes) + " min billable)\n"
+                    + "  Elapsed Time    : " + Util::formatDuration(elapsedSeconds)
+                    + " (" + to_string(cost.billableMinutes) + " min billable)\n"
                     + "  Estimated Fee   : RM " + Util::formatMoney(cost.totalPayable) + "\n";
 
         const string options[] = {
@@ -148,12 +124,11 @@ void RentalManagement::manageActiveRentals() {
 
         switch (Util::selectMenu("Manage Active Rental #" + to_string(selectedRentalID), options, 66, info)) {
             case 1: {
-                BikeManagement bikeManagement(db, currentUserID, currentRole);
                 while (true) {
                     string dropOffName;
                     int availableSlots = 0;
-                    int dropOffLocationID = bikeManagement.selectLocation(
-                        &dropOffName, &availableSlots, "Force Return Bike #" + to_string(bikeID) + " - Select Location");
+                    int dropOffLocationID = BikeManagement::selectLocation(
+                        db, &dropOffName, &availableSlots, "Force Return Bike #" + to_string(bikeID) + " - Select Location");
                     if (dropOffLocationID <= 0) {
                         break;
                     }

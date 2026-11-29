@@ -36,19 +36,10 @@ void UserManagement::menu() {
         };
 
         switch (Util::selectMenu("User Management", options, 68, info)) {
-            case 1:
-                viewSelectUser();
-                break;
-            case 2:
-                addUser();
-                break;
-            case 3:
-                viewDeletedUser();
-                break;
-            case 4:
-                return;
-            default:
-                break;
+            case 1: viewSelectUser(); break;
+            case 2: addUser(); break;
+            case 3: viewDeletedUser(); break;
+            case 4: return;
         }
     }
 }

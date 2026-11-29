@@ -1,11 +1,17 @@
 #include "query/Query.h"
 
-// Aggregate fleet state counts and total station capacity in one query
-BikeDashboardStats Query::getBikeDashboardStats(Database& db) {
+static const char* stateCaseSql =
+    "CASE b.State "
+    "WHEN 'A' THEN 'Available' WHEN 'I' THEN 'In Use' WHEN 'L' THEN 'Low Battery' "
+    "WHEN 'C' THEN 'Charging' WHEN 'D' THEN 'Damaged' WHEN 'R' THEN 'Under Repair' "
+    "WHEN 'X' THEN 'Disposed' ELSE b.State END";
+
+// Aggregate fleet state counts and total station capacity (plus optional active user count)
+BikeDashboardStats Query::getBikeDashboardStats(Database& db, bool includeUsers) {
     BikeDashboardStats stats;
     try {
-        mysqlpp::StoreQueryResult result = db.getConnection().query(R"(
-            SELECT b.*, l.*, u.activeUsers FROM (
+        std::string sql = R"(
+            SELECT b.*, l.* )" + std::string(includeUsers ? ", u.activeUsers" : "") + R"( FROM (
                 SELECT
                     COUNT(CASE WHEN State != 'X' THEN 1 END) AS totalBikes,
                     COUNT(CASE WHEN State = 'A' THEN 1 END) AS availableCount,
@@ -13,30 +19,29 @@ BikeDashboardStats Query::getBikeDashboardStats(Database& db) {
                     COUNT(CASE WHEN State = 'L' THEN 1 END) AS lowBattery,
                     COUNT(CASE WHEN State = 'C' THEN 1 END) AS charging,
                     COUNT(CASE WHEN State = 'D' THEN 1 END) AS damagedCount,
-                    COUNT(CASE WHEN State = 'R' THEN 1 END) AS repairCount,
-                    COUNT(CASE WHEN State = 'X' THEN 1 END) AS deletedCount
+                    COUNT(CASE WHEN State = 'R' THEN 1 END) AS repairCount
                 FROM BIKE
             ) b CROSS JOIN (
                 SELECT COUNT(*) AS totalLocations, COALESCE(SUM(Capacity), 0) AS totalCapacity
                 FROM LOCATION
-            ) l CROSS JOIN (
-                SELECT COUNT(*) AS activeUsers
-                FROM USER
-                WHERE DeletionDate IS NULL
-            ) u;
-        )").store();
-        if (result && !result.empty()) {
-            stats.totalBikes       = static_cast<int>(result[0]["totalBikes"]);
-            stats.availableCount   = static_cast<int>(result[0]["availableCount"]);
-            stats.inUseCount       = static_cast<int>(result[0]["inUseCount"]);
-            stats.lowBatteryCount  = static_cast<int>(result[0]["lowBattery"]);
-            stats.chargingCount    = static_cast<int>(result[0]["charging"]);
-            stats.damagedCount     = static_cast<int>(result[0]["damagedCount"]);
-            stats.repairCount      = static_cast<int>(result[0]["repairCount"]);
-            stats.deletedCount     = static_cast<int>(result[0]["deletedCount"]);
-            stats.totalLocations   = static_cast<int>(result[0]["totalLocations"]);
-            stats.totalCapacity    = static_cast<int>(result[0]["totalCapacity"]);
-            stats.activeUsers      = static_cast<int>(result[0]["activeUsers"]);
+            ) l)";
+        if (includeUsers) {
+            sql += " CROSS JOIN (SELECT COUNT(*) AS activeUsers FROM USER WHERE DeletionDate IS NULL) u";
+        }
+        mysqlpp::StoreQueryResult result = db.getConnection().query(sql + ";").store();
+        if (!result.empty()) {
+            stats.totalBikes      = static_cast<int>(result[0]["totalBikes"]);
+            stats.availableCount  = static_cast<int>(result[0]["availableCount"]);
+            stats.inUseCount      = static_cast<int>(result[0]["inUseCount"]);
+            stats.lowBatteryCount = static_cast<int>(result[0]["lowBattery"]);
+            stats.chargingCount   = static_cast<int>(result[0]["charging"]);
+            stats.damagedCount    = static_cast<int>(result[0]["damagedCount"]);
+            stats.repairCount     = static_cast<int>(result[0]["repairCount"]);
+            stats.totalLocations  = static_cast<int>(result[0]["totalLocations"]);
+            stats.totalCapacity   = static_cast<int>(result[0]["totalCapacity"]);
+            if (includeUsers) {
+                stats.activeUsers = static_cast<int>(result[0]["activeUsers"]);
+            }
         }
     } catch (const mysqlpp::Exception&) {
         // Fall back to empty defaults on query failure
@@ -46,7 +51,8 @@ BikeDashboardStats Query::getBikeDashboardStats(Database& db) {
 
 // List locations with available, parked, capacity, and free-slot counts (all or filtered by locationID)
 mysqlpp::StoreQueryResult Query::getStationsWithCounts(Database& db, int locationID) {
-    mysqlpp::Query query = db.getConnection().query(R"(
+    std::string whereClause = locationID > 0 ? ("WHERE l.LocationID = " + std::to_string(locationID)) : "";
+    return db.getConnection().query(R"(
         SELECT l.LocationID AS 'Location ID',
                l.LocationName AS 'Location Name',
                COUNT(CASE WHEN b.State = 'A' THEN 1 END) AS 'Available',
@@ -54,14 +60,10 @@ mysqlpp::StoreQueryResult Query::getStationsWithCounts(Database& db, int locatio
                l.Capacity AS 'Capacity',
                GREATEST(0, l.Capacity - COUNT(CASE WHEN b.State NOT IN ('I', 'X') THEN 1 END)) AS 'Free Slots'
         FROM LOCATION l
-        LEFT JOIN BIKE b ON l.LocationID = b.LocationID
-        %0
-        GROUP BY l.LocationID, l.LocationName, l.Capacity
-        ORDER BY l.LocationID ASC;
-    )");
-    query.parse();
-    std::string whereClause = locationID > 0 ? ("WHERE l.LocationID = " + std::to_string(locationID)) : "";
-    return query.store(whereClause);
+        LEFT JOIN BIKE b ON l.LocationID = b.LocationID )"
+        + whereClause +
+        " GROUP BY l.LocationID, l.LocationName, l.Capacity ORDER BY l.LocationID ASC;"
+    ).store();
 }
 
 // Check whether a location name already exists
@@ -98,16 +100,12 @@ void Query::updateLocationCapacity(Database& db, int locationID, int newCapacity
 
 // List active parked bikes currently stationed at a given location
 mysqlpp::StoreQueryResult Query::getBikesAtLocation(Database& db, int locationID) {
-    mysqlpp::Query query = db.getConnection().query(R"(
-        SELECT b.BikeID, m.ModelName, b.State
-        FROM BIKE b
-        JOIN MODEL m ON b.ModelID = m.ModelID
-        WHERE b.LocationID = %0
-          AND b.State NOT IN ('I', 'X')
-        ORDER BY b.BikeID ASC;
-    )");
-    query.parse();
-    return query.store(locationID);
+    return db.getConnection().query(
+        std::string("SELECT b.BikeID AS 'Bike ID', m.ModelName AS 'Model Name', ") + stateCaseSql + " AS 'State' "
+        "FROM BIKE b JOIN MODEL m ON b.ModelID = m.ModelID "
+        "WHERE b.LocationID = " + std::to_string(locationID) + " AND b.State NOT IN ('I', 'X') "
+        "ORDER BY b.BikeID ASC;"
+    ).store();
 }
 
 // Permanently delete an empty location
@@ -117,8 +115,9 @@ void Query::deleteLocation(Database& db, int locationID) {
 
 // Batch-insert 'quantity' new available bikes at a model/location and return the first BikeID
 int Query::insertBikes(Database& db, int modelID, int locationID, int quantity) {
-    std::string sql = "INSERT INTO BIKE (ModelID, LocationID, State) VALUES ";
     std::string row = "(" + std::to_string(modelID) + ", " + std::to_string(locationID) + ", 'A')";
+    std::string sql = "INSERT INTO BIKE (ModelID, LocationID, State) VALUES ";
+    sql.reserve(sql.length() + static_cast<size_t>(quantity) * (row.length() + 2) + 2);
     for (int i = 0; i < quantity; ++i) {
         if (i > 0) sql += ", ";
         sql += row;
@@ -138,26 +137,12 @@ mysqlpp::StoreQueryResult Query::getBikes(Database& db, int stationID, char stat
             JOIN MODEL m ON b.ModelID = m.ModelID
             LEFT JOIN RATE_HISTORY r ON m.ModelID = r.ModelID AND r.EndDate IS NULL
             WHERE b.LocationID = )") + std::to_string(stationID) + " "
-        : std::string(R"(
-            SELECT b.BikeID AS 'Bike ID',
-                   m.ModelName AS 'Model Name',
-                   l.LocationName AS 'Current Location',
-                   CASE b.State
-                       WHEN 'A' THEN 'Available'
-                       WHEN 'I' THEN 'In Use'
-                       WHEN 'L' THEN 'Low Battery'
-                       WHEN 'C' THEN 'Charging'
-                       WHEN 'D' THEN 'Damaged'
-                       WHEN 'R' THEN 'Under Repair'
-                       WHEN 'X' THEN 'Disposed'
-                       ELSE b.State
-                   END AS 'State',
-                   COALESCE(r.HourlyRate, 0.00) AS RawHourlyRate
-            FROM BIKE b
-            JOIN MODEL m ON b.ModelID = m.ModelID
-            JOIN LOCATION l ON b.LocationID = l.LocationID
-            LEFT JOIN RATE_HISTORY r ON m.ModelID = r.ModelID AND r.EndDate IS NULL
-            WHERE 1 = 1 )");
+        : std::string("SELECT b.BikeID AS 'Bike ID', m.ModelName AS 'Model Name', "
+                      "l.LocationName AS 'Current Location', ") + stateCaseSql + " AS 'State', "
+          "COALESCE(r.HourlyRate, 0.00) AS RawHourlyRate "
+          "FROM BIKE b JOIN MODEL m ON b.ModelID = m.ModelID "
+          "JOIN LOCATION l ON b.LocationID = l.LocationID "
+          "LEFT JOIN RATE_HISTORY r ON m.ModelID = r.ModelID AND r.EndDate IS NULL WHERE 1 = 1 ";
 
     if (stateFilter != '\0') {
         mysqlpp::Query query = db.getConnection().query(sql + "AND b.State = %0q ORDER BY b.BikeID ASC;");
@@ -222,21 +207,13 @@ mysqlpp::StoreQueryResult Query::getDeletedBikes(Database& db) {
 
 // Count low-battery ('L') and currently charging ('C') bikes at one location
 void Query::getStationBatteryCounts(Database& db, int stationID, long long& lowBattery, long long& charging) {
-    mysqlpp::Query query = db.getConnection().query(R"(
-        SELECT
-            COUNT(CASE WHEN State = 'L' THEN 1 END) AS lowBattery,
-            COUNT(CASE WHEN State = 'C' THEN 1 END) AS charging
-        FROM BIKE
-        WHERE LocationID = %0;
-    )");
-    query.parse();
-    mysqlpp::StoreQueryResult result = query.store(stationID);
-    lowBattery = 0;
-    charging = 0;
-    if (result && !result.empty()) {
-        lowBattery = static_cast<long long>(result[0]["lowBattery"]);
-        charging = static_cast<long long>(result[0]["charging"]);
-    }
+    mysqlpp::StoreQueryResult result = db.getConnection().query(
+        "SELECT COUNT(CASE WHEN State = 'L' THEN 1 END) AS lowBattery, "
+        "COUNT(CASE WHEN State = 'C' THEN 1 END) AS charging "
+        "FROM BIKE WHERE LocationID = " + std::to_string(stationID) + ";"
+    ).store();
+    lowBattery = !result.empty() ? static_cast<long long>(result[0]["lowBattery"]) : 0;
+    charging = !result.empty() ? static_cast<long long>(result[0]["charging"]) : 0;
 }
 
 // Transition bikes at a location from oldState to newState (for all matches or a single bikeID)

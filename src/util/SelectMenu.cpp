@@ -16,11 +16,7 @@ static void renderMenu(const string& title,
         Util::printDivider(width, '-');
     }
     for (int i = 0; i < optionCount; ++i) {
-        if (selected < 0) {
-            cout << (i + 1) << ". " << options[i] << "\n";
-        } else {
-            cout << ((i == selected) ? "  > " : "    ") << (i + 1) << ". " << options[i] << "\n";
-        }
+        cout << (selected < 0 ? "" : (i == selected ? "  > " : "    ")) << (i + 1) << ". " << options[i] << "\n";
     }
     Util::printDivider(width, '=');
 }

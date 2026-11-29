@@ -21,70 +21,54 @@ static bool promptRequiredField(const string& prompt, const string& fieldLabel, 
     }
 }
 
-bool UserManagement::collectAndCreateUser(Database& db, char roleChar, const string& headerTitle) {
+static bool promptUniqueField(Database& db,
+                              const string& prompt,
+                              const string& fieldLabel,
+                              bool checkEmail,
+                              string& outValue) {
+    while (promptRequiredField(prompt, fieldLabel, outValue)) {
+        try {
+            if (checkEmail ? Query::emailExists(db, outValue) : Query::usernameExists(db, outValue)) {
+                cout << "[ERROR] " << fieldLabel << " '" << outValue << "' is already in use. Please choose another.\n";
+                continue;
+            }
+            return true;
+        } catch (const mysqlpp::Exception& exception) {
+            cerr << "[ERROR] Database query error: " << exception.what() << "\n\n";
+            Util::pause();
+            return false;
+        }
+    }
+    return false;
+}
+
+void UserManagement::collectAndCreateUser(Database& db, char roleChar, const string& headerTitle) {
     Util::clearScreen();
     Util::printHeader(headerTitle, 55, '=');
 
     string name;
-    if (!promptRequiredField("Enter Full Name (or 0 to cancel): ", "Full Name", name)) {
-        return false;
-    }
-
     string email;
-    while (true) {
-        if (!promptRequiredField("Enter Email Address (or 0 to cancel): ", "Email address", email)) {
-            return false;
-        }
-        try {
-            if (Query::emailExists(db, email)) {
-                cout << "[ERROR] An account with email '" << email << "' already exists. Please choose another.\n";
-                continue;
-            }
-        } catch (const mysqlpp::Exception& exception) {
-            cerr << "[ERROR] Database query error: " << exception.what() << "\n\n";
-            Util::pause();
-            return false;
-        }
-        break;
-    }
-
     string phone;
-    if (!promptRequiredField("Enter Phone Number (or 0 to cancel): ", "Phone number", phone)) {
-        return false;
-    }
-
     string username;
-    while (true) {
-        if (!promptRequiredField("Enter Desired Username (or 0 to cancel): ", "Username", username)) {
-            return false;
-        }
-        try {
-            if (Query::usernameExists(db, username)) {
-                cout << "[ERROR] Username '" << username << "' is already taken. Please choose another.\n";
-                continue;
-            }
-        } catch (const mysqlpp::Exception& exception) {
-            cerr << "[ERROR] Database query error: " << exception.what() << "\n\n";
-            Util::pause();
-            return false;
-        }
-        break;
+    if (!promptRequiredField("Enter Full Name (or 0 to cancel): ", "Full Name", name) ||
+        !promptUniqueField(db, "Enter Email Address (or 0 to cancel): ", "Email address", true, email) ||
+        !promptRequiredField("Enter Phone Number (or 0 to cancel): ", "Phone number", phone) ||
+        !promptUniqueField(db, "Enter Desired Username (or 0 to cancel): ", "Username", false, username)) {
+        return;
     }
 
     // Password & Confirmation (Students use default password)
-    string password;
-    if (roleChar == 'S') {
-        password = "student123";
-    } else {
+    string password = "student123";
+    if (roleChar != 'S') {
         while (true) {
             if (!promptRequiredField("Enter Password (or 0 to cancel): ", "Password", password, true)) {
-                return false;
+                return;
             }
             string confirmPassword = Util::readPassword("Confirm Password (or 0 to cancel): ");
             if (confirmPassword == "0") {
                 Util::clearScreen();
                 cout << "Registration cancelled.\n\n";
-                return false;
+                return;
             }
             if (password != confirmPassword) {
                 cout << "[ERROR] Passwords do not match. Please re-enter your password.\n";
@@ -97,27 +81,25 @@ bool UserManagement::collectAndCreateUser(Database& db, char roleChar, const str
     if (!Util::confirm("\nConfirm registration for username '" + username + "' (" + getRoleDisplayName(roleChar) + ")? (y/n): ")) {
         Util::clearScreen();
         cout << "Registration cancelled.\n\n";
-        return false;
+        return;
     }
 
     try {
         Query::createUser(db, name, email, username, phone, password, roleChar);
         Util::clearScreen();
         Util::printHeader("Account Created Successfully!", 55, '=');
-        cout << "[SUCCESS] User '" << name << "' registered successfully!\n";
-        cout << "Username:     " << username << "\n";
-        cout << "Account Type: " << getRoleDisplayName(roleChar) << "\n";
+        cout << "[SUCCESS] User '" << name << "' registered successfully!\n"
+             << "Username:     " << username << "\n"
+             << "Account Type: " << getRoleDisplayName(roleChar) << "\n";
         if (roleChar == 'S') {
             cout << "Default Pass: " << password << "\n";
         }
         cout << "\nCredentials are now active in the system.\n";
         Util::printDivider(55, '=');
         Util::pause();
-        return true;
     } catch (const mysqlpp::Exception& exception) {
         cerr << "[ERROR] Failed to create user: " << exception.what() << "\n\n";
         Util::pause();
-        return false;
     }
 }
 

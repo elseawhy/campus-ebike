@@ -27,7 +27,9 @@ public:
 
     static std::string readLine(const std::string& prompt = "");
     static std::string readPassword(const std::string& prompt = "");
+    static char toLowerChar(char character);
     static std::string trim(const std::string& text);
+    static std::string padRight(std::string text, int width);
 
     template <size_t N>
     static int selectMenu(const std::string& title,
@@ -39,9 +41,15 @@ public:
 
     static bool confirm(const std::string& prompt);
     static void pause(const std::string& prompt = "Press Enter to continue...");
-    static void printDivider(int width = 60, char ch = '-');
-    static void printHeader(const std::string& title, int width = 60, char ch = '=');
+    static void printDivider(int width = 60, char fillChar = '-');
+    static void printHeader(const std::string& title, int width = 60, char fillChar = '=');
     static std::string formatMoney(double amount);
+    static std::string formatNumber(double value);
+    static std::string formatDuration(long long seconds);
+
+    static void printTable(const mysqlpp::StoreQueryResult& result,
+                           const std::string& title,
+                           const std::string& emptyMessage);
 
     // Generic tabular paginator: auto-calculates dynamic column widths, table dividers,
     // renders headers and rows, and supports arrow-key row selection, keyword search,
@@ -52,7 +60,8 @@ public:
     static int paginate(const mysqlpp::StoreQueryResult& result,
                         const std::string& title,
                         const std::string& actionLabel = "Select Item",
-                        int columnCount = 0);
+                        int columnCount = 0,
+                        int* selectedRow = nullptr);
 
 private:
     Util() = delete;

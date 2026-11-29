@@ -5,14 +5,26 @@
 
 using namespace std;
 
-static string toLowerText(const string& text) {
-    string lowered = text;
-    for (char& character : lowered) {
-        if (character >= 'A' && character <= 'Z') {
-            character = static_cast<char>(character + ('a' - 'A'));
-        }
+static string toLowerText(string text) {
+    for (char& character : text) {
+        character = Util::toLowerChar(character);
     }
-    return lowered;
+    return text;
+}
+
+static bool containsIgnoreCase(const mysqlpp::String& cell, const string& lowerQuery) {
+    if (cell.is_null() || cell.length() < lowerQuery.length()) return false;
+    const char* text = cell.c_str();
+    size_t limit = cell.length() - lowerQuery.length();
+    for (size_t offset = 0; offset <= limit; ++offset) {
+        size_t matchOffset = 0;
+        while (matchOffset < lowerQuery.length() &&
+               Util::toLowerChar(text[offset + matchOffset]) == lowerQuery[matchOffset]) {
+            matchOffset++;
+        }
+        if (matchOffset == lowerQuery.length()) return true;
+    }
+    return false;
 }
 
 static bool rowMatches(const mysqlpp::StoreQueryResult& result,
@@ -21,8 +33,7 @@ static bool rowMatches(const mysqlpp::StoreQueryResult& result,
                        const string& lowerQuery) {
     if (lowerQuery.empty()) return true;
     for (int column = 0; column < displayColumns; ++column) {
-        if (!result[row][column].is_null() &&
-            toLowerText(string(result[row][column])).find(lowerQuery) != string::npos) {
+        if (containsIgnoreCase(result[row][column], lowerQuery)) {
             return true;
         }
     }
@@ -69,13 +80,14 @@ static int renderPageTable(const mysqlpp::StoreQueryResult& result,
                            const string& title,
                            const string& searchQuery,
                            int selected,
-                           int minWidth) {
+                           int minWidth,
+                           const string& emptyMessage = "") {
     int columnWidth[16] = {0};
     int tableWidth = 2; // 2-char cursor prefix
     for (int column = 0; column < displayColumns; ++column) {
         columnWidth[column] = static_cast<int>(result.field_name(column).length());
         for (int index = 0; index < rowsOnPage; ++index) {
-            int rowIndex = pageRows[index];
+            int rowIndex = (pageRows != nullptr) ? pageRows[index] : index;
             int cellLength = result[rowIndex][column].is_null() ? 1 : static_cast<int>(result[rowIndex][column].length());
             if (cellLength > columnWidth[column]) {
                 columnWidth[column] = cellLength;
@@ -111,10 +123,14 @@ static int renderPageTable(const mysqlpp::StoreQueryResult& result,
     Util::printDivider(totalWidth, '-');
 
     if (rowsOnPage == 0) {
-        cout << "  No matching records found for \"" << searchQuery << "\".\n";
+        if (!emptyMessage.empty()) {
+            cout << "  " << emptyMessage << "\n";
+        } else {
+            cout << "  No matching records found for \"" << searchQuery << "\".\n";
+        }
     } else {
         for (int index = 0; index < rowsOnPage; ++index) {
-            int rowIndex = pageRows[index];
+            int rowIndex = (pageRows != nullptr) ? pageRows[index] : index;
             cout << ((index == selected) ? "> " : "  ");
             for (int column = 0; column < displayColumns; ++column) {
                 cout << left << setw(columnWidth[column] + 2)
@@ -128,10 +144,21 @@ static int renderPageTable(const mysqlpp::StoreQueryResult& result,
     return totalWidth;
 }
 
+void Util::printTable(const mysqlpp::StoreQueryResult& result,
+                      const string& title,
+                      const string& emptyMessage) {
+    int displayColumns = static_cast<int>(result.num_fields());
+    if (displayColumns > 16) displayColumns = 16;
+    renderPageTable(result, nullptr, static_cast<int>(result.size()), 0, 0, 1,
+                    displayColumns, title, "", -1, 60, emptyMessage);
+    pause();
+}
+
 int Util::paginate(const mysqlpp::StoreQueryResult& result,
                    const string& title,
                    const string& actionLabel,
-                   int columnCount) {
+                   int columnCount,
+                   int* selectedRow) {
     if (!result || result.empty()) {
         return 0;
     }
@@ -147,7 +174,7 @@ int Util::paginate(const mysqlpp::StoreQueryResult& result,
     int displayColumns = (columnCount > 0 && columnCount <= totalColumns) ? columnCount : totalColumns;
     if (displayColumns > 16) displayColumns = 16;
 
-    const int maxPageSize = 50;
+    const int maxPageSize = 100;
     int pageSize = (Settings::pageSize > 0) ? Settings::pageSize : 10;
     if (pageSize > maxPageSize) pageSize = maxPageSize;
 
@@ -174,8 +201,7 @@ int Util::paginate(const mysqlpp::StoreQueryResult& result,
 
             int choice = getInput();
             if (totalPages <= 1) {
-                if (choice >= 1 && choice <= 3) choice += 2;
-                else choice = -1;
+                choice = (choice >= 1 && choice <= 3) ? (choice + 2) : -1;
             }
 
             switch (choice) {
@@ -201,6 +227,7 @@ int Util::paginate(const mysqlpp::StoreQueryResult& result,
                     for (int row = 0; row < static_cast<int>(result.size()); ++row) {
                         if (rowMatches(result, row, displayColumns, lowerQuery) &&
                             static_cast<int>(result[row][0]) == id) {
+                            if (selectedRow != nullptr) *selectedRow = row;
                             clearScreen();
                             return id;
                         }
@@ -220,25 +247,26 @@ int Util::paginate(const mysqlpp::StoreQueryResult& result,
     }
 
     int selected = 0;
+    int totalMatches = 0;
+    int totalPages = 1;
+    int rowsOnPage = 0;
+    bool needsCollect = true;
     bool needsRedraw = true;
 
     while (true) {
-        int totalMatches = 0;
-        int totalPages = 1;
-        int rowsOnPage = collectPageRows(result, displayColumns, lowerQuery, currentPage, pageSize, pageRows, totalMatches, totalPages);
-        if (rowsOnPage == 0) selected = 0;
-        else if (selected >= rowsOnPage) selected = rowsOnPage - 1;
+        if (needsCollect) {
+            rowsOnPage = collectPageRows(result, displayColumns, lowerQuery, currentPage, pageSize, pageRows, totalMatches, totalPages);
+            if (rowsOnPage == 0) selected = 0;
+            else if (selected >= rowsOnPage) selected = rowsOnPage - 1;
+            needsCollect = false;
+        }
 
         if (needsRedraw) {
             string escLabel = searchQuery.empty() ? "Cancel" : "Clear Search";
-            string hint;
-            if (rowsOnPage == 0) {
-                hint = "S: Search | Esc: " + escLabel;
-            } else if (totalPages > 1) {
-                hint = "Up/Down: Move | Left/Right: Page | S: Search | Enter: " + actionLabel + " | Esc: " + escLabel;
-            } else {
-                hint = "Up/Down: Move | S: Search | Enter: " + actionLabel + " | Esc: " + escLabel;
-            }
+            string hint = (rowsOnPage == 0)
+                ? ("S: Search | Esc: " + escLabel)
+                : (string("Up/Down: Move | ") + (totalPages > 1 ? "Left/Right: Page | " : "")
+                   + "S: Search | Enter: " + actionLabel + " | Esc: " + escLabel);
 
             int minWidth = (static_cast<int>(hint.length()) > 60) ? static_cast<int>(hint.length()) : 60;
             renderPageTable(result, pageRows, rowsOnPage, totalMatches, currentPage, totalPages, displayColumns, title, searchQuery, selected, minWidth);
@@ -254,33 +282,35 @@ int Util::paginate(const mysqlpp::StoreQueryResult& result,
         } else if (key == KEY_DOWN && rowsOnPage > 0) {
             selected = (selected + 1) % rowsOnPage;
             needsRedraw = true;
-        } else if (key == KEY_LEFT) {
-            if (currentPage > 0) {
-                currentPage--;
-                selected = 0;
-                needsRedraw = true;
-            }
-        } else if (key == KEY_RIGHT) {
-            if (currentPage + 1 < totalPages) {
-                currentPage++;
-                selected = 0;
-                needsRedraw = true;
-            }
+        } else if (key == KEY_LEFT && currentPage > 0) {
+            currentPage--;
+            selected = 0;
+            needsCollect = true;
+            needsRedraw = true;
+        } else if (key == KEY_RIGHT && currentPage + 1 < totalPages) {
+            currentPage++;
+            selected = 0;
+            needsCollect = true;
+            needsRedraw = true;
         } else if (key == KEY_SEARCH) {
             searchQuery = trim(readLine("\nSearch keyword (leave blank to clear): "));
             lowerQuery = toLowerText(searchQuery);
             currentPage = 0;
             selected = 0;
+            needsCollect = true;
             needsRedraw = true;
         } else if (key == KEY_ENTER && rowsOnPage > 0) {
+            int rowIndex = pageRows[selected];
+            if (selectedRow != nullptr) *selectedRow = rowIndex;
             clearScreen();
-            return static_cast<int>(result[pageRows[selected]][0]);
+            return static_cast<int>(result[rowIndex][0]);
         } else if (key == KEY_ESCAPE) {
             if (!searchQuery.empty()) {
                 searchQuery.clear();
                 lowerQuery.clear();
                 currentPage = 0;
                 selected = 0;
+                needsCollect = true;
                 needsRedraw = true;
             } else {
                 clearScreen();

@@ -5,9 +5,10 @@
 
 using namespace std;
 
-BikeManagement::SelectedBike BikeManagement::selectBike(int locationID,
-                                                          char state,
-                                                          const string& header) {
+BikeManagement::SelectedBike BikeManagement::selectBike(Database& db,
+                                                        int locationID,
+                                                        char state,
+                                                        const string& header) {
     mysqlpp::StoreQueryResult result;
     try {
         result = Query::getBikes(db, locationID, state);
@@ -17,35 +18,29 @@ BikeManagement::SelectedBike BikeManagement::selectBike(int locationID,
         return {};
     }
 
-    if (!result || result.empty()) {
-        if (state == 'A') {
-            cout << "No available bikes currently at this location.\n";
-        } else {
-            cout << "No bikes found matching the criteria.\n";
-        }
+    if (result.empty()) {
+        cout << (state == 'A' ? "No available bikes currently at this location.\n"
+                              : "No bikes found matching the criteria.\n");
         Util::pause();
         return {};
     }
 
-    int selectedID = Util::paginate(result, header.empty() ? "ALL BIKES" : header, "Select Bike", (locationID > 0) ? 3 : 4);
-    if (selectedID <= 0) {
+    int rowIndex = -1;
+    int selectedID = Util::paginate(result, header.empty() ? "ALL BIKES" : header, "Select Bike",
+                                    (locationID > 0) ? 3 : 4, &rowIndex);
+    if (selectedID <= 0 || rowIndex < 0) {
         return {};
     }
-    for (size_t i = 0; i < result.size(); ++i) {
-        if (static_cast<int>(result[i][0]) == selectedID) {
-            return {
-                selectedID,
-                string(result[i]["Model Name"]),
-                static_cast<double>(result[i]["RawHourlyRate"])
-            };
-        }
-    }
-    return {};
+    return {
+        selectedID,
+        string(result[rowIndex]["Model Name"]),
+        static_cast<double>(result[rowIndex]["RawHourlyRate"])
+    };
 }
 
 void BikeManagement::viewSelectBike() {
     while (true) {
-        int selectedID = selectBike().id;
+        int selectedID = selectBike(db).id;
         if (selectedID <= 0) {
             break;
         }
@@ -63,7 +58,7 @@ void BikeManagement::viewSelectBike() {
                 break;
             }
 
-            if (!bikeResult || bikeResult.empty()) {
+            if (bikeResult.empty()) {
                 cout << "[ERROR] Bike ID #" << selectedID << " no longer exists.\n\n";
                 Util::pause();
                 break;
@@ -81,35 +76,29 @@ void BikeManagement::viewSelectBike() {
             int action = 0;
             if (currentRole == 'A') {
                 const string options[] = {
-                    "Change Location",
-                    "Change Bike State",
-                    "Delete Bike",
-                    "Return to Bike List"
+                    "Change Location", "Change Bike State", "Delete Bike", "Return to Bike List"
                 };
                 action = Util::selectMenu("Selected Bike #" + to_string(selectedID), options, 62, info);
             } else {
                 const string options[] = {
-                    "Change Location",
-                    "Change Bike State",
-                    "Return to Bike List"
+                    "Change Location", "Change Bike State", "Return to Bike List"
                 };
-                action = Util::selectMenu("Selected Bike #" + to_string(selectedID), options, 62, info);
-                if (action == 3) action = 4;
+                const int staffActions[] = {0, 1, 2, 4};
+                action = staffActions[Util::selectMenu("Selected Bike #" + to_string(selectedID), options, 62, info)];
             }
             statusMessage.clear();
 
             if (action != 4 && currentState == 'I') {
-                cout << "[ERROR] Bike #" << selectedID << " is currently In Use ('I').\n";
-                cout << "Please end or mark it stolen from Rental Management first.\n\n";
+                cout << "[ERROR] Bike #" << selectedID << " is currently In Use ('I').\n"
+                     << "Please end or mark it stolen from Rental Management first.\n\n";
                 Util::pause();
                 continue;
             }
 
             switch (action) {
                 case 1: {
-                    // Change Location using selectLocation
                     string newLocationName;
-                    int newLocationID = selectLocation(&newLocationName, nullptr, "Relocate Bike #" + to_string(selectedID));
+                    int newLocationID = selectLocation(db, &newLocationName, nullptr, "Relocate Bike #" + to_string(selectedID));
                     if (newLocationID > 0) {
                         try {
                             Query::updateBikeLocation(db, selectedID, newLocationID);
@@ -193,31 +182,28 @@ void BikeManagement::viewDeletedBike() {
             return;
         }
 
-        if (!result || result.empty()) {
+        if (result.empty()) {
             Util::clearScreen();
             cout << "No deleted bikes found in the system.\n\n";
             Util::pause();
             return;
         }
 
-        int selectedID = Util::paginate(result, "DELETED BIKES", "Select Bike", 5);
-        if (selectedID <= 0) {
+        int rowIndex = -1;
+        int selectedID = Util::paginate(result, "DELETED BIKES", "Select Bike", 5, &rowIndex);
+        if (selectedID <= 0 || rowIndex < 0) {
             break;
         }
 
-        for (size_t i = 0; i < result.size(); ++i) {
-            if (static_cast<int>(result[i][0]) == selectedID) {
-                Util::clearScreen();
-                Util::printHeader("Deleted Bike #" + to_string(selectedID), 55, '=');
-                cout << "Model:            " << result[i]["Model Name"] << "\n";
-                cout << "Last Location:    " << result[i]["Last Location"] << "\n";
-                cout << "State:            Disposed (X)\n";
-                cout << "Deletion Date:    " << result[i]["Deletion Date"] << "\n";
-                cout << "Deletion Reason:  " << result[i]["Deletion Reason"] << "\n";
-                Util::printDivider(55, '=');
-                Util::pause();
-                break;
-            }
-        }
+        const mysqlpp::Row& row = result[rowIndex];
+        Util::clearScreen();
+        Util::printHeader("Deleted Bike #" + to_string(selectedID), 55, '=');
+        cout << "Model:            " << row["Model Name"] << "\n"
+             << "Last Location:    " << row["Last Location"] << "\n"
+             << "State:            Disposed (X)\n"
+             << "Deletion Date:    " << row["Deletion Date"] << "\n"
+             << "Deletion Reason:  " << row["Deletion Reason"] << "\n";
+        Util::printDivider(55, '=');
+        Util::pause();
     }
 }

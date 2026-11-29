@@ -5,7 +5,7 @@
 
 using namespace std;
 
-bool UserManagement::editUserField(Database& db,
+void UserManagement::editUserField(Database& db,
                                    int userID,
                                    const string& headerTitle,
                                    const string& displayLabel,
@@ -19,7 +19,7 @@ bool UserManagement::editUserField(Database& db,
     string newValue = Util::readLine("Enter new " + promptLabel + " (or press Enter to cancel): ");
     if (newValue.empty() || newValue == currentValue) {
         statusMessage = "No changes made.";
-        return false;
+        return;
     }
 
     try {
@@ -27,26 +27,47 @@ bool UserManagement::editUserField(Database& db,
             Util::clearScreen();
             cout << "[ERROR] The username '" << newValue << "' is already taken.\n\n";
             Util::pause();
-            return false;
+            return;
         }
         if (column == "Email" && Query::emailExists(db, newValue, userID)) {
             Util::clearScreen();
             cout << "[ERROR] The email '" << newValue << "' is already in use by another account.\n\n";
             Util::pause();
-            return false;
+            return;
         }
         Query::updateUserField(db, userID, column, newValue);
         if (updatedValue != nullptr) {
             *updatedValue = newValue;
         }
         statusMessage = "[SUCCESS] " + displayLabel + " updated successfully!";
-        return true;
     } catch (const mysqlpp::Exception& exception) {
         Util::clearScreen();
         cerr << "[ERROR] Update failed: " << exception.what() << "\n\n";
         Util::pause();
+    }
+}
+
+bool UserManagement::promptConfirmedPassword(const string& prompt,
+                                             const string& cancelStatus,
+                                             string& outPassword,
+                                             string& statusMessage,
+                                             const string& disallowSameAs) {
+    outPassword = Util::readPassword(prompt);
+    if (outPassword.empty() || outPassword == "0") {
+        statusMessage = cancelStatus;
         return false;
     }
+    if (!disallowSameAs.empty() && outPassword == disallowSameAs) {
+        statusMessage = "New password cannot be the same as current password. No changes made.";
+        return false;
+    }
+    if (outPassword != Util::readPassword("Confirm New Password: ")) {
+        Util::clearScreen();
+        cout << "[ERROR] Passwords do not match. Operation cancelled.\n\n";
+        Util::pause();
+        return false;
+    }
+    return true;
 }
 
 void UserManagement::manageProfile(Database& db, int userID, string& currentUserName) {
@@ -63,7 +84,7 @@ void UserManagement::manageProfile(Database& db, int userID, string& currentUser
             return;
         }
 
-        if (!userResult || userResult.empty()) {
+        if (userResult.empty()) {
             Util::clearScreen();
             cout << "[ERROR] Could not load profile details.\n\n";
             Util::pause();
@@ -126,34 +147,13 @@ void UserManagement::manageProfile(Database& db, int userID, string& currentUser
                         Util::pause();
                         break;
                     }
-                } catch (const mysqlpp::Exception& exception) {
-                    Util::clearScreen();
-                    cerr << "[ERROR] Verification query failed: " << exception.what() << "\n\n";
-                    Util::pause();
-                    break;
-                }
-
-                string newPassword = Util::readPassword("Enter New Password (or 0 to cancel): ");
-                if (newPassword.empty() || newPassword == "0") {
-                    statusMessage = "Password change cancelled.";
-                    break;
-                }
-
-                if (newPassword == currentPassword) {
-                    statusMessage = "New password cannot be the same as current password. No changes made.";
-                    break;
-                }
-
-                if (newPassword != Util::readPassword("Confirm New Password: ")) {
-                    Util::clearScreen();
-                    cout << "[ERROR] Passwords do not match. Change cancelled.\n\n";
-                    Util::pause();
-                    break;
-                }
-
-                try {
-                    Query::updateUserField(db, userID, "Password", newPassword);
-                    statusMessage = "[SUCCESS] Password changed successfully!";
+                    string newPassword;
+                    if (promptConfirmedPassword("Enter New Password (or 0 to cancel): ",
+                                                "Password change cancelled.",
+                                                newPassword, statusMessage, currentPassword)) {
+                        Query::updateUserField(db, userID, "Password", newPassword);
+                        statusMessage = "[SUCCESS] Password changed successfully!";
+                    }
                 } catch (const mysqlpp::Exception& exception) {
                     Util::clearScreen();
                     cerr << "[ERROR] Password change failed: " << exception.what() << "\n\n";

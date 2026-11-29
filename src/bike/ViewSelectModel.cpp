@@ -2,11 +2,11 @@
 #include "query/Query.h"
 #include "util/Util.h"
 #include <iostream>
-#include <iomanip>
 
 using namespace std;
 
-int BikeManagement::selectModel(string* modelName, 
+int BikeManagement::selectModel(Database& db,
+                                string* modelName,
                                 const string& header) {
     mysqlpp::StoreQueryResult result;
     try {
@@ -17,30 +17,26 @@ int BikeManagement::selectModel(string* modelName,
         return 0;
     }
 
-    if (!result || result.empty()) {
+    if (result.empty()) {
         cout << "No bike models currently in the system.\n";
         Util::pause();
         return 0;
     }
 
-    int selectedID = Util::paginate(result, header.empty() ? "BIKE MODELS" : header, "Select Model", 4);
-    if (selectedID <= 0) {
+    int rowIndex = -1;
+    int selectedID = Util::paginate(result, header.empty() ? "BIKE MODELS" : header, "Select Model", 4, &rowIndex);
+    if (selectedID <= 0 || rowIndex < 0) {
         return 0;
     }
-    for (size_t i = 0; i < result.size(); ++i) {
-        if (static_cast<int>(result[i][0]) == selectedID) {
-            if (modelName != nullptr) {
-                *modelName = string(result[i][1]);
-            }
-            return selectedID;
-        }
+    if (modelName != nullptr) {
+        *modelName = string(result[rowIndex][1]);
     }
-    return 0;
+    return selectedID;
 }
 
 void BikeManagement::viewModel() {
     while (true) {
-        int selectedID = selectModel();
+        int selectedID = selectModel(db);
         if (selectedID <= 0) {
             break;
         }
@@ -58,7 +54,7 @@ void BikeManagement::viewModel() {
                 break;
             }
 
-            if (!modelResult || modelResult.empty()) {
+            if (modelResult.empty()) {
                 cout << "[ERROR] Model ID #" << selectedID << " no longer exists.\n\n";
                 Util::pause();
                 break;
@@ -78,27 +74,21 @@ void BikeManagement::viewModel() {
             int action = 0;
             if (currentRole == 'A') {
                 const string options[] = {
-                    "Update Model Name",
-                    "Update Hourly Rate",
-                    "View Rate History",
-                    "Delete Model",
-                    "Return to Model List"
+                    "Update Model Name", "Update Hourly Rate", "View Rate History",
+                    "Delete Model", "Return to Model List"
                 };
                 action = Util::selectMenu("Selected Model: " + modelName, options, 62, info);
             } else {
                 const string options[] = {
-                    "View Rate History",
-                    "Return to Model List"
+                    "View Rate History", "Return to Model List"
                 };
-                action = Util::selectMenu("Selected Model: " + modelName, options, 62, info);
-                if (action == 1) action = 3;
-                else if (action == 2) action = 5;
+                const int staffActions[] = {0, 3, 5};
+                action = staffActions[Util::selectMenu("Selected Model: " + modelName, options, 62, info)];
             }
             statusMessage.clear();
 
             switch (action) {
                 case 1: {
-                    // Update Model Name (Admin Only)
                     Util::printHeader("Update Model Name", 55, '-');
                     cout << "Current Name: " << modelName << "\n\n";
                     string newName = Util::readLine("Enter new Model Name (or 0 to cancel): ");
@@ -117,7 +107,6 @@ void BikeManagement::viewModel() {
                     break;
                 }
                 case 2: {
-                    // Update Hourly Rate (Admin Only, Effective dating)
                     Util::printHeader("Update Hourly Rate", 55, '-');
                     cout << "Current Rate: RM " << Util::formatMoney(currentRate) << " / hour\n\n";
                     double newRate = Util::getInput<double>("Enter new Hourly Rate in RM (e.g. 6.00, or 0 to cancel): ");
@@ -136,32 +125,14 @@ void BikeManagement::viewModel() {
                     break;
                 }
                 case 3: {
-                    // View Rate History (Both Admin and Staff)
                     try {
-                        mysqlpp::StoreQueryResult historyResult = Query::getRateHistory(db, selectedID);
-
-                        Util::printHeader("Rate History: " + modelName, 65, '=');
-                        cout << left << setw(9) << "Rate ID"
-                             << setw(16) << "Rate (RM/hr)"
-                             << setw(20) << "Start Date"
-                             << setw(20) << "End Date" << "\n";
-                        Util::printDivider(65, '-');
-
-                        if (!historyResult || historyResult.empty()) {
-                            cout << "No rate history found.\n";
-                        } else {
-                            for (size_t i = 0; i < historyResult.size(); ++i) {
-                                cout << left << setw(9) << historyResult[i]["RateID"]
-                                     << setw(16) << ("RM " + Util::formatMoney(static_cast<double>(historyResult[i]["HourlyRate"])))
-                                     << setw(20) << (historyResult[i]["StartDate"].is_null() ? "N/A" : string(historyResult[i]["StartDate"]))
-                                     << setw(20) << (historyResult[i]["EndDate"].is_null() ? "Active Now" : string(historyResult[i]["EndDate"])) << "\n";
-                            }
-                            Util::printDivider(65, '-');
-                        }
+                        Util::printTable(Query::getRateHistory(db, selectedID),
+                                         "Rate History: " + modelName,
+                                         "No rate history found.");
                     } catch (const mysqlpp::Exception& exception) {
                         cerr << "[ERROR] Query failed: " << exception.what() << "\n\n";
+                        Util::pause();
                     }
-                    Util::pause();
                     break;
                 }
                 case 4: {

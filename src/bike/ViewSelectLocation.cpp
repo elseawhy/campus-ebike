@@ -2,12 +2,12 @@
 #include "query/Query.h"
 #include "util/Util.h"
 #include <iostream>
-#include <iomanip>
 
 using namespace std;
 
-int BikeManagement::selectLocation(string* locationName, 
-                                   int* availableSlots, 
+int BikeManagement::selectLocation(Database& db,
+                                   string* locationName,
+                                   int* availableSlots,
                                    const string& header) {
     mysqlpp::StoreQueryResult result;
     try {
@@ -18,33 +18,29 @@ int BikeManagement::selectLocation(string* locationName,
         return 0;
     }
 
-    if (!result || result.empty()) {
+    if (result.empty()) {
         cout << "No campus locations currently configured in the system.\n";
         Util::pause();
         return 0;
     }
 
-    int selectedID = Util::paginate(result, header.empty() ? ((currentRole == 'A') ? "LOCATIONS" : "CAMPUS LOCATIONS") : header, "Select Location");
-    if (selectedID <= 0) {
+    int rowIndex = -1;
+    int selectedID = Util::paginate(result, header.empty() ? "CAMPUS LOCATIONS" : header, "Select Location", 0, &rowIndex);
+    if (selectedID <= 0 || rowIndex < 0) {
         return 0;
     }
-    for (size_t i = 0; i < result.size(); ++i) {
-        if (static_cast<int>(result[i][0]) == selectedID) {
-            if (locationName != nullptr) {
-                *locationName = string(result[i]["Location Name"]);
-            }
-            if (availableSlots != nullptr) {
-                *availableSlots = static_cast<int>(result[i]["Free Slots"]);
-            }
-            return selectedID;
-        }
+    if (locationName != nullptr) {
+        *locationName = string(result[rowIndex]["Location Name"]);
     }
-    return 0;
+    if (availableSlots != nullptr) {
+        *availableSlots = static_cast<int>(result[rowIndex]["Free Slots"]);
+    }
+    return selectedID;
 }
 
 void BikeManagement::viewLocation() {
     while (true) {
-        int selectedID = selectLocation();
+        int selectedID = selectLocation(db, nullptr, nullptr, (currentRole == 'A') ? "LOCATIONS" : "CAMPUS LOCATIONS");
         if (selectedID <= 0) {
             break;
         }
@@ -61,7 +57,7 @@ void BikeManagement::viewLocation() {
                 break;
             }
 
-            if (!locationResult || locationResult.empty()) {
+            if (locationResult.empty()) {
                 cout << "[ERROR] Location ID #" << selectedID << " no longer exists.\n\n";
                 Util::pause();
                 break;
@@ -83,48 +79,29 @@ void BikeManagement::viewLocation() {
             int action = 0;
             if (currentRole == 'A') {
                 const string options[] = {
-                    "View Bikes at Location",
-                    "Update Location Name",
-                    "Update Capacity",
-                    "Delete Location",
-                    "Return to Location List"
+                    "View Bikes at Location", "Update Location Name", "Update Capacity",
+                    "Delete Location", "Return to Location List"
                 };
                 action = Util::selectMenu("Selected Location: " + locationName, options, 65, info);
             } else {
                 const string options[] = {
-                    "View Bikes at Location",
-                    "Return to Location List"
+                    "View Bikes at Location", "Return to Location List"
                 };
-                action = Util::selectMenu("Selected Location: " + locationName, options, 65, info);
-                if (action == 2) action = 5;
+                const int staffActions[] = {0, 1, 5};
+                action = staffActions[Util::selectMenu("Selected Location: " + locationName, options, 65, info)];
             }
             statusMessage.clear();
 
             switch (action) {
                 case 1: {
-                    // View bikes parked here
                     try {
-                        mysqlpp::StoreQueryResult bikes = Query::getBikesAtLocation(db, selectedID);
-                        Util::printHeader("Bikes at " + locationName, 60, '=');
-                        cout << left << setw(10) << "Bike ID"
-                             << setw(30) << "Model Name"
-                             << setw(20) << "State" << "\n";
-                        Util::printDivider(60, '-');
-
-                        if (!bikes || bikes.empty()) {
-                            cout << "No bikes currently parked at this location.\n";
-                        } else {
-                            for (size_t b = 0; b < bikes.size(); ++b) {
-                                cout << left << setw(10) << bikes[b]["BikeID"]
-                                     << setw(30) << bikes[b]["ModelName"]
-                                     << setw(20) << getStateDisplayName(bikes[b]["State"].at(0)) << "\n";
-                            }
-                        }
-                        Util::printDivider(60, '-');
+                        Util::printTable(Query::getBikesAtLocation(db, selectedID),
+                                         "Bikes at " + locationName,
+                                         "No bikes currently parked at this location.");
                     } catch (const mysqlpp::Exception& exception) {
                         cerr << "[ERROR] Query failed: " << exception.what() << "\n\n";
+                        Util::pause();
                     }
-                    Util::pause();
                     break;
                 }
                 case 2: {

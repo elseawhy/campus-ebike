@@ -60,7 +60,9 @@ int Util::readKey() {
 #include <unistd.h>
 
 void Util::clearScreen() {
-    if (system("clear") != 0) {}
+    if (isInteractive()) {
+        cout << "\033[2J\033[H" << flush;
+    }
 }
 
 bool Util::isInteractive() {
@@ -156,25 +158,24 @@ bool Util::confirm(const string& prompt) {
 }
 
 void Util::pause(const string& prompt) {
-    cout << prompt;
-    if (cin.rdbuf()->in_avail() > 0 && cin.peek() == '\n') {
-        cin.get();
-    }
-    string dummy;
-    getline(cin, dummy);
+    readLine(prompt);
     clearScreen();
 }
 
-void Util::printDivider(int width, char ch) {
-    cout << string(width, ch) << "\n";
+void Util::printDivider(int width, char fillChar) {
+    cout << string(width, fillChar) << "\n";
 }
 
-void Util::printHeader(const string& title, int width, char ch) {
-    int titleLen = title.length();
-    int padding = (width > titleLen + 2) ? (width - titleLen - 2) : 0;
+void Util::printHeader(const string& title, int width, char fillChar) {
+    int titleLength = static_cast<int>(title.length());
+    int padding = (width > titleLength + 2) ? (width - titleLength - 2) : 0;
     int leftPad = padding / 2;
 
-    cout << string(leftPad, ch) << " " << title << " " << string(padding - leftPad, ch) << "\n";
+    cout << string(leftPad, fillChar) << " " << title << " " << string(padding - leftPad, fillChar) << "\n";
+}
+
+char Util::toLowerChar(char character) {
+    return (character >= 'A' && character <= 'Z') ? static_cast<char>(character + ('a' - 'A')) : character;
 }
 
 string Util::trim(const string& text) {
@@ -183,9 +184,34 @@ string Util::trim(const string& text) {
     return text.substr(start, text.find_last_not_of(" \t\r\n") - start + 1);
 }
 
+string Util::padRight(string text, int width) {
+    if (static_cast<int>(text.length()) < width) {
+        text.resize(width, ' ');
+    }
+    return text;
+}
+
 string Util::formatMoney(double amount) {
     long long totalCents = static_cast<long long>((amount < 0.0 ? -amount : amount) * 100.0 + 0.5);
     string sign = (amount < 0.0 && totalCents > 0) ? "-" : "";
     long long cents = totalCents % 100;
     return sign + to_string(totalCents / 100) + "." + (cents < 10 ? "0" : "") + to_string(cents);
+}
+
+string Util::formatNumber(double value) {
+    long long totalCents = static_cast<long long>((value < 0.0 ? -value : value) * 100.0 + 0.5);
+    if (totalCents % 100 == 0) {
+        return string((value < 0.0 && totalCents > 0) ? "-" : "") + to_string(totalCents / 100);
+    }
+    if (totalCents % 10 == 0) {
+        return string((value < 0.0 && totalCents > 0) ? "-" : "")
+             + to_string(totalCents / 100) + "." + to_string((totalCents % 100) / 10);
+    }
+    return formatMoney(value);
+}
+
+string Util::formatDuration(long long seconds) {
+    return to_string(seconds / 3600) + "h "
+         + to_string((seconds % 3600) / 60) + "m "
+         + to_string(seconds % 60) + "s";
 }

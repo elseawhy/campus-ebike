@@ -18,7 +18,7 @@ void BikeManagement::repairBike() {
         }
 
         // Branch A: Staff has an ongoing repair ticket
-        if (activeRepair && !activeRepair.empty()) {
+        if (!activeRepair.empty()) {
             int repairID = static_cast<int>(activeRepair[0]["RepairID"]);
             int bikeID = static_cast<int>(activeRepair[0]["BikeID"]);
             string modelName = string(activeRepair[0]["ModelName"]);
@@ -102,12 +102,11 @@ void BikeManagement::repairBike() {
         } else {
             // Branch B: No ongoing repair ticket -> Select Location first
             string stationName;
-            int stationID = selectLocation(&stationName, nullptr, "Select Location with Damaged Bikes");
+            int stationID = selectLocation(db, &stationName, nullptr, "Select Location with Damaged Bikes");
             if (stationID <= 0) {
                 return;
             }
 
-            // Damaged bikes at station (linking reporter issue description)
             while (true) {
                 mysqlpp::StoreQueryResult bikeResult;
                 try {
@@ -118,7 +117,7 @@ void BikeManagement::repairBike() {
                     break;
                 }
 
-                if (!bikeResult || bikeResult.empty()) {
+                if (bikeResult.empty()) {
                     Util::printHeader("Damaged Bikes - " + stationName, 60, '=');
                     cout << "No damaged bikes currently at " << stationName << ".\n";
                     Util::printDivider(60, '-');
@@ -126,22 +125,15 @@ void BikeManagement::repairBike() {
                     break;
                 }
 
-                int bikeID = Util::paginate(bikeResult, "DAMAGED BIKES - " + stationName, "Start Repair on Bike", 3);
-                if (bikeID <= 0) {
+                int rowIndex = -1;
+                int bikeID = Util::paginate(bikeResult, "DAMAGED BIKES - " + stationName, "Start Repair on Bike", 3, &rowIndex);
+                if (bikeID <= 0 || rowIndex < 0) {
                     break;
                 }
-                string modelName;
-                int existingRepairID = -1;
-                string issue;
 
-                for (size_t i = 0; i < bikeResult.size(); ++i) {
-                    if (static_cast<int>(bikeResult[i][0]) == bikeID) {
-                        modelName = string(bikeResult[i][1]);
-                        issue = string(bikeResult[i][2]);
-                        existingRepairID = static_cast<int>(bikeResult[i]["RawRepairID"]);
-                        break;
-                    }
-                }
+                string modelName = string(bikeResult[rowIndex][1]);
+                string issue = string(bikeResult[rowIndex][2]);
+                int existingRepairID = static_cast<int>(bikeResult[rowIndex]["RawRepairID"]);
 
                 if (!issue.empty() && issue != "Awaiting inspection") {
                     cout << "Reported Issue: " << issue << "\n";

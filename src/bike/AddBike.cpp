@@ -9,7 +9,7 @@ void BikeManagement::addBike() {
     // 1. Select destination location (Location FIRST)
     string locationName;
     int availableSlots = 0;
-    int locationID = selectLocation(&locationName, &availableSlots, "Add Bike(s) - Select Location");
+    int locationID = selectLocation(db, &locationName, &availableSlots, "Add Bike(s) - Select Location");
     if (locationID <= 0) {
         return;
     }
@@ -23,7 +23,7 @@ void BikeManagement::addBike() {
 
     // 2. Select model (Model SECOND)
     string modelName;
-    int modelID = selectModel(&modelName, "Add Bike(s) - Select Model");
+    int modelID = selectModel(db, &modelName, "Add Bike(s) - Select Model");
     if (modelID <= 0) {
         return;
     }

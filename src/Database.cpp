@@ -5,14 +5,6 @@
 
 using namespace std;
 
-Database::Database() : conn(false), connected(false) {}
-
-Database::~Database() {
-    if (connected) {
-        conn.disconnect();
-    }
-}
-
 mysqlpp::Connection& Database::getConnection() {
     return conn;
 }
@@ -115,6 +107,7 @@ bool Database::createTablesIfNotExist() {
                 HourlyRate DECIMAL(5,2) NOT NULL DEFAULT 5.00,
                 StartDate DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 EndDate DATETIME NULL DEFAULT NULL COMMENT 'NULL means currently active rate',
+                INDEX index_rate_active (ModelID, EndDate),
                 CONSTRAINT fk_rate_model FOREIGN KEY (ModelID) REFERENCES MODEL (ModelID) ON DELETE CASCADE
             ))",
             // 5. BIKE
@@ -125,6 +118,7 @@ bool Database::createTablesIfNotExist() {
                 State ENUM('A','I','L','C','D','R','X') NOT NULL DEFAULT 'A' COMMENT 'A=Available, I=In Use, L=Low Battery, C=Charging, D=Damaged, R=Under Repair, X=Disposed',
                 DeletionReason VARCHAR(255) DEFAULT NULL,
                 DeletionDate DATETIME DEFAULT NULL,
+                INDEX index_bike_station_state (LocationID, State),
                 CONSTRAINT fk_bike_model FOREIGN KEY (ModelID) REFERENCES MODEL (ModelID),
                 CONSTRAINT fk_bike_location FOREIGN KEY (LocationID) REFERENCES LOCATION (LocationID)
             ))",
@@ -135,6 +129,7 @@ bool Database::createTablesIfNotExist() {
                 BikeID INT NOT NULL,
                 StartTime DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 EndTime DATETIME DEFAULT NULL,
+                INDEX index_rental_user_end (UserID, EndTime),
                 CONSTRAINT fk_rental_user FOREIGN KEY (UserID) REFERENCES USER (UserID) ON DELETE CASCADE,
                 CONSTRAINT fk_rental_bike FOREIGN KEY (BikeID) REFERENCES BIKE (BikeID) ON DELETE CASCADE
             ))",
@@ -147,6 +142,8 @@ bool Database::createTablesIfNotExist() {
                 DateReported DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 DateFixed DATETIME DEFAULT NULL,
                 RepairCost DECIMAL(6,2) DEFAULT NULL,
+                INDEX index_repair_user_fixed (UserID, DateFixed),
+                INDEX index_repair_bike_fixed (BikeID, DateFixed),
                 CONSTRAINT fk_repair_user FOREIGN KEY (UserID) REFERENCES USER (UserID) ON DELETE CASCADE,
                 CONSTRAINT fk_repair_bike FOREIGN KEY (BikeID) REFERENCES BIKE (BikeID) ON DELETE CASCADE
             ))"
@@ -168,20 +165,23 @@ bool Database::seedDefaultAdmin(bool& isFirstSetup) {
     try {
         mysqlpp::StoreQueryResult result = conn.query("SELECT COUNT(*) AS total FROM USER;").store();
 
-        if (result && !result.empty() && static_cast<long long>(result[0]["total"]) == 0) {
+        if (!result.empty() && static_cast<long long>(result[0]["total"]) == 0) {
             isFirstSetup = true;
             cout << "Empty user table detected. Creating initial Admin account...\n";
             conn.query(R"(
                 INSERT INTO USER (Name, Email, Username, PhoneNumber, Password, Role)
-                VALUES ('System Administrator', 'admin@utem.edu.my', 'admin', '012-3456789', 'admin123', 'A');
+                SELECT 'System Administrator', 'admin@utem.edu.my', 'admin', '012-3456789',
+                       CONCAT(salt, ':', SHA2(CONCAT(salt, 'admin123'), 256)), 'A'
+                FROM (SELECT LOWER(HEX(RANDOM_BYTES(16))) AS salt) s;
             )").execute();
             cout << "[INFO] Default Admin created (Username: admin, Password: admin123, Role: A)\n";
+        } else {
+            // Migrate any legacy plaintext passwords if present
+            conn.query(
+                "UPDATE USER u JOIN (SELECT UserID, LOWER(HEX(RANDOM_BYTES(16))) AS salt FROM USER WHERE Password NOT LIKE '%:%') s "
+                "ON u.UserID = s.UserID SET u.Password = CONCAT(s.salt, ':', SHA2(CONCAT(s.salt, u.Password), 256));"
+            ).execute();
         }
-        // Hash any remaining plaintext passwords with a per-user random salt ('salt:sha256')
-        conn.query(
-            "UPDATE USER u JOIN (SELECT UserID, LOWER(HEX(RANDOM_BYTES(16))) AS salt FROM USER WHERE Password NOT LIKE '%:%') s "
-            "ON u.UserID = s.UserID SET u.Password = CONCAT(s.salt, ':', SHA2(CONCAT(s.salt, u.Password), 256));"
-        ).execute();
         return true;
     } catch (const mysqlpp::Exception& exception) {
         cerr << "[ERROR] Seed check failed: " << exception.what() << "\n";
@@ -192,25 +192,13 @@ bool Database::seedDefaultAdmin(bool& isFirstSetup) {
 bool Database::init() {
     bool isFirstSetup = false;
 
-    // 1. Manage database configuration
-    if (!databaseConfig(isFirstSetup)) {
+    if (!databaseConfig(isFirstSetup) ||
+        !connectToServer() ||
+        !createTablesIfNotExist() ||
+        !seedDefaultAdmin(isFirstSetup)) {
         return false;
     }
 
-    // 2. Connect & setup database
-    if (!connectToServer()) {
-        return false;
-    }
-
-    // 3. Ensure tables exist
-    if (!createTablesIfNotExist()) {
-        return false;
-    }
-
-    // 4. Seed initial admin account
-    seedDefaultAdmin(isFirstSetup);
-
-    connected = true;
     cout << "[SUCCESS] Database ready!\n\n";
     if (isFirstSetup) {
         Util::pause();

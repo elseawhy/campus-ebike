@@ -4,8 +4,6 @@
 #include "Database.h"
 #include <string>
 
-using namespace std;
-
 class UserManagement {
 public:
     UserManagement(Database& db, int userID);
@@ -14,13 +12,13 @@ public:
     void menu();
 
     // Self-service profile management for any logged-in user
-    static void manageProfile(Database& db, int userID, string& currentUserName);
+    static void manageProfile(Database& db, int userID, std::string& currentUserName);
 
     // Self-service account registration from auth menu
     static void registerAccount(Database& db);
 
     // Helper for role names
-    static string getRoleDisplayName(char role);
+    static std::string getRoleDisplayName(char role);
 
 private:
     Database& db;
@@ -30,17 +28,22 @@ private:
     void addUser();
     void viewDeletedUser();
 
-    // Shared helper for account creation workflow
-    static bool collectAndCreateUser(Database& db, char roleChar, const string& headerTitle);
-    static bool editUserField(Database& db,
+    // Shared helpers for account creation and profile/admin editing
+    static void collectAndCreateUser(Database& db, char roleChar, const std::string& headerTitle);
+    static void editUserField(Database& db,
                               int userID,
-                              const string& headerTitle,
-                              const string& displayLabel,
-                              const string& promptLabel,
-                              const string& column,
-                              const string& currentValue,
-                              string& statusMessage,
-                              string* updatedValue = nullptr);
+                              const std::string& headerTitle,
+                              const std::string& displayLabel,
+                              const std::string& promptLabel,
+                              const std::string& column,
+                              const std::string& currentValue,
+                              std::string& statusMessage,
+                              std::string* updatedValue = nullptr);
+    static bool promptConfirmedPassword(const std::string& prompt,
+                                        const std::string& cancelStatus,
+                                        std::string& outPassword,
+                                        std::string& statusMessage,
+                                        const std::string& disallowSameAs = "");
 };
 
 #endif // USER_MANAGEMENT_H

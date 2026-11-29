@@ -6,13 +6,6 @@
 
 using namespace std;
 
-static string pad(string text, int width) {
-    if (static_cast<int>(text.length()) < width) {
-        text += string(width - text.length(), ' ');
-    }
-    return text;
-}
-
 static int percentOf(int part, int total) {
     return (total > 0) ? static_cast<int>((part * 100.0) / total + 0.5) : 0;
 }
@@ -37,27 +30,25 @@ void Report::viewDashboard(Database& db) {
         string marginText = string((margin < 0.0 && marginTenths > 0) ? "-" : "+")
                           + to_string(marginTenths / 10) + "." + to_string(marginTenths % 10);
 
-        reportInfo += "  FINANCIAL SUMMARY\n";
-        reportInfo += "    Gross Rental Revenue:    RM " + Util::formatMoney(data.grossRevenue)
-                    + "  (" + to_string(data.completedTrips) + " completed trip(s), " + to_string(data.totalTripMinutes) + " min(s))\n";
-        reportInfo += "    Total Maintenance Cost: -RM " + Util::formatMoney(data.repairCosts)
-                    + "  (" + to_string(data.completedRepairs) + " completed repair(s)";
-        if (data.ongoingRepairs > 0) {
-            reportInfo += ", " + to_string(data.ongoingRepairs) + " ongoing";
-        }
-        reportInfo += ")\n";
-        reportInfo += "    --------------------------------------------------------------------\n";
-        reportInfo += "    NET PROFIT:              RM " + Util::formatMoney(data.netProfit)
+        reportInfo += "  FINANCIAL SUMMARY\n"
+                    + string("    Gross Rental Revenue:    RM ") + Util::formatMoney(data.grossRevenue)
+                    + "  (" + to_string(data.completedTrips) + " completed trip(s), " + to_string(data.totalTripMinutes) + " min(s))\n"
+                    + "    Total Maintenance Cost: -RM " + Util::formatMoney(data.repairCosts)
+                    + "  (" + to_string(data.completedRepairs) + " completed repair(s)"
+                    + (data.ongoingRepairs > 0 ? (", " + to_string(data.ongoingRepairs) + " ongoing") : "") + ")\n"
+                    + "    --------------------------------------------------------------------\n"
+                    + "    NET PROFIT:              RM " + Util::formatMoney(data.netProfit)
                     + "  (Margin: " + marginText + "%)\n\n";
 
         // 2. FLEET & UTILIZATION
-        reportInfo += "  FLEET & UTILIZATION\n";
-        reportInfo += "    Active Rentals Now:      " + to_string(data.activeRentals) + " bike(s) currently on the road\n";
-        reportInfo += "    Fleet Size:              " + to_string(data.totalBikes) + " bike(s) across "
-                    + to_string(data.totalStations) + " location(s) (Total Capacity: " + to_string(data.totalCapacity) + ")\n";
-        reportInfo += "    Fleet Status:            " + pad("Available: " + to_string(data.availableBikes), 17) + " | In Use: " + to_string(data.inUseBikes) + "\n";
-        reportInfo += "                             " + pad("Charging: " + to_string(data.chargingBikes), 17) + " | Low Battery: " + to_string(data.lowBatteryBikes) + "\n";
-        reportInfo += "                             " + pad("Damaged: " + to_string(data.damagedBikes), 17) + " | Under Repair: " + to_string(data.underRepairBikes) + "\n\n";
+        const BikeDashboardStats& fleet = data.fleet;
+        reportInfo += "  FLEET & UTILIZATION\n"
+                    + string("    Active Rentals Now:      ") + to_string(data.activeRentals) + " bike(s) currently on the road\n"
+                    + "    Fleet Size:              " + to_string(fleet.totalBikes) + " bike(s) across "
+                    + to_string(fleet.totalLocations) + " location(s) (Total Capacity: " + to_string(fleet.totalCapacity) + ")\n"
+                    + "    Fleet Status:            " + Util::padRight("Available: " + to_string(fleet.availableCount), 17) + " | In Use: " + to_string(fleet.inUseCount) + "\n"
+                    + "                             " + Util::padRight("Charging: " + to_string(fleet.chargingCount), 17) + " | Low Battery: " + to_string(fleet.lowBatteryCount) + "\n"
+                    + "                             " + Util::padRight("Damaged: " + to_string(fleet.damagedCount), 17) + " | Under Repair: " + to_string(fleet.repairCount) + "\n\n";
 
         // 3. MOST POPULAR BIKE MODELS
         reportInfo += "  MOST POPULAR BIKE MODELS\n";
@@ -65,7 +56,7 @@ void Report::viewDashboard(Database& db) {
             reportInfo += "    (No completed rentals recorded in this period)\n";
         } else {
             for (int i = 0; i < data.popularModelCount; ++i) {
-                reportInfo += "    " + to_string(i + 1) + ". " + pad(data.popularModels[i].modelName, 24)
+                reportInfo += "    " + to_string(i + 1) + ". " + Util::padRight(data.popularModels[i].modelName, 24)
                             + " " + to_string(data.popularModels[i].trips) + " trip(s) | RM "
                             + Util::formatMoney(data.popularModels[i].revenue) + " revenue\n";
             }
@@ -73,12 +64,13 @@ void Report::viewDashboard(Database& db) {
         reportInfo += "\n";
 
         // 4. USER DEMOGRAPHICS
-        reportInfo += "  USER DEMOGRAPHICS\n";
-        reportInfo += "    Total Registered Users:  " + to_string(data.totalUsers) + "\n";
-        reportInfo += "    User Breakdown:          Students: " + to_string(data.studentCount) + " (" + to_string(percentOf(data.studentCount, data.totalUsers)) + "%)"
-                    + " | Public: " + to_string(data.nonStudentCount) + " (" + to_string(percentOf(data.nonStudentCount, data.totalUsers)) + "%)"
-                    + " | Staff: " + to_string(data.staffCount)
-                    + " | Admin: " + to_string(data.adminCount) + "\n";
+        const UserRoleCounts& users = data.users;
+        reportInfo += "  USER DEMOGRAPHICS\n"
+                    + string("    Total Registered Users:  ") + to_string(users.totalUsers) + "\n"
+                    + "    User Breakdown:          Students: " + to_string(users.studentCount) + " (" + to_string(percentOf(users.studentCount, users.totalUsers)) + "%)"
+                    + " | Public: " + to_string(users.nonStudentCount) + " (" + to_string(percentOf(users.nonStudentCount, users.totalUsers)) + "%)"
+                    + " | Staff: " + to_string(users.staffCount)
+                    + " | Admin: " + to_string(users.adminCount) + "\n";
 
         const string options[] = {
             "All-Time",

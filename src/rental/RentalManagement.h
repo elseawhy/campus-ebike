@@ -2,17 +2,14 @@
 #define RENTAL_MANAGEMENT_H
 
 #include "Database.h"
-#include "Settings.h"
 #include <string>
-
-using namespace std;
 
 class RentalManagement {
 public:
     RentalManagement(Database& db, int userID, char role);
 
     void rentBike();
-    void activeRental();
+    void activeRental(mysqlpp::StoreQueryResult initialRental = {});
     void rentalHistory();
     void menu();
 
@@ -24,6 +21,10 @@ public:
     };
 
     static RentalCost calculateCost(long long elapsedSeconds, double hourlyRate, char role);
+    static std::string formatCostBreakdown(double hourlyRate,
+                                           const RentalCost& cost,
+                                           char role,
+                                           const std::string& totalLabel);
 
 private:
     Database& db;
