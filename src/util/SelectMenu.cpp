@@ -43,7 +43,7 @@ int Util::selectMenuWithCount(const string& title, const string options[], int o
     while (true) {
         if (needsRedraw) {
             renderMenu(title, options, optionCount, width, headerText, selected);
-            cout << "Use Up/Down Arrow keys to move, Enter to select.\n";
+            cout << "[Arrows] Navigate  [Enter] Select\n";
             needsRedraw = false;
         }
 

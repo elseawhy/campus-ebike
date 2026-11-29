@@ -30,16 +30,18 @@ ReportData Query::generateReport(Database& db, ReportPeriod period) {
     string repairDateFilter = dateCutoff.empty() ? "" : (" AND rep.DateFixed >= " + dateCutoff);
 
     try {
-        // 1. Completed Rentals & Revenue (aggregated by model PK in SQL)
-        string billableMinutes = billableMinutesSql("r.EndTime");
+        // 1. Completed Rentals & Revenue (derived table satisfies MySQL ONLY_FULL_GROUP_BY)
         string modelSql =
-            "SELECT m.ModelName, COUNT(*) AS Trips, SUM(" + billableMinutes + ") AS TotalMinutes, "
-            "SUM((" + billableMinutes + " / 60.0) * " + effectiveRateSql() + " * "
-            "CASE WHEN u.Role = 'S' THEN " + to_string(Settings::applyDiscount(1.0, 'S')) + " ELSE 1.0 END) AS Revenue "
+            "SELECT ModelName, COUNT(*) AS Trips, SUM(BillableMinutes) AS TotalMinutes, "
+            "SUM((BillableMinutes / 60.0) * EffectiveRate * DiscountFactor) AS Revenue "
+            "FROM ("
+            "SELECT m.ModelID, m.ModelName, " + billableMinutesSql("r.EndTime") + " AS BillableMinutes, "
+            + effectiveRateSql() + " AS EffectiveRate, "
+            "CASE WHEN u.Role = 'S' THEN " + to_string(Settings::applyDiscount(1.0, 'S')) + " ELSE 1.0 END AS DiscountFactor "
             "FROM RENTAL r JOIN USER u ON r.UserID = u.UserID "
             "JOIN BIKE b ON r.BikeID = b.BikeID JOIN MODEL m ON b.ModelID = m.ModelID "
             "WHERE r.EndTime IS NOT NULL" + rentalDateFilter +
-            " GROUP BY m.ModelID, m.ModelName ORDER BY Trips DESC, Revenue DESC;";
+            ") trips GROUP BY ModelID, ModelName ORDER BY Trips DESC, Revenue DESC;";
 
         mysqlpp::StoreQueryResult modelResult = db.getConnection().query(modelSql).store();
         for (size_t i = 0; i < modelResult.size(); ++i) {

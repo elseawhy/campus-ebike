@@ -262,11 +262,8 @@ int Util::paginate(const mysqlpp::StoreQueryResult& result,
         }
 
         if (needsRedraw) {
-            string escLabel = searchQuery.empty() ? "Cancel" : "Clear Search";
-            string hint = (rowsOnPage == 0)
-                ? ("S: Search | Esc: " + escLabel)
-                : (string("Up/Down: Move | ") + (totalPages > 1 ? "Left/Right: Page | " : "")
-                   + "S: Search | Enter: " + actionLabel + " | Esc: " + escLabel);
+            string hint = (rowsOnPage > 0 ? ("[Arrows] Navigate  [S] Search  [Enter] " + actionLabel + "  ") : string("[S] Search  "))
+                        + "[Esc] " + (searchQuery.empty() ? "Cancel" : "Clear Search");
 
             int minWidth = (static_cast<int>(hint.length()) > 60) ? static_cast<int>(hint.length()) : 60;
             renderPageTable(result, pageRows, rowsOnPage, totalMatches, currentPage, totalPages, displayColumns, title, searchQuery, selected, minWidth);
@@ -276,19 +273,14 @@ int Util::paginate(const mysqlpp::StoreQueryResult& result,
 
         int key = readKey();
 
-        if (key == KEY_UP && rowsOnPage > 0) {
-            selected = (selected - 1 + rowsOnPage) % rowsOnPage;
+        if ((key == KEY_UP || key == KEY_DOWN) && rowsOnPage > 0) {
+            int nextGlobalIndex = (currentPage * pageSize + selected + (key == KEY_DOWN ? 1 : totalMatches - 1)) % totalMatches;
+            needsCollect = (nextGlobalIndex / pageSize != currentPage);
+            currentPage = nextGlobalIndex / pageSize;
+            selected = nextGlobalIndex % pageSize;
             needsRedraw = true;
-        } else if (key == KEY_DOWN && rowsOnPage > 0) {
-            selected = (selected + 1) % rowsOnPage;
-            needsRedraw = true;
-        } else if (key == KEY_LEFT && currentPage > 0) {
-            currentPage--;
-            selected = 0;
-            needsCollect = true;
-            needsRedraw = true;
-        } else if (key == KEY_RIGHT && currentPage + 1 < totalPages) {
-            currentPage++;
+        } else if ((key == KEY_LEFT || key == KEY_RIGHT) && totalPages > 1) {
+            currentPage = (currentPage + (key == KEY_RIGHT ? 1 : totalPages - 1)) % totalPages;
             selected = 0;
             needsCollect = true;
             needsRedraw = true;

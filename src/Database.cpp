@@ -176,11 +176,19 @@ bool Database::seedDefaultAdmin(bool& isFirstSetup) {
             )").execute();
             cout << "[INFO] Default Admin created (Username: admin, Password: admin123, Role: A)\n";
         } else {
-            // Migrate any legacy plaintext passwords if present
-            conn.query(
-                "UPDATE USER u JOIN (SELECT UserID, LOWER(HEX(RANDOM_BYTES(16))) AS salt FROM USER WHERE Password NOT LIKE '%:%') s "
-                "ON u.UserID = s.UserID SET u.Password = CONCAT(s.salt, ':', SHA2(CONCAT(s.salt, u.Password), 256));"
-            ).execute();
+            // Migrate any legacy plaintext passwords if present (MySQL-safe without self-referencing UPDATE)
+            mysqlpp::StoreQueryResult plaintextUsers = conn.query(
+                "SELECT UserID, Password FROM USER WHERE Password NOT LIKE '%:%';"
+            ).store();
+            if (!plaintextUsers.empty()) {
+                mysqlpp::Query updateQuery = conn.query(
+                    "UPDATE USER SET Password = (SELECT CONCAT(salt, ':', SHA2(CONCAT(salt, %0q), 256)) "
+                    "FROM (SELECT LOWER(HEX(RANDOM_BYTES(16))) AS salt) t) WHERE UserID = %1;");
+                updateQuery.parse();
+                for (size_t i = 0; i < plaintextUsers.size(); ++i) {
+                    updateQuery.execute(string(plaintextUsers[i]["Password"]), static_cast<int>(plaintextUsers[i]["UserID"]));
+                }
+            }
         }
         return true;
     } catch (const mysqlpp::Exception& exception) {
