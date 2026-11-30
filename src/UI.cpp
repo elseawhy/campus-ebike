@@ -178,9 +178,9 @@ void UI::mainMenu() {
         case 'E': {
             info += staffHeader();
             const string options[] = {
-                "Manage Profile", bikeOption, "Rental History", "Bike Management", "Logout"
+                "Manage Profile", bikeOption, "Rental History", "Bike Management", "Rental Management", "Logout"
             };
-            const int staffActions[] = {0, 1, 2, 3, 4, 9};
+            const int staffActions[] = {0, 1, 2, 3, 4, 6, 9};
             action = staffActions[Util::selectMenu("Campus E-Bike Rental System", options, 60, info)];
             break;
         }

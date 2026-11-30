@@ -172,7 +172,7 @@ void RentalManagement::manageActiveRentals() {
                 if (shouldBanUser) {
                     cout << "  3. Ban & deactivate user '" << riderName << "' (" << riderUsername << ")\n\n";
                 } else {
-                    cout << "  3. [NOTE] Skipping auto-ban because this is your own Admin account.\n\n";
+                    cout << "  3. [NOTE] Skipping auto-ban because this is your own account.\n\n";
                 }
 
                 if (Util::confirm("Confirm marking Bike #" + to_string(bikeID) + " as STOLEN? (y/n): ")) {
