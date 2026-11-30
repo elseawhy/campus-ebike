@@ -105,9 +105,9 @@ void RentalManagement::activeRental(mysqlpp::StoreQueryResult activeResult) {
 
                     long long finalSeconds = seconds;
                     try {
-                        mysqlpp::StoreQueryResult finalQuery = Query::getActiveRentalForUser(db, currentUserID);
-                        if (!finalQuery.empty()) {
-                            finalSeconds = static_cast<long long>(finalQuery[0]["ElapsedSeconds"]);
+                        long long refreshedSeconds = Query::getRentalElapsedSeconds(db, rentalID);
+                        if (refreshedSeconds >= 0) {
+                            finalSeconds = refreshedSeconds;
                         }
                     } catch (const mysqlpp::Exception&) {}
 

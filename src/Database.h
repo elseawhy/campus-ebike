@@ -19,7 +19,7 @@ private:
 
     // Schema and initialization
     bool connectToServer();
-    bool createTablesIfNotExist();
+    bool createTablesIfNotExist(bool isFirstSetup);
     bool seedDefaultAdmin(bool& isFirstSetup);
 };
 

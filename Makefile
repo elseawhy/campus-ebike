@@ -1,5 +1,5 @@
 CXX = g++
-CXXFLAGS = -std=c++17 -Wall -Wextra \
+CXXFLAGS = -std=c++17 -Wall -Wextra -MMD -MP \
            -march=native -O3 -pipe -fno-plt -fexceptions \
            -Wp,-D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS \
            -Wformat -Werror=format-security \
@@ -47,8 +47,11 @@ SRCS = $(SRC_DIR)/main.cpp \
        $(SRC_DIR)/rental/RentalHistory.cpp
 
 OBJS = $(SRCS:$(SRC_DIR)/%.cpp=$(OBJ_DIR)/%.o)
+DEPS = $(OBJS:.o=.d)
 
 all: $(TARGET)
+
+-include $(DEPS)
 
 $(OBJ_DIR)/%.o: $(SRC_DIR)/%.cpp
 	@mkdir -p $(dir $@)

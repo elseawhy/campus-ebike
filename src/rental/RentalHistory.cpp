@@ -168,7 +168,7 @@ void RentalManagement::manageActiveRentals() {
                 Util::printHeader("Mark Bike Stolen - Rental #" + to_string(selectedRentalID), 64, '-');
                 cout << "WARNING: This action will:\n";
                 cout << "  1. Close Rental #" << selectedRentalID << "\n";
-                cout << "  2. Permanently dispose Bike #" << bikeID << " (" << modelName << ") as Stolen (State: X)\n";
+                cout << "  2. Mark Bike #" << bikeID << " (" << modelName << ") as Stolen (State: S)\n";
                 if (shouldBanUser) {
                     cout << "  3. Ban & deactivate user '" << riderName << "' (" << riderUsername << ")\n\n";
                 } else {
@@ -179,7 +179,7 @@ void RentalManagement::manageActiveRentals() {
                     try {
                         Query::markBikeStolen(db, selectedRentalID, bikeID, riderUserID, shouldBanUser);
                         Util::clearScreen();
-                        cout << "[SUCCESS] Rental #" << selectedRentalID << " closed and Bike #" << bikeID << " marked as Stolen (X).\n";
+                        cout << "[SUCCESS] Rental #" << selectedRentalID << " closed and Bike #" << bikeID << " marked as Stolen (S).\n";
                         if (shouldBanUser) {
                             cout << "User '" << riderUsername << "' has been banned and deactivated.\n\n";
                         } else {

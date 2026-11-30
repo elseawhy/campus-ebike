@@ -19,7 +19,7 @@ public:
             if (std::cin.eof()) exit(0);
             std::cin.clear();
             std::cin.ignore(1024, '\n');
-            return T{-1};
+            return static_cast<T>(-1);
         }
         std::cin.ignore(1024, '\n');
         return value;

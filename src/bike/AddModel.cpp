@@ -6,33 +6,13 @@
 using namespace std;
 
 void BikeManagement::addModel() {
-    Util::clearScreen();
-    Util::printHeader("Add New Bike Model", 55, '=');
-
-    string modelName = Util::readLine("Enter Model Name (or 0 to cancel): ");
-    if (modelName.empty() || modelName == "0") {
-        Util::clearScreen();
-        cout << "Add Model cancelled.\n\n";
-        return;
-    }
-
-    try {
-        if (Query::modelExists(db, modelName)) {
-            Util::clearScreen();
-            cout << "[ERROR] A model named '" << modelName << "' already exists in the system.\n\n";
-            Util::pause();
-            return;
-        }
-    } catch (const mysqlpp::Exception& exception) {
-        cerr << "[ERROR] Query failed: " << exception.what() << "\n\n";
-        Util::pause();
+    string modelName;
+    if (!promptUniqueName("Add New Bike Model", "Model", Query::modelExists, modelName)) {
         return;
     }
 
     double hourlyRate = Util::getInput<double>("Enter Initial Hourly Rate in RM (e.g., 3.50, or 0 to cancel): ");
     if (hourlyRate <= 0.0) {
-        Util::clearScreen();
-        cout << "Add Model cancelled.\n\n";
         return;
     }
 

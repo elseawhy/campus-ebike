@@ -1,5 +1,6 @@
 #include "Database.h"
 #include "Settings.h"
+#include "query/Query.h"
 #include "util/Util.h"
 #include <iostream>
 
@@ -73,7 +74,7 @@ bool Database::connectToServer() {
     return false;
 }
 
-bool Database::createTablesIfNotExist() {
+bool Database::createTablesIfNotExist(bool isFirstSetup) {
     try {
         const string tableSuffix = " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;";
         const char* tableSchemas[] = {
@@ -98,7 +99,8 @@ bool Database::createTablesIfNotExist() {
                 Password VARCHAR(255) NOT NULL,
                 Role ENUM('S','N','E','A') NOT NULL DEFAULT 'N' COMMENT 'S=Student, N=Non-Student, E=Employee/Staff, A=Admin',
                 DeletionReason VARCHAR(255) DEFAULT NULL,
-                DeletionDate DATETIME DEFAULT NULL
+                DeletionDate DATETIME DEFAULT NULL,
+                INDEX index_user_deletion (DeletionDate)
             ))",
             // 4. RATE_HISTORY
             R"(CREATE TABLE IF NOT EXISTS RATE_HISTORY (
@@ -115,7 +117,7 @@ bool Database::createTablesIfNotExist() {
                 BikeID INT AUTO_INCREMENT PRIMARY KEY,
                 ModelID INT NOT NULL,
                 LocationID INT NOT NULL,
-                State ENUM('A','I','L','C','D','R','X') NOT NULL DEFAULT 'A' COMMENT 'A=Available, I=In Use, L=Low Battery, C=Charging, D=Damaged, R=Under Repair, X=Disposed',
+                State ENUM('A','I','L','C','D','R','S','X') NOT NULL DEFAULT 'A' COMMENT 'A=Available, I=In Use, L=Low Battery, C=Charging, D=Damaged, R=Under Repair, S=Stolen, X=Disposed',
                 DeletionReason VARCHAR(255) DEFAULT NULL,
                 DeletionDate DATETIME DEFAULT NULL,
                 INDEX index_bike_station_state (LocationID, State),
@@ -130,6 +132,7 @@ bool Database::createTablesIfNotExist() {
                 StartTime DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 EndTime DATETIME DEFAULT NULL,
                 INDEX index_rental_user_end (UserID, EndTime),
+                INDEX index_rental_end (EndTime),
                 CONSTRAINT fk_rental_user FOREIGN KEY (UserID) REFERENCES USER (UserID) ON DELETE CASCADE,
                 CONSTRAINT fk_rental_bike FOREIGN KEY (BikeID) REFERENCES BIKE (BikeID) ON DELETE CASCADE
             ))",
@@ -154,6 +157,20 @@ bool Database::createTablesIfNotExist() {
             query.execute(string(schema) + tableSuffix);
         }
 
+        // Ensure existing BIKE tables include 'S' (Stolen) in the State ENUM
+        if (!isFirstSetup) {
+            mysqlpp::StoreQueryResult stateCol = conn.query(
+                "SELECT COLUMN_TYPE FROM INFORMATION_SCHEMA.COLUMNS "
+                "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'BIKE' AND COLUMN_NAME = 'State';"
+            ).store();
+            if (!stateCol.empty() && string(stateCol[0]["COLUMN_TYPE"]).find("'S'") == string::npos) {
+                query.execute(
+                    "ALTER TABLE BIKE MODIFY COLUMN State ENUM('A','I','L','C','D','R','S','X') NOT NULL DEFAULT 'A' "
+                    "COMMENT 'A=Available, I=In Use, L=Low Battery, C=Charging, D=Damaged, R=Under Repair, S=Stolen, X=Disposed';"
+                );
+            }
+        }
+
         return true;
     } catch (const mysqlpp::Exception& exception) {
         cerr << "[ERROR] Table creation failed: " << exception.what() << "\n";
@@ -168,26 +185,16 @@ bool Database::seedDefaultAdmin(bool& isFirstSetup) {
         if (!result.empty() && static_cast<long long>(result[0]["total"]) == 0) {
             isFirstSetup = true;
             cout << "Empty user table detected. Creating initial Admin account...\n";
-            conn.query(R"(
-                INSERT INTO USER (Name, Email, Username, PhoneNumber, Password, Role)
-                SELECT 'System Administrator', 'admin@utem.edu.my', 'admin', '012-3456789',
-                       CONCAT(salt, ':', SHA2(CONCAT(salt, 'admin123'), 256)), 'A'
-                FROM (SELECT LOWER(HEX(RANDOM_BYTES(16))) AS salt) s;
-            )").execute();
+            Query::createUser(*this, "System Administrator", "admin@utem.edu.my", "admin", "012-3456789", "admin123", 'A');
             cout << "[INFO] Default Admin created (Username: admin, Password: admin123, Role: A)\n";
         } else {
-            // Migrate any legacy plaintext passwords if present (MySQL-safe without self-referencing UPDATE)
+            // Migrate any legacy plaintext passwords if present
             mysqlpp::StoreQueryResult plaintextUsers = conn.query(
                 "SELECT UserID, Password FROM USER WHERE Password NOT LIKE '%:%';"
             ).store();
-            if (!plaintextUsers.empty()) {
-                mysqlpp::Query updateQuery = conn.query(
-                    "UPDATE USER SET Password = (SELECT CONCAT(salt, ':', SHA2(CONCAT(salt, %0q), 256)) "
-                    "FROM (SELECT LOWER(HEX(RANDOM_BYTES(16))) AS salt) t) WHERE UserID = %1;");
-                updateQuery.parse();
-                for (size_t i = 0; i < plaintextUsers.size(); ++i) {
-                    updateQuery.execute(string(plaintextUsers[i]["Password"]), static_cast<int>(plaintextUsers[i]["UserID"]));
-                }
+            for (size_t i = 0; i < plaintextUsers.size(); ++i) {
+                Query::updateUserField(*this, static_cast<int>(plaintextUsers[i]["UserID"]),
+                                       "Password", string(plaintextUsers[i]["Password"]));
             }
         }
         return true;
@@ -202,7 +209,7 @@ bool Database::init() {
 
     if (!databaseConfig(isFirstSetup) ||
         !connectToServer() ||
-        !createTablesIfNotExist() ||
+        !createTablesIfNotExist(isFirstSetup) ||
         !seedDefaultAdmin(isFirstSetup)) {
         return false;
     }

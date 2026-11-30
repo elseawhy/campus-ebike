@@ -43,7 +43,8 @@ private:
                                         const std::string& cancelStatus,
                                         std::string& outPassword,
                                         std::string& statusMessage,
-                                        const std::string& disallowSameAs = "");
+                                        const std::string& disallowSameAs = "",
+                                        bool retryUntilValid = false);
 };
 
 #endif // USER_MANAGEMENT_H

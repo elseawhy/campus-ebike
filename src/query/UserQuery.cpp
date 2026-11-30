@@ -39,25 +39,30 @@ mysqlpp::StoreQueryResult Query::getUserDetails(Database& db, int userID, bool i
     return db.getConnection().query(sql + " FROM USER u WHERE u.UserID = " + std::to_string(userID) + ";").store();
 }
 
-// Check if a unique user column value is already taken (optionally excluding one user ID)
-static bool userFieldExists(Database& db, const std::string& column, const std::string& value, int excludeUserID) {
-    std::string sql = "SELECT UserID FROM USER WHERE " + column + " = %0q";
-    if (excludeUserID > 0) {
-        sql += " AND UserID != " + std::to_string(excludeUserID);
+// Shared uniqueness check across tables (optionally excluding one primary key)
+bool Query::recordExists(Database& db,
+                         const std::string& table,
+                         const std::string& column,
+                         const std::string& value,
+                         const std::string& idColumn,
+                         int excludeID) {
+    std::string sql = "SELECT 1 FROM " + table + " WHERE " + column + " = %0q";
+    if (excludeID > 0 && !idColumn.empty()) {
+        sql += " AND " + idColumn + " != " + std::to_string(excludeID);
     }
-    mysqlpp::Query query = db.getConnection().query(sql + ";");
+    mysqlpp::Query query = db.getConnection().query(sql + " LIMIT 1;");
     query.parse();
     return !query.store(value).empty();
 }
 
 // Check whether a username is already registered
 bool Query::usernameExists(Database& db, const std::string& username, int excludeUserID) {
-    return userFieldExists(db, "Username", username, excludeUserID);
+    return recordExists(db, "USER", "Username", username, "UserID", excludeUserID);
 }
 
 // Check whether an email address is already registered
 bool Query::emailExists(Database& db, const std::string& email, int excludeUserID) {
-    return userFieldExists(db, "Email", email, excludeUserID);
+    return recordExists(db, "USER", "Email", email, "UserID", excludeUserID);
 }
 
 // Insert a new user account record with a per-user salted SHA-256 hash

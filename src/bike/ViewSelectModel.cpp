@@ -94,11 +94,17 @@ void BikeManagement::viewModel() {
                     string newName = Util::readLine("Enter new Model Name (or 0 to cancel): ");
                     if (!newName.empty() && newName != "0" && newName != modelName) {
                         try {
-                            Query::updateModelName(db, selectedID, newName);
-                            statusMessage = "[SUCCESS] Model name updated to '" + newName + "'!";
+                            if (Query::modelExists(db, newName)) {
+                                Util::clearScreen();
+                                cout << "[ERROR] A model named '" << newName << "' already exists.\n\n";
+                                Util::pause();
+                            } else {
+                                Query::updateModelName(db, selectedID, newName);
+                                statusMessage = "[SUCCESS] Model name updated to '" + newName + "'!";
+                            }
                         } catch (const mysqlpp::Exception& exception) {
                             Util::clearScreen();
-                            cerr << "[ERROR] Update failed (name might already exist): " << exception.what() << "\n\n";
+                            cerr << "[ERROR] Update failed: " << exception.what() << "\n\n";
                             Util::pause();
                         }
                     } else {

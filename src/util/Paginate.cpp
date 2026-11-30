@@ -50,22 +50,26 @@ static int collectPageRows(const mysqlpp::StoreQueryResult& result,
                            int& totalPages) {
     if (currentPage < 0) currentPage = 0;
     int totalRows = static_cast<int>(result.size());
-    int startIndex = currentPage * pageSize;
-    totalMatches = 0;
     int rowsOnPage = 0;
 
-    for (int row = 0; row < totalRows; ++row) {
-        if (!rowMatches(result, row, displayColumns, lowerQuery)) continue;
-        if (totalMatches >= startIndex && rowsOnPage < pageSize) {
-            pageRows[rowsOnPage++] = row;
-        }
-        totalMatches++;
-    }
+    while (true) {
+        int startIndex = currentPage * pageSize;
+        totalMatches = 0;
+        rowsOnPage = 0;
 
-    totalPages = (totalMatches > 0) ? ((totalMatches + pageSize - 1) / pageSize) : 1;
-    if (currentPage >= totalPages) {
+        for (int row = 0; row < totalRows; ++row) {
+            if (!rowMatches(result, row, displayColumns, lowerQuery)) continue;
+            if (totalMatches >= startIndex && rowsOnPage < pageSize) {
+                pageRows[rowsOnPage++] = row;
+            }
+            totalMatches++;
+        }
+
+        totalPages = (totalMatches > 0) ? ((totalMatches + pageSize - 1) / pageSize) : 1;
+        if (currentPage < totalPages) {
+            break;
+        }
         currentPage = totalPages - 1;
-        return collectPageRows(result, displayColumns, lowerQuery, currentPage, pageSize, pageRows, totalMatches, totalPages);
     }
     return rowsOnPage;
 }
@@ -238,6 +242,7 @@ int Util::paginate(const mysqlpp::StoreQueryResult& result,
                     break;
                 }
                 case 5:
+                    currentPage = 0;
                     clearScreen();
                     return 0;
                 default:
@@ -305,6 +310,7 @@ int Util::paginate(const mysqlpp::StoreQueryResult& result,
                 needsCollect = true;
                 needsRedraw = true;
             } else {
+                currentPage = 0;
                 clearScreen();
                 return 0;
             }

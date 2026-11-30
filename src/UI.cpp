@@ -22,8 +22,6 @@ void UI::logout() {
     currentUserID = -1;
     currentRole = '\0';
     currentUserName.clear();
-    Util::clearScreen();
-    cout << "You have been logged out.\n\n";
 }
 
 void UI::authMenu() {
@@ -112,7 +110,9 @@ string UI::riderHeader(const mysqlpp::StoreQueryResult& activeRentalResult) {
     }
 
     UserRentalSummary userStats = Query::getUserRentalSummary(db, currentUserID, currentRole);
-    BikeDashboardStats bikeStats = Query::getBikeDashboardStats(db);
+    int availableBikes = 0;
+    int totalLocations = 0;
+    Query::getRiderFleetSummary(db, availableBikes, totalLocations);
 
     string header = " [MY STATS]   Total Rides : " + to_string(userStats.totalCompletedRides) + " trip(s) completed\n";
     if (userStats.hasLastRide) {
@@ -122,8 +122,8 @@ string UI::riderHeader(const mysqlpp::StoreQueryResult& activeRentalResult) {
     } else {
         header += " [LAST RIDE]  No past trips yet. Ready for your first ride!\n";
     }
-    header += " [CAMPUS]     " + to_string(bikeStats.availableCount) + " bike(s) available across "
-            + to_string(bikeStats.totalLocations) + " location(s)\n";
+    header += " [CAMPUS]     " + to_string(availableBikes) + " bike(s) available across "
+            + to_string(totalLocations) + " location(s)\n";
     return header;
 }
 

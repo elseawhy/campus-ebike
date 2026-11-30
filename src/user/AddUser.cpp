@@ -5,12 +5,10 @@
 
 using namespace std;
 
-static bool promptRequiredField(const string& prompt, const string& fieldLabel, string& outValue, bool isPassword = false) {
+static bool promptRequiredField(const string& prompt, const string& fieldLabel, string& outValue) {
     while (true) {
-        outValue = isPassword ? Util::readPassword(prompt) : Util::readLine(prompt);
+        outValue = Util::readLine(prompt);
         if (outValue == "0") {
-            Util::clearScreen();
-            cout << "Registration cancelled.\n\n";
             return false;
         }
         if (outValue.empty()) {
@@ -59,28 +57,13 @@ void UserManagement::collectAndCreateUser(Database& db, char roleChar, const str
 
     // Password & Confirmation (Students use default password)
     string password = "student123";
-    if (roleChar != 'S') {
-        while (true) {
-            if (!promptRequiredField("Enter Password (or 0 to cancel): ", "Password", password, true)) {
-                return;
-            }
-            string confirmPassword = Util::readPassword("Confirm Password (or 0 to cancel): ");
-            if (confirmPassword == "0") {
-                Util::clearScreen();
-                cout << "Registration cancelled.\n\n";
-                return;
-            }
-            if (password != confirmPassword) {
-                cout << "[ERROR] Passwords do not match. Please re-enter your password.\n";
-                continue;
-            }
-            break;
-        }
+    string unusedStatus;
+    if (roleChar != 'S' &&
+        !promptConfirmedPassword("Enter Password (or 0 to cancel): ", "", password, unusedStatus, "", true)) {
+        return;
     }
 
     if (!Util::confirm("\nConfirm registration for username '" + username + "' (" + getRoleDisplayName(roleChar) + ")? (y/n): ")) {
-        Util::clearScreen();
-        cout << "Registration cancelled.\n\n";
         return;
     }
 

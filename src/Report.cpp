@@ -48,7 +48,8 @@ void Report::viewDashboard(Database& db) {
                     + to_string(fleet.totalLocations) + " location(s) (Total Capacity: " + to_string(fleet.totalCapacity) + ")\n"
                     + "    Fleet Status:            " + Util::padRight("Available: " + to_string(fleet.availableCount), 17) + " | In Use: " + to_string(fleet.inUseCount) + "\n"
                     + "                             " + Util::padRight("Charging: " + to_string(fleet.chargingCount), 17) + " | Low Battery: " + to_string(fleet.lowBatteryCount) + "\n"
-                    + "                             " + Util::padRight("Damaged: " + to_string(fleet.damagedCount), 17) + " | Under Repair: " + to_string(fleet.repairCount) + "\n\n";
+                    + "                             " + Util::padRight("Damaged: " + to_string(fleet.damagedCount), 17) + " | Under Repair: " + to_string(fleet.repairCount) + "\n"
+                    + "                             Stolen: " + to_string(fleet.stolenCount) + "\n\n";
 
         // 3. MOST POPULAR BIKE MODELS
         reportInfo += "  MOST POPULAR BIKE MODELS\n";

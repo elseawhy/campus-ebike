@@ -35,6 +35,10 @@ private:
 
     void chargeSingleBike(int stationID, const std::string& stationName, long long currentCount, bool plugIn);
     void chargeBatchBikes(int stationID, const std::string& stationName, long long currentCount, bool plugIn);
+    bool promptUniqueName(const std::string& headerTitle,
+                          const std::string& label,
+                          bool (*existsCheck)(Database&, const std::string&),
+                          std::string& outName);
 
     void viewSelectBike();
     void addBike();
@@ -45,6 +49,7 @@ private:
     void viewLocation();
     void addLocation();
     void viewDeletedBike();
+    void viewStolenBike();
 };
 
 #endif

@@ -168,14 +168,11 @@ void Settings::manageSettings() {
             case 1:
                 editDbText("Database Host", dbHost, "database host", statusMessage);
                 break;
-            case 2: {
-                int portValue = static_cast<int>(dbPort);
-                editNumericSetting("Database Port", portValue, 1, 65535,
+            case 2:
+                editNumericSetting("Database Port", dbPort, 1u, 65535u,
                     "Enter new database port (1-65535, or 0 to cancel): ",
                     "Invalid port number. Must be between 1 and 65535.", true, statusMessage);
-                dbPort = static_cast<unsigned int>(portValue);
                 break;
-            }
             case 3:
                 editDbText("Database Name", dbName, "database name", statusMessage);
                 break;

@@ -25,10 +25,7 @@ mysqlpp::StoreQueryResult Query::getModelDetails(Database& db, int modelID) {
 
 // Check if a model name already exists
 bool Query::modelExists(Database& db, const std::string& modelName) {
-    mysqlpp::Query query = db.getConnection().query(
-        "SELECT ModelID FROM MODEL WHERE ModelName = %0q;");
-    query.parse();
-    return !query.store(modelName).empty();
+    return recordExists(db, "MODEL", "ModelName", modelName);
 }
 
 // Create a new bike model and its initial active hourly rate entry atomically

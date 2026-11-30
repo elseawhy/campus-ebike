@@ -89,9 +89,6 @@ void BikeManagement::repairBike() {
                                 cerr << "[ERROR] Failed to finish repair: " << exception.what() << "\n\n";
                                 Util::pause();
                             }
-                        } else {
-                            Util::clearScreen();
-                            cout << "Finish repair cancelled.\n\n";
                         }
                     }
                     break;
@@ -158,9 +155,6 @@ void BikeManagement::repairBike() {
                         cerr << "[ERROR] Failed to start repair: " << exception.what() << "\n\n";
                         Util::pause();
                     }
-                } else {
-                    Util::clearScreen();
-                    cout << "Repair start cancelled.\n\n";
                 }
             }
         }

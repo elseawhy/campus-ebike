@@ -51,23 +51,40 @@ bool UserManagement::promptConfirmedPassword(const string& prompt,
                                              const string& cancelStatus,
                                              string& outPassword,
                                              string& statusMessage,
-                                             const string& disallowSameAs) {
-    outPassword = Util::readPassword(prompt);
-    if (outPassword.empty() || outPassword == "0") {
-        statusMessage = cancelStatus;
-        return false;
+                                             const string& disallowSameAs,
+                                             bool retryUntilValid) {
+    while (true) {
+        outPassword = Util::readPassword(prompt);
+        if (outPassword == "0" || (!retryUntilValid && outPassword.empty())) {
+            statusMessage = cancelStatus;
+            return false;
+        }
+        if (outPassword.empty()) {
+            cout << "[ERROR] Password cannot be empty. Please try again.\n";
+            continue;
+        }
+        if (!disallowSameAs.empty() && outPassword == disallowSameAs) {
+            statusMessage = "New password cannot be the same as current password. No changes made.";
+            return false;
+        }
+        string confirmPassword = Util::readPassword(
+            retryUntilValid ? "Confirm Password (or 0 to cancel): " : "Confirm New Password: ");
+        if (retryUntilValid && confirmPassword == "0") {
+            statusMessage = cancelStatus;
+            return false;
+        }
+        if (outPassword != confirmPassword) {
+            if (retryUntilValid) {
+                cout << "[ERROR] Passwords do not match. Please re-enter your password.\n";
+                continue;
+            }
+            Util::clearScreen();
+            cout << "[ERROR] Passwords do not match. Operation cancelled.\n\n";
+            Util::pause();
+            return false;
+        }
+        return true;
     }
-    if (!disallowSameAs.empty() && outPassword == disallowSameAs) {
-        statusMessage = "New password cannot be the same as current password. No changes made.";
-        return false;
-    }
-    if (outPassword != Util::readPassword("Confirm New Password: ")) {
-        Util::clearScreen();
-        cout << "[ERROR] Passwords do not match. Operation cancelled.\n\n";
-        Util::pause();
-        return false;
-    }
-    return true;
 }
 
 void UserManagement::manageProfile(Database& db, int userID, string& currentUserName) {

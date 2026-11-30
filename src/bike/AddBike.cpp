@@ -38,8 +38,7 @@ void BikeManagement::addBike() {
 
     int quantity = Util::getInput("Enter amount of bikes to add (1 - " + to_string(availableSlots) + ", or 0 to cancel): ");
     if (quantity <= 0) {
-        Util::clearScreen();
-        cout << "Add Bike cancelled.\n\n";
+        return;
     } else if (quantity > availableSlots) {
         Util::clearScreen();
         cout << "[ERROR] Cannot add " << quantity << " bike(s). Location only has "

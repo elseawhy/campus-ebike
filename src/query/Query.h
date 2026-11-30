@@ -33,6 +33,7 @@ struct BikeDashboardStats {
     int chargingCount = 0;
     int damagedCount = 0;
     int repairCount = 0;
+    int stolenCount = 0;
     int totalLocations = 0;
     int totalCapacity = 0;
     int activeUsers = 0;
@@ -95,6 +96,7 @@ public:
 
     // --- Bike Fleet & Location Queries (implemented in BikeQuery.cpp) ---
     static BikeDashboardStats getBikeDashboardStats(Database& db, bool includeUsers = false);
+    static void getRiderFleetSummary(Database& db, int& availableBikes, int& totalLocations);
     static mysqlpp::StoreQueryResult getStationsWithCounts(Database& db, int locationID = 0);
     static bool locationExists(Database& db, const std::string& locationName);
     static int addLocation(Database& db, const std::string& locationName, int capacity);
@@ -109,6 +111,8 @@ public:
     static void updateBikeState(Database& db, int bikeID, char newState);
     static void deleteBike(Database& db, int bikeID, const std::string& reason);
     static mysqlpp::StoreQueryResult getDeletedBikes(Database& db);
+    static mysqlpp::StoreQueryResult getStolenBikes(Database& db);
+    static void recoverBike(Database& db, int bikeID, int locationID, char newState);
     static void getStationBatteryCounts(Database& db, int stationID, long long& lowBattery, long long& charging);
     static int batchUpdateBikeState(Database& db, int stationID, char oldState, char newState, int bikeID = 0);
 
@@ -122,6 +126,7 @@ public:
 
     // --- Rental Queries (implemented in RentalQuery.cpp) ---
     static mysqlpp::StoreQueryResult getActiveRentalForUser(Database& db, int userID);
+    static long long getRentalElapsedSeconds(Database& db, int rentalID);
     static int createRental(Database& db, int userID, int bikeID);
     static void returnBike(Database& db, int rentalID, int bikeID, int dropOffStationID);
     static void markBikeStolen(Database& db, int rentalID, int bikeID, int offenderUserID, bool banUser);
@@ -133,6 +138,14 @@ public:
 
     // --- Report & Analytics Queries (implemented in ReportQuery.cpp) ---
     static ReportData generateReport(Database& db, ReportPeriod period);
+
+private:
+    static bool recordExists(Database& db,
+                             const std::string& table,
+                             const std::string& column,
+                             const std::string& value,
+                             const std::string& idColumn = "",
+                             int excludeID = 0);
 };
 
 #endif // QUERY_H

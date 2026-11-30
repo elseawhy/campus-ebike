@@ -25,6 +25,15 @@ mysqlpp::StoreQueryResult Query::getActiveRentalForUser(Database& db, int userID
     ).store();
 }
 
+// Lightweight elapsed-seconds refresh for an active rental by primary key
+long long Query::getRentalElapsedSeconds(Database& db, int rentalID) {
+    mysqlpp::StoreQueryResult result = db.getConnection().query(
+        "SELECT TIMESTAMPDIFF(SECOND, StartTime, NOW()) AS ElapsedSeconds "
+        "FROM RENTAL WHERE RentalID = " + std::to_string(rentalID) + " LIMIT 1;"
+    ).store();
+    return !result.empty() ? static_cast<long long>(result[0]["ElapsedSeconds"]) : -1;
+}
+
 // Start a new rental and mark the bike In Use ('I'); returns the new RentalID
 int Query::createRental(Database& db, int userID, int bikeID) {
     mysqlpp::Transaction transaction(db.getConnection());
@@ -49,13 +58,13 @@ void Query::returnBike(Database& db, int rentalID, int bikeID, int dropOffStatio
     transaction.commit();
 }
 
-// End a stolen rental, permanently dispose the bike ('X'), and optionally ban the rider
+// End a stolen rental, mark the bike Stolen ('S') with Stolen Date, and optionally ban the rider
 void Query::markBikeStolen(Database& db, int rentalID, int bikeID, int offenderUserID, bool banUser) {
     mysqlpp::Transaction transaction(db.getConnection());
     db.getConnection().query(
         "UPDATE RENTAL SET EndTime = NOW() WHERE RentalID = " + std::to_string(rentalID) + ";"
     ).execute();
-    deleteBike(db, bikeID, "Stolen during Rental #" + std::to_string(rentalID));
+    updateBikeState(db, bikeID, 'S');
     if (banUser) {
         deleteUser(db, offenderUserID,
             "Banned for stealing Bike #" + std::to_string(bikeID) + " (Rental #" + std::to_string(rentalID) + ")");
@@ -81,34 +90,48 @@ void Query::getRentalCounts(Database& db, int& activeCount, int& completedCount)
 
 // Fetch paginated rental history with precomputed duration/fee (filtered by rider userID and statusFilter: 0=all, 1=active, 2=completed)
 mysqlpp::StoreQueryResult Query::getRentalHistory(Database& db, int userID, int statusFilter) {
-    std::string billableMinutes = billableMinutesSql("COALESCE(r.EndTime, NOW())");
-    std::string rateSql = effectiveRateSql();
-    std::string feeSql = "CONCAT('RM ', FORMAT((" + billableMinutes + " / 60.0) * " + rateSql + " * "
-                       + "CASE WHEN u.Role = 'S' THEN " + std::to_string(Settings::applyDiscount(1.0, 'S')) + " ELSE 1.0 END, 2))";
+    std::string whereClause;
+    if (userID > 0) {
+        whereClause = "WHERE r.UserID = " + std::to_string(userID) + " ";
+    }
+    if (statusFilter == 1 || statusFilter == 2) {
+        whereClause += whereClause.empty() ? "WHERE " : "AND ";
+        whereClause += (statusFilter == 1) ? "r.EndTime IS NULL " : "r.EndTime IS NOT NULL ";
+    }
 
-    std::string sql = "SELECT r.RentalID AS 'Rental ID', ";
-    if (userID <= 0) sql += "u.Username AS 'Rider', ";
-    sql += "CONCAT('#', r.BikeID, ' ', m.ModelName) AS 'Bike', "
-           "DATE_FORMAT(r.StartTime, '%Y-%m-%d %H:%i') AS 'Start Time', ";
-    if (userID > 0) sql += "COALESCE(DATE_FORMAT(r.EndTime, '%Y-%m-%d %H:%i'), '-') AS 'End Time', ";
-    sql += "CONCAT(" + billableMinutes + ", ' min') AS 'Duration', "
+    std::string innerSql =
+        "SELECT r.RentalID, r.UserID, u.Name AS RiderName, u.Username AS RiderUsername, "
+        "u.Role AS RiderRole, r.BikeID, m.ModelName, "
+        + std::string(statusFilter == 1 ? "l.LocationName AS CurrentLocation, " : "")
+        + "r.StartTime, r.EndTime, "
+          "TIMESTAMPDIFF(SECOND, r.StartTime, COALESCE(r.EndTime, NOW())) AS ElapsedSeconds, "
+        + billableMinutesSql("COALESCE(r.EndTime, NOW())") + " AS BillableMinutes, "
+        + effectiveRateSql() + " AS HourlyRate "
+          "FROM RENTAL r JOIN USER u ON r.UserID = u.UserID "
+          "JOIN BIKE b ON r.BikeID = b.BikeID JOIN MODEL m ON b.ModelID = m.ModelID "
+        + std::string(statusFilter == 1 ? "JOIN LOCATION l ON b.LocationID = l.LocationID " : "")
+        + whereClause;
+
+    std::string feeSql = "CONCAT('RM ', FORMAT((t.BillableMinutes / 60.0) * t.HourlyRate * "
+                         "CASE WHEN t.RiderRole = 'S' THEN " + std::to_string(Settings::applyDiscount(1.0, 'S'))
+                       + " ELSE 1.0 END, 2))";
+
+    std::string sql = "SELECT t.RentalID AS 'Rental ID', ";
+    if (userID <= 0) sql += "t.RiderUsername AS 'Rider', ";
+    sql += "CONCAT('#', t.BikeID, ' ', t.ModelName) AS 'Bike', "
+           "DATE_FORMAT(t.StartTime, '%Y-%m-%d %H:%i') AS 'Start Time', ";
+    if (userID > 0) sql += "COALESCE(DATE_FORMAT(t.EndTime, '%Y-%m-%d %H:%i'), '-') AS 'End Time', ";
+    sql += "CONCAT(t.BillableMinutes, ' min') AS 'Duration', "
          + feeSql + " AS '" + (statusFilter == 1 ? "Est. Fee" : "Total") + "', ";
-    if (userID <= 0) sql += "r.UserID AS RawUserID, u.Name AS RiderName, u.Username AS RiderUsername, ";
-    sql += "u.Role AS RiderRole, r.BikeID AS RawBikeID, m.ModelName AS RawModelName, ";
-    if (statusFilter == 1) sql += "l.LocationName AS CurrentLocation, ";
-    sql += "DATE_FORMAT(r.StartTime, '%Y-%m-%d %H:%i:%s') AS FullStartTime, "
-           "DATE_FORMAT(r.EndTime, '%Y-%m-%d %H:%i:%s') AS FullEndTime, "
-           "TIMESTAMPDIFF(SECOND, r.StartTime, COALESCE(r.EndTime, NOW())) AS ElapsedSeconds, "
-         + rateSql + " AS HourlyRate "
-           "FROM RENTAL r JOIN USER u ON r.UserID = u.UserID "
-           "JOIN BIKE b ON r.BikeID = b.BikeID JOIN MODEL m ON b.ModelID = m.ModelID ";
-    if (statusFilter == 1) sql += "JOIN LOCATION l ON b.LocationID = l.LocationID ";
-    sql += "WHERE 1 = 1 ";
-    if (userID > 0) sql += "AND r.UserID = " + std::to_string(userID) + " ";
-    if (statusFilter == 1) sql += "AND r.EndTime IS NULL ";
-    else if (statusFilter == 2) sql += "AND r.EndTime IS NOT NULL ";
-    sql += std::string("ORDER BY ") + (statusFilter == 0 ? "(r.EndTime IS NULL) DESC, " : "")
-         + "r.StartTime DESC, r.RentalID DESC;";
+    if (userID <= 0) sql += "t.UserID AS RawUserID, t.RiderName, t.RiderUsername, ";
+    sql += "t.RiderRole, t.BikeID AS RawBikeID, t.ModelName AS RawModelName, ";
+    if (statusFilter == 1) sql += "t.CurrentLocation, ";
+    sql += "DATE_FORMAT(t.StartTime, '%Y-%m-%d %H:%i:%s') AS FullStartTime, "
+           "DATE_FORMAT(t.EndTime, '%Y-%m-%d %H:%i:%s') AS FullEndTime, "
+           "t.ElapsedSeconds, t.HourlyRate "
+           "FROM (" + innerSql + ") t "
+           "ORDER BY " + std::string(statusFilter == 0 ? "(t.EndTime IS NULL) DESC, " : "")
+         + "t.StartTime DESC, t.RentalID DESC;";
     return db.getConnection().query(sql).store();
 }
 
