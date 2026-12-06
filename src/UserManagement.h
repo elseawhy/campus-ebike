@@ -6,16 +6,13 @@
 
 class UserManagement {
 public:
-    UserManagement(Database& db, int userID) : db(db), currentUserID(userID) {}
-
-    void menu();
+    static void menu(Database& db, int currentUserID);
     static void manageProfile(Database& db, int userID, std::string& currentUserName);
-    static void registerAccount(Database& db);
+    static void addUser(Database& db, int currentUserID = 0);
     static std::string getRoleDisplayName(char role);
 
 private:
-    Database& db;
-    int currentUserID;
+    UserManagement() = delete;
 };
 
 #endif // USER_MANAGEMENT_H
