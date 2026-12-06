@@ -16,5 +16,4 @@ int main() {
     while (true) {
         app.isLoggedIn() ? app.mainMenu() : app.authMenu();
     }
-    return 0;
 }

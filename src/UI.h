@@ -6,21 +6,19 @@
 
 class UI {
 public:
-    UI(Database& db);
+    UI(Database& db) : db(db) {}
 
     void authMenu();
     void mainMenu();
-    bool isLoggedIn() const;
+    bool isLoggedIn() const { return currentUserID > 0; }
 
 private:
     Database& db;
-    bool loggedIn;
-    int currentUserID;
-    char currentRole; // 'S', 'N', 'E', 'A'
+    int currentUserID = -1;
+    char currentRole = '\0'; // 'S', 'N', 'E', 'A'
     std::string currentUserName;
 
     void login();
-    void logout();
     std::string riderHeader(const mysqlpp::StoreQueryResult& activeRentalResult);
     std::string staffHeader();
     std::string adminHeader();
