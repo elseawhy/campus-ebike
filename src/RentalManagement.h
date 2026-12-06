@@ -9,8 +9,7 @@ public:
     RentalManagement(Database& db, int userID, char role)
         : db(db), currentUserID(userID), currentRole(role) {}
 
-    void rentBike();
-    void activeRental(mysqlpp::StoreQueryResult& activeResult);
+    void handleRental(mysqlpp::StoreQueryResult& activeResult);
     void rentalHistory();
     void menu();
 
