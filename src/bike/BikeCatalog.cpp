@@ -7,178 +7,161 @@ using namespace std;
 
 // --- Shared Catalog Helpers ---
 
-static bool promptUniqueName(Database& db,
-                             const string& headerTitle,
-                             const string& label,
-                             const char* table,
-                             const char* nameColumn,
-                             string& outName) {
+struct CatalogEntity {
+    const char* label;
+    const char* table;
+    const char* idColumn;
+    const char* nameColumn;
+};
+
+static const CatalogEntity MODEL_ENTITY    = { "Model",    "MODEL",    "ModelID",    "ModelName" };
+static const CatalogEntity LOCATION_ENTITY = { "Location", "LOCATION", "LocationID", "LocationName" };
+
+static bool promptUniqueName(Database& db, const string& headerTitle, const CatalogEntity& entity, string& outName) {
     Util::printHeader(headerTitle, 55, '=');
-    outName = Util::readLine("Enter " + label + " Name (or 0 to cancel): ");
+    outName = Util::readLine(string("Enter ") + entity.label + " Name (or 0 to cancel): ");
     if (outName.empty() || outName == "0") return false;
 
     bool alreadyExists = false;
-    if (!Util::runQueryResult(alreadyExists, "Query failed", Query::recordExists, db, table, nameColumn, outName, "", 0)) {
-        return false;
-    }
+    if (!Util::runQuery(alreadyExists, "Query failed", Query::recordExists, db, entity.table, entity.nameColumn, outName, "", 0)) return false;
     if (alreadyExists) {
-        Util::showMessage("[ERROR] A " + label + " named '" + outName + "' already exists in the system.");
+        Util::showMessage(string("[ERROR] A ") + entity.label + " named '" + outName + "' already exists in the system.");
         return false;
     }
     return true;
 }
 
-static bool renameCatalogEntity(Database& db,
-                                int entityID,
-                                const string& label,
-                                const char* table,
-                                const char* idColumn,
-                                const char* nameColumn,
-                                const string& currentName,
-                                string& statusMessage) {
-    Util::printHeader("Update " + label + " Name", 55, '-');
+static bool renameCatalogEntity(Database& db, int entityID, const CatalogEntity& entity,
+                                const string& currentName, string& statusMessage) {
+    Util::printHeader(string("Update ") + entity.label + " Name", 55, '-');
     cout << "Current Name: " << currentName << "\n\n";
-    string newName = Util::readLine("Enter new " + label + " Name (or 0 to cancel): ");
+    string newName = Util::readLine(string("Enter new ") + entity.label + " Name (or 0 to cancel): ");
     if (newName.empty() || newName == "0" || newName == currentName) {
         statusMessage = "No changes made.";
         return false;
     }
 
     try {
-        if (Query::recordExists(db, table, nameColumn, newName)) {
-            Util::showMessage("[ERROR] A " + label + " named '" + newName + "' already exists.");
+        if (Query::recordExists(db, entity.table, entity.nameColumn, newName)) {
+            Util::showMessage(string("[ERROR] A ") + entity.label + " named '" + newName + "' already exists.");
             return false;
         }
-        Query::updateField(db, table, idColumn, entityID, nameColumn, newName);
-        statusMessage = "[SUCCESS] " + label + " name updated to '" + newName + "'!";
+        Query::updateField(db, entity.table, entity.idColumn, entityID, entity.nameColumn, newName);
+        statusMessage = string("[SUCCESS] ") + entity.label + " name updated to '" + newName + "'!";
         return true;
     } catch (const mysqlpp::Exception& exception) {
-        Util::showError("Update failed", exception);
+        Util::showMessage(string("[ERROR] Update failed: ") + exception.what(), true);
         return false;
     }
 }
 
+static bool confirmDeleteEntity(Database& db, const CatalogEntity& entity, int entityID,
+                                const string& entityName, const char* warning, string* statusMessage) {
+    Util::printHeader(string("Delete ") + entity.label + ": " + entityName, 55, '-');
+    if (warning != nullptr) cout << warning << "\n";
+    if (!Util::confirm(string("Are you sure you want to delete ") + entity.label + " '" + entityName
+                       + "' (ID #" + to_string(entityID) + ")? (y/n): ")) {
+        if (statusMessage != nullptr) *statusMessage = "Deletion cancelled.";
+        return false;
+    }
+    if (!Util::runQuery("Delete failed", Query::deleteByID, db, entity.table, entity.idColumn, entityID)) return false;
+    Util::showMessage(string("[SUCCESS] ") + entity.label + " '" + entityName + "' deleted successfully!");
+    return true;
+}
+
 // --- Bike Models ---
 
-static bool deleteModelPrompt(Database& db,
-                              int modelID,
-                              const string& modelName,
-                              int totalBikes,
-                              string* statusMessage = nullptr) {
+static bool deleteModelPrompt(Database& db, const mysqlpp::Row& row, string* statusMessage = nullptr) {
+    string modelName = string(row["Model Name"]);
+    int totalBikes = static_cast<int>(row["TotalBikes"]);
     if (totalBikes > 0) {
         Util::showMessage("[ERROR] Cannot delete model '" + modelName + "':\n"
                           "There are currently " + to_string(totalBikes) + " bike(s) registered under this model.\n"
                           "Please delete or reassign those bikes before deleting this model.");
         return false;
     }
-
-    Util::printHeader("Delete Model: " + modelName, 55, '-');
-    cout << "WARNING: Deleting this model will also permanently remove its rate history.\n";
-    if (!Util::confirm("Are you sure you want to delete '" + modelName + "' (ID #" + to_string(modelID) + ")? (y/n): ")) {
-        if (statusMessage != nullptr) *statusMessage = "Deletion cancelled.";
-        return false;
-    }
-    if (!Util::runQuery("Delete failed", Query::deleteByID, db, "MODEL", "ModelID", modelID)) return false;
-    Util::showMessage("[SUCCESS] Model '" + modelName + "' deleted from system.");
-    return true;
-}
-
-static void addModelFlow(Database& db) {
-    string modelName;
-    if (!promptUniqueName(db, "Add New Bike Model", "Model", "MODEL", "ModelName", modelName)) return;
-
-    double hourlyRate = Util::getInput<double>("Enter Initial Hourly Rate in RM (e.g., 3.50, or 0 to cancel): ");
-    if (hourlyRate <= 0.0) return;
-
-    int newModelID = 0;
-    if (Util::runQueryResult(newModelID, "Failed to add model", Query::addModelWithRate, db, modelName, hourlyRate)) {
-        Util::showCard("Bike Model Added",
-            "[SUCCESS] Bike Model '" + modelName + "' (ID #" + to_string(newModelID) + ") added successfully!\n"
-            "Initial Rate: RM " + Util::formatMoney(hourlyRate) + " / hour (Active)\n");
-    }
-}
-
-static void manageSelectedModel(Database& db, char currentRole, int selectedID) {
-    bool needsRefresh = true;
-    mysqlpp::StoreQueryResult modelResult;
-    string statusMessage;
-
-    while (true) {
-        if (!Util::ensureLoaded(needsRefresh, modelResult, "Query failed",
-                                "[ERROR] Model ID #" + to_string(selectedID) + " no longer exists.",
-                                Query::getModelsWithRates, db, selectedID)) {
-            return;
-        }
-
-        const mysqlpp::Row& row = modelResult[0];
-        string modelName = string(row["Model Name"]);
-        double currentRate = static_cast<double>(row["HourlyRate"]);
-        int totalBikes = static_cast<int>(row["TotalBikes"]);
-        bool isAdmin = (currentRole == 'A');
-
-        string info = "  Model ID:       #" + to_string(selectedID) + "\n"
-                    + "  Model Name:     " + modelName + "\n"
-                    + "  Current Rate:   RM " + Util::formatMoney(currentRate) + " / hour\n"
-                    + "  Effective Date: " + (row["StartDate"].is_null() ? "N/A" : string(row["StartDate"])) + "\n"
-                    + (statusMessage.empty() ? "" : ("  " + statusMessage + "\n"));
-        statusMessage.clear();
-
-        const Util::MenuItem items[] = {
-            { isAdmin ? "Update Model Name" : "", 1 },
-            { isAdmin ? "Update Hourly Rate" : "", 2 },
-            { "View Rate History", 3 },
-            { isAdmin ? "Delete Model" : "", 4 },
-            { "Return to Model List", 5 }
-        };
-
-        switch (Util::selectMenu("Selected Model: " + modelName, items, 62, info)) {
-            case 1:
-                if (renameCatalogEntity(db, selectedID, "Model", "MODEL", "ModelID", "ModelName", modelName, statusMessage)) {
-                    needsRefresh = true;
-                }
-                break;
-            case 2: {
-                Util::printHeader("Update Hourly Rate", 55, '-');
-                cout << "Current Rate: RM " << Util::formatMoney(currentRate) << " / hour\n\n";
-                double newRate = Util::getInput<double>("Enter new Hourly Rate in RM (e.g. 6.00, or 0 to cancel): ");
-                if (newRate <= 0.0 || newRate == currentRate) {
-                    statusMessage = "Rate update cancelled.";
-                } else if (Util::runQuery("Rate update failed", Query::updateHourlyRate, db, selectedID, newRate)) {
-                    statusMessage = "[SUCCESS] Hourly rate updated to RM " + Util::formatMoney(newRate) + " / hour!";
-                    needsRefresh = true;
-                }
-                break;
-            }
-            case 3:
-                Util::fetchAndPrintTable("Rate History: " + modelName, "No rate history found.",
-                                         Query::getRateHistory, db, selectedID);
-                break;
-            case 4:
-                if (deleteModelPrompt(db, selectedID, modelName, totalBikes, &statusMessage)) return;
-                break;
-            case 5:
-                return;
-        }
-    }
+    return confirmDeleteEntity(db, MODEL_ENTITY, static_cast<int>(row["Model ID"]), modelName,
+                               "WARNING: Deleting this model will also permanently remove its rate history.", statusMessage);
 }
 
 void BikeManagement::manageModels() {
     bool isAdmin = (currentRole == 'A');
     while (true) {
         mysqlpp::StoreQueryResult result;
-        Util::PageChoice page = Util::fetchPageAction(
-            result, "Failed to query models", isAdmin ? "MANAGE MODELS" : "BIKE MODELS",
-            isAdmin ? "Update" : "View", 4, isAdmin, isAdmin,
-            isAdmin ? "No bike models in the system. Press [A] to add a model." : "No bike models currently in the system.",
+        Util::PageChoice page = Util::paginate(
+            result, { isAdmin ? "MANAGE MODELS" : "BIKE MODELS", isAdmin ? "Update" : "View", 4,
+                      isAdmin ? "No bike models in the system. Press [A] to add a model." : "No bike models currently in the system.",
+                      isAdmin, isAdmin },
             Query::getModelsWithRates, db, 0);
         if (page.action == Util::PAGE_CANCEL) return;
-        if (page.action == Util::PAGE_ADD) addModelFlow(db);
-        else if (page.id > 0 && page.rowIndex >= 0) {
-            if (page.action == Util::PAGE_DELETE) {
-                deleteModelPrompt(db, page.id, string(result[page.rowIndex]["Model Name"]),
-                                  static_cast<int>(result[page.rowIndex]["TotalBikes"]));
-            } else {
-                manageSelectedModel(db, currentRole, page.id);
+        if (page.action == Util::PAGE_ADD) {
+            string modelName;
+            if (!promptUniqueName(db, "Add New Bike Model", MODEL_ENTITY, modelName)) continue;
+            double hourlyRate = Util::getInput<double>("Enter Initial Hourly Rate in RM (e.g., 3.50, or 0 to cancel): ");
+            int newModelID = 0;
+            if (hourlyRate > 0.0 && Util::runQuery(newModelID, "Failed to add model", Query::addModelWithRate, db, modelName, hourlyRate)) {
+                Util::showCard("Bike Model Added",
+                    "[SUCCESS] Bike Model '" + modelName + "' (ID #" + to_string(newModelID) + ") added successfully!\n"
+                    "Initial Rate: RM " + Util::formatNumber(hourlyRate) + " / hour (Active)\n");
+            }
+            continue;
+        }
+        if (page.id <= 0 || page.rowIndex < 0) continue;
+        if (page.action == Util::PAGE_DELETE) {
+            deleteModelPrompt(db, result[page.rowIndex]);
+            continue;
+        }
+
+        int selectedID = page.id;
+        bool needsRefresh = true;
+        mysqlpp::StoreQueryResult modelResult;
+        string statusMessage;
+
+        while (true) {
+            if (!Util::fetchResult(needsRefresh, modelResult, "[ERROR] Model ID #" + to_string(selectedID) + " no longer exists.",
+                                   Query::getModelsWithRates, db, selectedID)) {
+                break;
+            }
+
+            const mysqlpp::Row& row = modelResult[0];
+            string modelName = string(row["Model Name"]);
+            double currentRate = static_cast<double>(row["HourlyRate"]);
+
+            string info = "  Model ID:       #" + to_string(selectedID) + "\n"
+                        + "  Model Name:     " + modelName + "\n"
+                        + "  Current Rate:   RM " + Util::formatNumber(currentRate) + " / hour\n"
+                        + "  Effective Date: " + (row["StartDate"].is_null() ? "N/A" : string(row["StartDate"])) + "\n"
+                        + (statusMessage.empty() ? "" : ("  " + statusMessage + "\n"));
+            statusMessage.clear();
+
+            const Util::MenuItem items[] = {
+                { isAdmin ? "Update Model Name" : "", 1 },
+                { isAdmin ? "Update Hourly Rate" : "", 2 },
+                { "View Rate History", 3 },
+                { isAdmin ? "Delete Model" : "", 4 },
+                { "Return to Model List", 5 }
+            };
+
+            int choice = Util::selectMenu("Selected Model: " + modelName, items, 62, info);
+            if (choice == 5) break;
+            if (choice == 1) {
+                if (renameCatalogEntity(db, selectedID, MODEL_ENTITY, modelName, statusMessage)) needsRefresh = true;
+            } else if (choice == 2) {
+                Util::printHeader("Update Hourly Rate", 55, '-');
+                cout << "Current Rate: RM " << Util::formatNumber(currentRate) << " / hour\n\n";
+                double newRate = Util::getInput<double>("Enter new Hourly Rate in RM (e.g. 6.00, or 0 to cancel): ");
+                if (newRate <= 0.0 || newRate == currentRate) {
+                    statusMessage = "Rate update cancelled.";
+                } else if (Util::runQuery("Rate update failed", Query::updateHourlyRate, db, selectedID, newRate)) {
+                    statusMessage = "[SUCCESS] Hourly rate updated to RM " + Util::formatNumber(newRate) + " / hour!";
+                    needsRefresh = true;
+                }
+            } else if (choice == 3) {
+                mysqlpp::StoreQueryResult history;
+                Util::paginate(history, { "Rate History: " + modelName, "", 0, "No rate history found." },
+                               Query::getRateHistory, db, selectedID);
+            } else if (choice == 4 && deleteModelPrompt(db, row, &statusMessage)) {
+                break;
             }
         }
     }
@@ -186,49 +169,34 @@ void BikeManagement::manageModels() {
 
 // --- Campus Locations ---
 
-static bool deleteLocationPrompt(Database& db,
-                                 int locationID,
-                                 const string& locationName,
-                                 int parkedBikes,
-                                 int totalBikes,
-                                 string* statusMessage = nullptr) {
+static bool deleteLocationPrompt(Database& db, const mysqlpp::Row& row, string* statusMessage = nullptr) {
+    string locationName = string(row["Location Name"]);
+    int parkedBikes = static_cast<int>(row["Parked Bikes"]);
+    int totalBikes = static_cast<int>(row["TotalBikes"]);
     if (totalBikes > 0) {
-        string reason = (parkedBikes > 0)
-            ? ("There are currently " + to_string(parkedBikes) + " bike(s) parked at this location.\nPlease move or reassign those bikes before deleting this location.")
-            : ("There are still " + to_string(totalBikes) + " bike record(s) referencing this location (in use, stolen, or disposed).");
-        Util::showMessage("[ERROR] Cannot delete location '" + locationName + "':\n" + reason);
+        Util::showMessage("[ERROR] Cannot delete location '" + locationName + "':\n"
+            + (parkedBikes > 0
+                ? ("There are currently " + to_string(parkedBikes) + " bike(s) parked at this location.\nPlease move or reassign those bikes before deleting this location.")
+                : ("There are still " + to_string(totalBikes) + " bike record(s) referencing this location (in use, stolen, or disposed).")));
         return false;
     }
-
-    Util::printHeader("Delete Location: " + locationName, 55, '-');
-    if (!Util::confirm("Are you sure you want to delete Location '" + locationName + "' (ID #" + to_string(locationID) + ")? (y/n): ")) {
-        if (statusMessage != nullptr) *statusMessage = "Deletion cancelled.";
-        return false;
-    }
-    if (!Util::runQuery("Delete failed", Query::deleteByID, db, "LOCATION", "LocationID", locationID)) return false;
-    Util::showMessage("[SUCCESS] Location '" + locationName + "' deleted successfully!");
-    return true;
+    return confirmDeleteEntity(db, LOCATION_ENTITY, static_cast<int>(row["Location ID"]), locationName, nullptr, statusMessage);
 }
 
-int BikeManagement::selectLocation(Database& db,
-                                   string& locationName,
-                                   const string& header,
-                                   bool requireFreeSlot,
-                                   int* availableSlots) {
+int BikeManagement::selectLocation(Database& db, string& locationName, const string& header,
+                                   bool requireFreeSlot, int* availableSlots) {
     mysqlpp::StoreQueryResult result;
-    if (!Util::fetchResult(result, "Failed to query locations",
-                           "No campus locations currently configured in the system.",
+    if (!Util::fetchResult(result, "No campus locations currently configured in the system.",
                            Query::getStationsWithCounts, db, 0)) {
         return 0;
     }
 
     while (true) {
-        int rowIndex = -1;
-        int selectedID = Util::paginate(result, header, "Select Location", 6, &rowIndex);
-        if (selectedID <= 0 || rowIndex < 0) return 0;
+        Util::PageChoice page = Util::paginate(result, { header, "Select Location", 6 });
+        if (page.id <= 0 || page.rowIndex < 0) return 0;
 
-        string name = string(result[rowIndex]["Location Name"]);
-        int freeSlots = static_cast<int>(result[rowIndex]["Free Slots"]);
+        string name = string(result[page.rowIndex]["Location Name"]);
+        int freeSlots = static_cast<int>(result[page.rowIndex]["Free Slots"]);
         if (requireFreeSlot && freeSlots <= 0) {
             Util::showMessage("[ERROR] Location '" + name + "' has no free docking slots.\nPlease choose another location.");
             continue;
@@ -236,71 +204,80 @@ int BikeManagement::selectLocation(Database& db,
 
         locationName = name;
         if (availableSlots != nullptr) *availableSlots = freeSlots;
-        return selectedID;
+        return page.id;
     }
 }
 
-static void addLocationFlow(Database& db) {
-    string locationName;
-    if (!promptUniqueName(db, "Add New Campus Location", "Location", "LOCATION", "LocationName", locationName)) return;
-
-    int capacity = Util::getInput("Enter Docking Capacity (e.g. 20, or 0 to cancel): ");
-    if (capacity <= 0) return;
-
-    int newLocationID = 0;
-    if (Util::runQueryResult(newLocationID, "Failed to add location", Query::addLocation, db, locationName, capacity)) {
-        Util::showCard("Campus Location Added",
-            "[SUCCESS] Location '" + locationName + "' (ID #" + to_string(newLocationID) + ") added successfully!\n"
-            "Docking Bay Capacity: " + to_string(capacity) + " bike(s)\n");
-    }
-}
-
-static void manageSelectedLocation(Database& db, char currentRole, int selectedID) {
-    bool needsRefresh = true;
-    mysqlpp::StoreQueryResult locationResult;
-    string statusMessage;
-
+void BikeManagement::manageLocations() {
+    bool isAdmin = (currentRole == 'A');
     while (true) {
-        if (!Util::ensureLoaded(needsRefresh, locationResult, "Query failed",
-                                "[ERROR] Location ID #" + to_string(selectedID) + " no longer exists.",
-                                Query::getStationsWithCounts, db, selectedID)) {
-            return;
+        mysqlpp::StoreQueryResult result;
+        Util::PageChoice page = Util::paginate(
+            result, { isAdmin ? "MANAGE LOCATIONS" : "CAMPUS LOCATIONS", isAdmin ? "Update" : "View", 6,
+                      isAdmin ? "No campus locations configured. Press [A] to add a location."
+                              : "No campus locations currently configured in the system.",
+                      isAdmin, isAdmin },
+            Query::getStationsWithCounts, db, 0);
+        if (page.action == Util::PAGE_CANCEL) return;
+        if (page.action == Util::PAGE_ADD) {
+            string locationName;
+            if (!promptUniqueName(db, "Add New Campus Location", LOCATION_ENTITY, locationName)) continue;
+            int capacity = Util::getInput("Enter Docking Capacity (e.g. 20, or 0 to cancel): ");
+            int newLocationID = 0;
+            if (capacity > 0 && Util::runQuery(newLocationID, "Failed to add location", Query::addLocation, db, locationName, capacity)) {
+                Util::showCard("Campus Location Added",
+                    "[SUCCESS] Location '" + locationName + "' (ID #" + to_string(newLocationID) + ") added successfully!\n"
+                    "Docking Bay Capacity: " + to_string(capacity) + " bike(s)\n");
+            }
+            continue;
+        }
+        if (page.id <= 0 || page.rowIndex < 0) continue;
+        if (page.action == Util::PAGE_DELETE) {
+            deleteLocationPrompt(db, result[page.rowIndex]);
+            continue;
         }
 
-        const mysqlpp::Row& row = locationResult[0];
-        string locationName = string(row["Location Name"]);
-        int capacity = static_cast<int>(row["Capacity"]);
-        int parkedBikes = static_cast<int>(row["Parked Bikes"]);
-        int totalBikes = static_cast<int>(row["TotalBikes"]);
-        bool isAdmin = (currentRole == 'A');
+        int selectedID = page.id;
+        bool needsRefresh = true;
+        mysqlpp::StoreQueryResult locationResult;
+        string statusMessage;
 
-        string info = "  Location ID:   #" + to_string(selectedID) + "\n"
-                    + "  Location Name: " + locationName + "\n"
-                    + "  Dock Capacity: " + to_string(capacity) + " bike(s)\n"
-                    + "  Parked Bikes:  " + to_string(parkedBikes) + " bike(s)\n"
-                    + "  Free Slots:    " + string(row["Free Slots"]) + " slot(s)\n"
-                    + (statusMessage.empty() ? "" : ("  " + statusMessage + "\n"));
-        statusMessage.clear();
-
-        const Util::MenuItem items[] = {
-            { "View Bikes at Location", 1 },
-            { isAdmin ? "Update Location Name" : "", 2 },
-            { isAdmin ? "Update Capacity" : "", 3 },
-            { isAdmin ? "Delete Location" : "", 4 },
-            { "Return to Location List", 5 }
-        };
-
-        switch (Util::selectMenu("Selected Location: " + locationName, items, 65, info)) {
-            case 1:
-                Util::fetchAndPrintTable("Bikes at " + locationName, "No bikes currently parked at this location.",
-                                         Query::getBikesAtLocation, db, selectedID);
+        while (true) {
+            if (!Util::fetchResult(needsRefresh, locationResult, "[ERROR] Location ID #" + to_string(selectedID) + " no longer exists.",
+                                   Query::getStationsWithCounts, db, selectedID)) {
                 break;
-            case 2:
-                if (renameCatalogEntity(db, selectedID, "Location", "LOCATION", "LocationID", "LocationName", locationName, statusMessage)) {
-                    needsRefresh = true;
-                }
-                break;
-            case 3: {
+            }
+
+            const mysqlpp::Row& row = locationResult[0];
+            string locationName = string(row["Location Name"]);
+            int capacity = static_cast<int>(row["Capacity"]);
+            int parkedBikes = static_cast<int>(row["Parked Bikes"]);
+
+            string info = "  Location ID:   #" + to_string(selectedID) + "\n"
+                        + "  Location Name: " + locationName + "\n"
+                        + "  Dock Capacity: " + to_string(capacity) + " bike(s)\n"
+                        + "  Parked Bikes:  " + to_string(parkedBikes) + " bike(s)\n"
+                        + "  Free Slots:    " + string(row["Free Slots"]) + " slot(s)\n"
+                        + (statusMessage.empty() ? "" : ("  " + statusMessage + "\n"));
+            statusMessage.clear();
+
+            const Util::MenuItem items[] = {
+                { "View Bikes at Location", 1 },
+                { isAdmin ? "Update Location Name" : "", 2 },
+                { isAdmin ? "Update Capacity" : "", 3 },
+                { isAdmin ? "Delete Location" : "", 4 },
+                { "Return to Location List", 5 }
+            };
+
+            int choice = Util::selectMenu("Selected Location: " + locationName, items, 65, info);
+            if (choice == 5) break;
+            if (choice == 1) {
+                mysqlpp::StoreQueryResult bikes;
+                Util::paginate(bikes, { "Bikes at " + locationName, "", 0, "No bikes currently parked at this location." },
+                               Query::getBikes, db, selectedID, '\0', false);
+            } else if (choice == 2) {
+                if (renameCatalogEntity(db, selectedID, LOCATION_ENTITY, locationName, statusMessage)) needsRefresh = true;
+            } else if (choice == 3) {
                 Util::printHeader("Update Docking Capacity", 55, '-');
                 cout << "Location: " << locationName << "\n"
                      << "Current Capacity: " << capacity << " bike(s) (" << parkedBikes << " currently parked)\n\n";
@@ -315,36 +292,8 @@ static void manageSelectedLocation(Database& db, char currentRole, int selectedI
                     statusMessage = "[SUCCESS] Capacity updated to " + to_string(newCapacity) + " bikes!";
                     needsRefresh = true;
                 }
+            } else if (choice == 4 && deleteLocationPrompt(db, row, &statusMessage)) {
                 break;
-            }
-            case 4:
-                if (deleteLocationPrompt(db, selectedID, locationName, parkedBikes, totalBikes, &statusMessage)) return;
-                break;
-            case 5:
-                return;
-        }
-    }
-}
-
-void BikeManagement::manageLocations() {
-    bool isAdmin = (currentRole == 'A');
-    while (true) {
-        mysqlpp::StoreQueryResult result;
-        Util::PageChoice page = Util::fetchPageAction(
-            result, "Failed to query locations", isAdmin ? "MANAGE LOCATIONS" : "CAMPUS LOCATIONS",
-            isAdmin ? "Update" : "View", 6, isAdmin, isAdmin,
-            isAdmin ? "No campus locations configured. Press [A] to add a location."
-                    : "No campus locations currently configured in the system.",
-            Query::getStationsWithCounts, db, 0);
-        if (page.action == Util::PAGE_CANCEL) return;
-        if (page.action == Util::PAGE_ADD) addLocationFlow(db);
-        else if (page.id > 0 && page.rowIndex >= 0) {
-            if (page.action == Util::PAGE_DELETE) {
-                deleteLocationPrompt(db, page.id, string(result[page.rowIndex]["Location Name"]),
-                                     static_cast<int>(result[page.rowIndex]["Parked Bikes"]),
-                                     static_cast<int>(result[page.rowIndex]["TotalBikes"]));
-            } else {
-                manageSelectedLocation(db, currentRole, page.id);
             }
         }
     }

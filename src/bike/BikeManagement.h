@@ -16,17 +16,10 @@ public:
         : db(db), currentUserID(userID), currentRole(role) {}
 
     void menu();
-    static int selectLocation(Database& db,
-                              std::string& locationName,
-                              const std::string& header,
-                              bool requireFreeSlot = false,
-                              int* availableSlots = nullptr);
-    static SelectedBike selectBike(Database& db,
-                                   int locationID,
-                                   char state,
-                                   const std::string& header,
-                                   bool includeRate = true,
-                                   const std::string& emptyMessage = "");
+    static int selectLocation(Database& db, std::string& locationName, const std::string& header,
+                              bool requireFreeSlot = false, int* availableSlots = nullptr);
+    static SelectedBike selectBike(Database& db, int locationID, char state,
+                                   const std::string& header, const std::string& emptyMessage = "");
     static std::string getStateDisplayName(char state);
 
 private:
