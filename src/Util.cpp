@@ -6,20 +6,12 @@ using namespace std;
 
 // --- Terminal & Input Primitives ---
 
-static const int KEY_UP     = 1;
-static const int KEY_DOWN   = 2;
-static const int KEY_LEFT   = 3;
-static const int KEY_RIGHT  = 4;
-static const int KEY_ENTER  = 5;
-static const int KEY_ESCAPE = 6;
-static const int KEY_SEARCH = 7;
-static const int KEY_ADD    = 8;
-static const int KEY_DELETE = 9;
+enum Key { KEY_UP = 1, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_ENTER, KEY_ESCAPE, KEY_SEARCH, KEY_ADD, KEY_DELETE };
 
 #ifdef _WIN32
 #include <conio.h>
 
-void Util::clearScreen() {
+static void clearScreen() {
     if (system("cls") != 0) {}
 }
 
@@ -47,7 +39,7 @@ static bool isInteractive() {
     return isatty(STDIN_FILENO) != 0;
 }
 
-void Util::clearScreen() {
+static void clearScreen() {
     if (isInteractive()) cout << "\033[2J\033[H" << flush;
 }
 
@@ -86,34 +78,34 @@ static bool readRawByte(unsigned char& outByte) {
 }
 #endif
 
-static int parseValue(const string& text, size_t* parsedLength, int) {
-    return stoi(text, parsedLength);
+static char toLowerChar(char character) {
+    return (character >= 'A' && character <= 'Z') ? static_cast<char>(character + ('a' - 'A')) : character;
 }
 
-static double parseValue(const string& text, size_t* parsedLength, double) {
-    return stod(text, parsedLength);
-}
-
-template <typename ValueType>
-static bool parseExact(const string& text, ValueType& outValue) {
-    if (text.empty()) return false;
+template <>
+int Util::getInput<int>(const string& prompt) {
+    string text = trim(readLine(prompt));
+    if (text.empty()) return -1;
     try {
         size_t parsedLength = 0;
-        ValueType parsed = parseValue(text, &parsedLength, ValueType{});
-        if (parsedLength != text.size()) return false;
-        outValue = parsed;
-        return true;
+        int parsed = stoi(text, &parsedLength);
+        return (parsedLength == text.size()) ? parsed : -1;
     } catch (...) {
-        return false;
+        return -1;
     }
 }
 
-bool Util::parseInput(const string& text, int& outValue) {
-    return parseExact(text, outValue);
-}
-
-bool Util::parseInput(const string& text, double& outValue) {
-    return parseExact(text, outValue);
+template <>
+double Util::getInput<double>(const string& prompt) {
+    string text = trim(readLine(prompt));
+    if (text.empty()) return -1.0;
+    try {
+        size_t parsedLength = 0;
+        double parsed = stod(text, &parsedLength);
+        return (parsedLength == text.size()) ? parsed : -1.0;
+    } catch (...) {
+        return -1.0;
+    }
 }
 
 string Util::readPassword(const string& prompt) {
@@ -178,7 +170,7 @@ static int readKey() {
     firstByte = static_cast<unsigned char>(key[0]);
 #endif
 
-    switch (Util::toLowerChar(static_cast<char>(firstByte))) {
+    switch (toLowerChar(static_cast<char>(firstByte))) {
         case '\r': case '\n': return KEY_ENTER;
         case 27:  return KEY_ESCAPE;
         case 's': case '/': return KEY_SEARCH;
@@ -216,10 +208,6 @@ void Util::showMessage(const string& message, bool isError) {
     pause();
 }
 
-void Util::showError(const string& context, const mysqlpp::Exception& exception) {
-    showMessage("[ERROR] " + context + ": " + exception.what(), true);
-}
-
 void Util::showCard(const string& title, const string& body, int width) {
     clearScreen();
     printHeader(title, width, '=');
@@ -233,13 +221,10 @@ void Util::printDivider(int width, char fillChar) {
 }
 
 void Util::printHeader(const string& title, int width, char fillChar) {
-    int padding = (width > static_cast<int>(title.length()) + 2) ? (width - static_cast<int>(title.length()) - 2) : 0;
+    int neededWidth = static_cast<int>(title.length()) + 2;
+    int padding = (width > neededWidth) ? (width - neededWidth) : 0;
     int leftPad = padding / 2;
     cout << string(leftPad, fillChar) << " " << title << " " << string(padding - leftPad, fillChar) << "\n";
-}
-
-char Util::toLowerChar(char character) {
-    return (character >= 'A' && character <= 'Z') ? static_cast<char>(character + ('a' - 'A')) : character;
 }
 
 string Util::trim(const string& text) {
@@ -252,37 +237,26 @@ string Util::padRight(string text, int width) {
     return text;
 }
 
-string Util::formatFixed(double value, int decimals, bool showPlus) {
-    long long scale = (decimals == 1) ? 10 : 100;
+string Util::formatNumber(double value, int decimals, bool showPlus) {
+    int fixedDecimals = (decimals < 0) ? 2 : decimals;
+    long long scale = (fixedDecimals == 1) ? 10 : 100;
     long long scaled = static_cast<long long>((value < 0.0 ? -value : value) * scale + 0.5);
     string sign = (value < 0.0 && scaled > 0) ? "-" : (showPlus ? "+" : "");
     long long fraction = scaled % scale;
-    string fractionText = (decimals == 2 && fraction < 10) ? ("0" + to_string(fraction)) : to_string(fraction);
-    return sign + to_string(scaled / scale) + "." + fractionText;
-}
-
-string Util::formatNumber(double value) {
-    string text = formatFixed(value);
-    while (text.back() == '0') text.pop_back();
-    if (text.back() == '.') text.pop_back();
+    string fractionText = (fixedDecimals == 2 && fraction < 10) ? ("0" + to_string(fraction)) : to_string(fraction);
+    string text = sign + to_string(scaled / scale) + "." + fractionText;
+    if (decimals < 0) {
+        while (text.back() == '0') text.pop_back();
+        if (text.back() == '.') text.pop_back();
+    }
     return text;
-}
-
-string Util::formatDuration(long long seconds) {
-    return to_string(seconds / 3600) + "h "
-         + to_string((seconds % 3600) / 60) + "m "
-         + to_string(seconds % 60) + "s";
 }
 
 // --- Interactive Select Menu ---
 
-static void renderMenu(const string& title,
-                       const string* const optionPointers[],
-                       int optionCount,
-                       int width,
-                       const string& headerText,
-                       int selected) {
-    Util::clearScreen();
+static void renderMenu(const string& title, const string* const optionPointers[],
+                       int optionCount, int width, const string& headerText, int selected) {
+    clearScreen();
     Util::printHeader(title, width, '=');
     if (!headerText.empty()) {
         cout << headerText;
@@ -294,11 +268,8 @@ static void renderMenu(const string& title,
     Util::printDivider(width, '=');
 }
 
-static int selectMenuCore(const string& title,
-                          const string* const optionPointers[],
-                          int optionCount,
-                          int width,
-                          const string& headerText) {
+static int selectMenuCore(const string& title, const string* const optionPointers[],
+                          int optionCount, int width, const string& headerText) {
     if (optionCount <= 0) return 0;
 
     if (!isInteractive()) {
@@ -306,7 +277,7 @@ static int selectMenuCore(const string& title,
             renderMenu(title, optionPointers, optionCount, width, headerText, -1);
             int choice = Util::getInput("Enter your choice: ");
             if (choice >= 1 && choice <= optionCount) {
-                Util::clearScreen();
+                clearScreen();
                 return choice;
             }
         }
@@ -325,28 +296,22 @@ static int selectMenuCore(const string& title,
             selected = (selected + (key == KEY_DOWN ? 1 : optionCount - 1)) % optionCount;
             needsRedraw = true;
         } else if (key == KEY_ENTER) {
-            Util::clearScreen();
+            clearScreen();
             return selected + 1;
         }
     }
 }
 
-int Util::selectMenuWithCount(const string& title,
-                              const string options[],
-                              int optionCount,
-                              int width,
-                              const string& headerText) {
+int Util::selectMenuWithCount(const string& title, const string options[],
+                              int optionCount, int width, const string& headerText) {
     const string* optionPointers[16];
     int count = (optionCount < 16) ? optionCount : 16;
     for (int i = 0; i < count; ++i) optionPointers[i] = &options[i];
     return selectMenuCore(title, optionPointers, count, width, headerText);
 }
 
-int Util::selectMenuItems(const string& title,
-                          const MenuItem items[],
-                          int itemCount,
-                          int width,
-                          const string& headerText) {
+int Util::selectMenuItems(const string& title, const MenuItem items[],
+                          int itemCount, int width, const string& headerText) {
     const string* optionPointers[16];
     int actions[16];
     int activeCount = 0;
@@ -385,117 +350,96 @@ struct SavedPageState {
 static int maxInt(int first, int second) {
     return (first > second) ? first : second;
 }
+
 static int clampInt(int value, int minValue, int maxValue) {
     return (value < minValue) ? minValue : ((value > maxValue) ? maxValue : value);
 }
 
-static SavedPageState& getSavedState(const string& title) {
-    static SavedPageState savedStates[16];
-    static int savedCount = 0;
-    static int nextEvictSlot = 0;
-
-    for (int i = 0; i < savedCount; ++i) {
-        if (savedStates[i].title == title) return savedStates[i];
-    }
-    int slot = (savedCount < 16) ? savedCount++ : (nextEvictSlot++ % 16);
-    savedStates[slot] = { title, 0, 0, "" };
-    return savedStates[slot];
-}
-
 static string toLowerText(string text) {
-    for (char& character : text) character = Util::toLowerChar(character);
+    for (char& character : text) character = toLowerChar(character);
     return text;
 }
 
-static bool containsIgnoreCase(const mysqlpp::String& cell, const string& lowerQuery) {
-    if (cell.is_null() || cell.length() < lowerQuery.length()) return false;
-    const char* text = cell.c_str();
-    size_t limit = cell.length() - lowerQuery.length();
-    for (size_t offset = 0; offset <= limit; ++offset) {
-        size_t matchOffset = 0;
-        while (matchOffset < lowerQuery.length() &&
-               Util::toLowerChar(text[offset + matchOffset]) == lowerQuery[matchOffset]) {
-            matchOffset++;
-        }
-        if (matchOffset == lowerQuery.length()) return true;
-    }
-    return false;
-}
-
-static void rebuildMatches(const mysqlpp::StoreQueryResult& result,
-                           int displayColumns,
-                           const string& lowerQuery,
-                           MatchedRowBuffer& matches) {
+static void rebuildMatches(const mysqlpp::StoreQueryResult& result, int displayColumns,
+                           const string& lowerQuery, MatchedRowBuffer& matches) {
     matches.count = 0;
     for (int row = 0, totalRows = static_cast<int>(result.size()); row < totalRows; ++row) {
         bool matched = lowerQuery.empty();
         for (int column = 0; !matched && column < displayColumns; ++column) {
-            matched = containsIgnoreCase(result[row][column], lowerQuery);
+            const mysqlpp::String& cell = result[row][column];
+            if (cell.is_null() || cell.length() < lowerQuery.length()) continue;
+            const char* text = cell.c_str();
+            size_t limit = cell.length() - lowerQuery.length();
+            for (size_t offset = 0; !matched && offset <= limit; ++offset) {
+                size_t matchOffset = 0;
+                while (matchOffset < lowerQuery.length() &&
+                       toLowerChar(text[offset + matchOffset]) == lowerQuery[matchOffset]) {
+                    matchOffset++;
+                }
+                if (matchOffset == lowerQuery.length()) matched = true;
+            }
         }
         if (matched) matches.rows[matches.count++] = row;
     }
 }
 
-static int renderPageTable(const mysqlpp::StoreQueryResult& result,
-                           const int* pageRows,
-                           int rowsOnPage,
-                           int totalMatches,
-                           int currentPage,
-                           int totalPages,
-                           int displayColumns,
-                           const string& title,
-                           const string& searchQuery,
-                           int selected,
-                           int minWidth,
-                           const string& emptyMessage = "") {
+struct PageSlice {
+    const int* rows;
+    int count;
+    int totalMatches;
+    int totalPages;
+    int displayColumns;
+};
+
+static int renderPageTable(const mysqlpp::StoreQueryResult& result, const PageSlice& slice,
+                           const SavedPageState& state, const Util::PageConfig& config,
+                           int selected, int minWidth) {
     int columnWidths[16] = {0};
     int tableWidth = 2;
-    for (int column = 0; column < displayColumns; ++column) {
+    for (int column = 0; column < slice.displayColumns; ++column) {
         columnWidths[column] = static_cast<int>(result.field_name(column).length());
-        for (int index = 0; index < rowsOnPage; ++index) {
-            int rowIndex = (pageRows != nullptr) ? pageRows[index] : index;
+        for (int index = 0; index < slice.count; ++index) {
+            int rowIndex = (slice.rows != nullptr) ? slice.rows[index] : index;
             int cellLength = result[rowIndex][column].is_null() ? 1 : static_cast<int>(result[rowIndex][column].length());
             columnWidths[column] = maxInt(columnWidths[column], cellLength);
         }
         tableWidth += columnWidths[column] + 2;
     }
 
-    string headerTitle = (totalPages > 1)
-        ? (title + " (Page " + to_string(currentPage + 1) + "/" + to_string(totalPages) + ")")
-        : title;
-    string filterBanner = searchQuery.empty()
+    string headerTitle = (slice.totalPages > 1)
+        ? (config.title + " (Page " + to_string(state.page + 1) + "/" + to_string(slice.totalPages) + ")")
+        : config.title;
+    string filterBanner = state.searchQuery.empty()
         ? ""
-        : ("  Search: \"" + searchQuery + "\" (" + to_string(totalMatches) + " match(es))");
+        : ("  Search: \"" + state.searchQuery + "\" (" + to_string(slice.totalMatches) + " match(es))");
 
     int totalWidth = maxInt(tableWidth, maxInt(minWidth, static_cast<int>(headerTitle.length()) + 4));
-    if (!filterBanner.empty()) {
-        totalWidth = maxInt(totalWidth, static_cast<int>(filterBanner.length()) + 2);
-    }
+    if (!filterBanner.empty()) totalWidth = maxInt(totalWidth, static_cast<int>(filterBanner.length()) + 2);
 
-    Util::clearScreen();
+    clearScreen();
     Util::printHeader(headerTitle, totalWidth, '=');
     if (!filterBanner.empty()) {
         cout << filterBanner << "\n";
         Util::printDivider(totalWidth, '-');
     }
     cout << "  ";
-    for (int column = 0; column < displayColumns; ++column) {
+    for (int column = 0; column < slice.displayColumns; ++column) {
         cout << Util::padRight(result.field_name(column), columnWidths[column] + 2);
     }
     cout << "\n";
     Util::printDivider(totalWidth, '-');
 
-    if (rowsOnPage == 0) {
+    if (slice.count == 0) {
         cout << "  "
-             << (!searchQuery.empty()
-                 ? ("No matching records found for \"" + searchQuery + "\".")
-                 : (!emptyMessage.empty() ? emptyMessage : "No records found."))
+             << (!state.searchQuery.empty()
+                 ? ("No matching records found for \"" + state.searchQuery + "\".")
+                 : (!config.emptyMessage.empty() ? config.emptyMessage : "No records found."))
              << "\n";
     } else {
-        for (int index = 0; index < rowsOnPage; ++index) {
-            int rowIndex = (pageRows != nullptr) ? pageRows[index] : index;
+        for (int index = 0; index < slice.count; ++index) {
+            int rowIndex = (slice.rows != nullptr) ? slice.rows[index] : index;
             cout << ((index == selected) ? "> " : "  ");
-            for (int column = 0; column < displayColumns; ++column) {
+            for (int column = 0; column < slice.displayColumns; ++column) {
                 const mysqlpp::String& cell = result[rowIndex][column];
                 cout << Util::padRight(cell.is_null() ? "-" : cell.c_str(), columnWidths[column] + 2);
             }
@@ -507,59 +451,49 @@ static int renderPageTable(const mysqlpp::StoreQueryResult& result,
     return totalWidth;
 }
 
-void Util::printTable(const mysqlpp::StoreQueryResult& result,
-                      const string& title,
-                      const string& emptyMessage) {
-    renderPageTable(result, nullptr, static_cast<int>(result.size()), 0, 0, 1,
-                    clampInt(static_cast<int>(result.num_fields()), 0, 16), title, "", -1, 60, emptyMessage);
-    pause();
-}
-
-static void applySearchFilter(const mysqlpp::StoreQueryResult& result,
-                              int displayColumns,
-                              const string& rawQuery,
-                              SavedPageState& state,
-                              MatchedRowBuffer& matches,
-                              bool& needsRedraw) {
+static void applySearchFilter(const mysqlpp::StoreQueryResult& result, int displayColumns,
+                              const string& rawQuery, SavedPageState& state, MatchedRowBuffer& matches) {
     state.searchQuery = Util::trim(rawQuery);
     rebuildMatches(result, displayColumns, toLowerText(state.searchQuery), matches);
     state.page = 0;
     state.selected = 0;
-    needsRedraw = true;
 }
 
-static int finishPaginate(SavedPageState& state,
-                          int* selectedRow,
-                          int* outAction,
-                          int action,
-                          int rowIndex = -1,
-                          int returnID = 0) {
+static Util::PageChoice finishPaginate(SavedPageState& state, int action, int rowIndex = -1, int returnID = 0) {
     if (action == Util::PAGE_CANCEL) state = { state.title, 0, 0, "" };
-    if (rowIndex >= 0 && selectedRow != nullptr) *selectedRow = rowIndex;
-    if (outAction != nullptr) *outAction = action;
-    Util::clearScreen();
-    return returnID;
+    clearScreen();
+    return { action, returnID, rowIndex };
 }
 
-int Util::paginate(const mysqlpp::StoreQueryResult& result,
-                   const string& title,
-                   const string& actionLabel,
-                   int columnCount,
-                   int* selectedRow,
-                   int* outAction,
-                   bool allowAdd,
-                   bool allowDelete,
-                   const string& emptyMessage) {
-    if (outAction != nullptr) *outAction = PAGE_CANCEL;
-    if (!result) return 0;
-    if (result.empty() && !allowAdd) {
-        if (!emptyMessage.empty()) showMessage(emptyMessage);
-        return 0;
+Util::PageChoice Util::paginate(const mysqlpp::StoreQueryResult& result, const PageConfig& config) {
+    if (!result) return {};
+    if (config.actionLabel.empty()) {
+        SavedPageState state = { config.title, 0, -1, "" };
+        PageSlice slice = { nullptr, static_cast<int>(result.size()), 0, 1,
+                            clampInt(static_cast<int>(result.num_fields()), 0, 16) };
+        renderPageTable(result, slice, state, config, -1, 60);
+        pause();
+        return {};
+    }
+    if (result.empty() && !config.allowAdd) {
+        if (!config.emptyMessage.empty()) showMessage(config.emptyMessage);
+        return {};
     }
 
-    SavedPageState& state = getSavedState(title);
+    static SavedPageState savedStates[16];
+    static int savedCount = 0;
+    static int nextEvictSlot = 0;
+    int stateSlot = -1;
+    for (int i = 0; i < savedCount && stateSlot < 0; ++i) {
+        if (savedStates[i].title == config.title) stateSlot = i;
+    }
+    if (stateSlot < 0) {
+        stateSlot = (savedCount < 16) ? savedCount++ : (nextEvictSlot++ % 16);
+        savedStates[stateSlot] = { config.title, 0, 0, "" };
+    }
+    SavedPageState& state = savedStates[stateSlot];
     int totalColumns = static_cast<int>(result.num_fields());
-    int displayColumns = clampInt((columnCount > 0 && columnCount <= totalColumns) ? columnCount : totalColumns, 0, 16);
+    int displayColumns = clampInt((config.columnCount > 0 && config.columnCount <= totalColumns) ? config.columnCount : totalColumns, 0, 16);
     int pageSize = clampInt(Settings::pageSize > 0 ? Settings::pageSize : 10, 1, 100);
 
     MatchedRowBuffer matches(static_cast<int>(result.size()));
@@ -567,36 +501,33 @@ int Util::paginate(const mysqlpp::StoreQueryResult& result,
 
     bool needsRedraw = true;
     while (true) {
-        int totalMatches = matches.count;
-        int totalPages = maxInt(1, (totalMatches + pageSize - 1) / pageSize);
+        int totalPages = maxInt(1, (matches.count + pageSize - 1) / pageSize);
         state.page = clampInt(state.page, 0, totalPages - 1);
         int startIndex = state.page * pageSize;
-        int rowsOnPage = clampInt(totalMatches - startIndex, 0, pageSize);
-        const int* pageRows = (rowsOnPage > 0) ? (matches.rows + startIndex) : nullptr;
+        int rowsOnPage = clampInt(matches.count - startIndex, 0, pageSize);
+        PageSlice slice = { (rowsOnPage > 0) ? (matches.rows + startIndex) : nullptr,
+                            rowsOnPage, matches.count, totalPages, displayColumns };
 
         if (!isInteractive()) {
             string footer = (totalPages > 1 ? "[1] Prev | [2] Next | " : "")
                           + string("[S] Search | ")
-                          + (allowAdd ? "[A] Add | " : "")
-                          + "[E] " + actionLabel + " | "
-                          + (allowDelete ? "[D] Delete | " : "")
+                          + (config.allowAdd ? "[A] Add | " : "")
+                          + "[E] " + config.actionLabel + " | "
+                          + (config.allowDelete ? "[D] Delete | " : "")
                           + "[0] Cancel";
-            int totalWidth = renderPageTable(result, pageRows, rowsOnPage, totalMatches, state.page, totalPages,
-                                             displayColumns, title, state.searchQuery, -1,
-                                             maxInt(74, static_cast<int>(footer.length())), emptyMessage);
+            int totalWidth = renderPageTable(result, slice, state, config, -1, maxInt(74, static_cast<int>(footer.length())));
             cout << footer << "\n";
             printDivider(totalWidth, '=');
 
             string command = toLowerText(trim(readLine("Enter your choice: ")));
-            if (command == "1" && totalPages > 1 && state.page > 0) state.page--;
-            else if (command == "2" && totalPages > 1 && state.page + 1 < totalPages) state.page++;
+            if (command == "1" && state.page > 0) state.page--;
+            else if (command == "2" && state.page + 1 < totalPages) state.page++;
             else if (command == "s") {
-                applySearchFilter(result, displayColumns, readLine("Enter search keyword (leave blank to clear): "),
-                                  state, matches, needsRedraw);
-            } else if (command == "a" && allowAdd) {
-                return finishPaginate(state, selectedRow, outAction, PAGE_ADD);
-            } else if (command == "e" || (command == "d" && allowDelete)) {
-                if (totalMatches == 0) {
+                applySearchFilter(result, displayColumns, readLine("Enter search keyword (leave blank to clear): "), state, matches);
+            } else if (command == "a" && config.allowAdd) {
+                return finishPaginate(state, PAGE_ADD);
+            } else if (command == "e" || (command == "d" && config.allowDelete)) {
+                if (matches.count == 0) {
                     showMessage("[INFO] No records available.");
                     continue;
                 }
@@ -606,12 +537,10 @@ int Util::paginate(const mysqlpp::StoreQueryResult& result,
                 for (int i = 0; i < matches.count && matchedRow < 0; ++i) {
                     if (static_cast<int>(result[matches.rows[i]][0]) == targetID) matchedRow = matches.rows[i];
                 }
-                if (matchedRow >= 0) {
-                    return finishPaginate(state, selectedRow, outAction, command == "d" ? PAGE_DELETE : PAGE_SELECT, matchedRow, targetID);
-                }
+                if (matchedRow >= 0) return finishPaginate(state, command == "d" ? PAGE_DELETE : PAGE_SELECT, matchedRow, targetID);
                 showMessage("[ERROR] ID #" + to_string(targetID) + " does not exist in the current list.");
             } else if (command == "0") {
-                return finishPaginate(state, selectedRow, outAction, PAGE_CANCEL);
+                return finishPaginate(state, PAGE_CANCEL);
             }
             continue;
         }
@@ -621,21 +550,19 @@ int Util::paginate(const mysqlpp::StoreQueryResult& result,
             string hint;
             if (rowsOnPage > 0) hint += "[Arrows] Navigate  ";
             if (!result.empty()) hint += "[S] Search  ";
-            if (allowAdd) hint += "[A] Add  ";
-            if (rowsOnPage > 0) hint += "[Enter] " + actionLabel + "  ";
-            if (allowDelete && rowsOnPage > 0) hint += "[D] Delete  ";
+            if (config.allowAdd) hint += "[A] Add  ";
+            if (rowsOnPage > 0) hint += "[Enter] " + config.actionLabel + "  ";
+            if (config.allowDelete && rowsOnPage > 0) hint += "[D] Delete  ";
             hint += "[Esc] " + string(state.searchQuery.empty() ? "Cancel" : "Clear Search");
 
-            renderPageTable(result, pageRows, rowsOnPage, totalMatches, state.page, totalPages,
-                            displayColumns, title, state.searchQuery, state.selected,
-                            maxInt(60, static_cast<int>(hint.length())), emptyMessage);
+            renderPageTable(result, slice, state, config, state.selected, maxInt(60, static_cast<int>(hint.length())));
             cout << hint << "\n";
             needsRedraw = false;
         }
 
         int key = readKey();
         if ((key == KEY_UP || key == KEY_DOWN) && rowsOnPage > 0) {
-            int nextGlobalIndex = (startIndex + state.selected + (key == KEY_DOWN ? 1 : totalMatches - 1)) % totalMatches;
+            int nextGlobalIndex = (startIndex + state.selected + (key == KEY_DOWN ? 1 : matches.count - 1)) % matches.count;
             state.page = nextGlobalIndex / pageSize;
             state.selected = nextGlobalIndex % pageSize;
             needsRedraw = true;
@@ -644,19 +571,19 @@ int Util::paginate(const mysqlpp::StoreQueryResult& result,
             state.selected = 0;
             needsRedraw = true;
         } else if (key == KEY_SEARCH && !result.empty()) {
-            applySearchFilter(result, displayColumns, readLine("\nSearch keyword (leave blank to clear): "),
-                              state, matches, needsRedraw);
-        } else if (key == KEY_ADD && allowAdd) {
-            return finishPaginate(state, selectedRow, outAction, PAGE_ADD);
-        } else if ((key == KEY_ENTER || (key == KEY_DELETE && allowDelete)) && rowsOnPage > 0) {
-            int rowIndex = pageRows[state.selected];
-            return finishPaginate(state, selectedRow, outAction, key == KEY_DELETE ? PAGE_DELETE : PAGE_SELECT,
-                                  rowIndex, static_cast<int>(result[rowIndex][0]));
+            applySearchFilter(result, displayColumns, readLine("\nSearch keyword (leave blank to clear): "), state, matches);
+            needsRedraw = true;
+        } else if (key == KEY_ADD && config.allowAdd) {
+            return finishPaginate(state, PAGE_ADD);
+        } else if ((key == KEY_ENTER || (key == KEY_DELETE && config.allowDelete)) && rowsOnPage > 0) {
+            int rowIndex = slice.rows[state.selected];
+            return finishPaginate(state, key == KEY_DELETE ? PAGE_DELETE : PAGE_SELECT, rowIndex, static_cast<int>(result[rowIndex][0]));
         } else if (key == KEY_ESCAPE) {
             if (!state.searchQuery.empty()) {
-                applySearchFilter(result, displayColumns, "", state, matches, needsRedraw);
+                applySearchFilter(result, displayColumns, "", state, matches);
+                needsRedraw = true;
             } else {
-                return finishPaginate(state, selectedRow, outAction, PAGE_CANCEL);
+                return finishPaginate(state, PAGE_CANCEL);
             }
         }
     }

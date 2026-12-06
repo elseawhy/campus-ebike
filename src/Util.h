@@ -11,58 +11,16 @@ public:
         int action;
     };
 
-    static void clearScreen();
+    enum PageAction { PAGE_CANCEL, PAGE_SELECT, PAGE_ADD, PAGE_DELETE };
 
-    template <typename ValueType = int>
-    static ValueType getInput(const std::string& prompt = "Enter your choice: ") {
-        ValueType value{};
-        return parseInput(trim(readLine(prompt)), value) ? value : static_cast<ValueType>(-1);
-    }
-
-    static std::string readLine(const std::string& prompt = "");
-    static std::string readPassword(const std::string& prompt = "");
-    static char toLowerChar(char character);
-    static std::string trim(const std::string& text);
-    static std::string padRight(std::string text, int width);
-
-    template <size_t N>
-    static int selectMenu(const std::string& title,
-                          const std::string (&options)[N],
-                          int width = 60,
-                          const std::string& headerText = "") {
-        return selectMenuWithCount(title, options, static_cast<int>(N), width, headerText);
-    }
-
-    template <size_t N>
-    static int selectMenu(const std::string& title,
-                          const MenuItem (&items)[N],
-                          int width = 60,
-                          const std::string& headerText = "") {
-        return selectMenuItems(title, items, static_cast<int>(N), width, headerText);
-    }
-
-    static bool confirm(const std::string& prompt);
-    static void pause();
-    static void showMessage(const std::string& message, bool isError = false);
-    static void showError(const std::string& context, const mysqlpp::Exception& exception);
-    static void showCard(const std::string& title, const std::string& body, int width = 60);
-    static void printDivider(int width = 60, char fillChar = '-');
-    static void printHeader(const std::string& title, int width = 60, char fillChar = '=');
-    static std::string formatFixed(double value, int decimals = 2, bool showPlus = false);
-    static std::string formatMoney(double amount) {
-        return formatFixed(amount);
-    }
-    static std::string formatNumber(double value);
-    static std::string formatDuration(long long seconds);
-
-    static void printTable(const mysqlpp::StoreQueryResult& result,
-                           const std::string& title,
-                           const std::string& emptyMessage);
-
-    static const int PAGE_CANCEL = 0;
-    static const int PAGE_SELECT = 1;
-    static const int PAGE_ADD    = 2;
-    static const int PAGE_DELETE = 3;
+    struct PageConfig {
+        std::string title;
+        std::string actionLabel = "Select Item";
+        int columnCount = 0;
+        std::string emptyMessage = "";
+        bool allowAdd = false;
+        bool allowDelete = false;
+    };
 
     struct PageChoice {
         int action = PAGE_CANCEL;
@@ -70,15 +28,34 @@ public:
         int rowIndex = -1;
     };
 
-    static int paginate(const mysqlpp::StoreQueryResult& result,
-                        const std::string& title,
-                        const std::string& actionLabel = "Select Item",
-                        int columnCount = 0,
-                        int* selectedRow = nullptr,
-                        int* outAction = nullptr,
-                        bool allowAdd = false,
-                        bool allowDelete = false,
-                        const std::string& emptyMessage = "");
+    template <typename ValueType = int>
+    static ValueType getInput(const std::string& prompt = "Enter your choice: ");
+
+    static std::string readLine(const std::string& prompt = "");
+    static std::string readPassword(const std::string& prompt = "");
+    static std::string trim(const std::string& text);
+    static std::string padRight(std::string text, int width);
+
+    template <size_t N>
+    static int selectMenu(const std::string& title, const std::string (&options)[N],
+                          int width = 60, const std::string& headerText = "") {
+        return selectMenuWithCount(title, options, static_cast<int>(N), width, headerText);
+    }
+
+    template <size_t N>
+    static int selectMenu(const std::string& title, const MenuItem (&items)[N],
+                          int width = 60, const std::string& headerText = "") {
+        return selectMenuItems(title, items, static_cast<int>(N), width, headerText);
+    }
+
+    static bool confirm(const std::string& prompt);
+    static void pause();
+    static void showMessage(const std::string& message, bool isError = false);
+    static void showCard(const std::string& title, const std::string& body, int width = 60);
+    static void printDivider(int width = 60, char fillChar = '-');
+    static void printHeader(const std::string& title, int width = 60, char fillChar = '=');
+    static std::string formatNumber(double value, int decimals = 2, bool showPlus = false);
+    static PageChoice paginate(const mysqlpp::StoreQueryResult& result, const PageConfig& config);
 
     template <typename Func, typename... Args>
     static bool runQuery(const std::string& errorContext, Func func, Args&&... args) {
@@ -86,29 +63,26 @@ public:
             func(args...);
             return true;
         } catch (const mysqlpp::Exception& exception) {
-            if (!errorContext.empty()) showError(errorContext, exception);
+            if (!errorContext.empty()) showMessage("[ERROR] " + errorContext + ": " + exception.what(), true);
             return false;
         }
     }
 
     template <typename ResultType, typename Func, typename... Args>
-    static bool runQueryResult(ResultType& outResult, const std::string& errorContext, Func func, Args&&... args) {
+    static bool runQuery(ResultType& outResult, const std::string& errorContext, Func func, Args&&... args) {
         try {
             outResult = func(args...);
             return true;
         } catch (const mysqlpp::Exception& exception) {
-            if (!errorContext.empty()) showError(errorContext, exception);
+            if (!errorContext.empty()) showMessage("[ERROR] " + errorContext + ": " + exception.what(), true);
             return false;
         }
     }
 
     template <typename Func, typename... Args>
-    static bool fetchResult(mysqlpp::StoreQueryResult& outResult,
-                            const std::string& errorContext,
-                            const std::string& emptyMessage,
-                            Func queryFunc,
-                            Args&&... args) {
-        if (!runQueryResult(outResult, errorContext, queryFunc, args...)) return false;
+    static bool fetchResult(mysqlpp::StoreQueryResult& outResult, const std::string& emptyMessage,
+                            Func queryFunc, Args&&... args) {
+        if (!runQuery(outResult, "Query failed", queryFunc, args...)) return false;
         if (outResult.empty()) {
             if (!emptyMessage.empty()) showMessage(emptyMessage);
             return false;
@@ -117,77 +91,30 @@ public:
     }
 
     template <typename Func, typename... Args>
-    static bool ensureLoaded(bool& needsRefresh,
-                             mysqlpp::StoreQueryResult& outResult,
-                             const std::string& errorContext,
-                             const std::string& emptyMessage,
-                             Func queryFunc,
-                             Args&&... args) {
+    static bool fetchResult(bool& needsRefresh, mysqlpp::StoreQueryResult& outResult,
+                            const std::string& emptyMessage, Func queryFunc, Args&&... args) {
         if (!needsRefresh) return true;
         needsRefresh = false;
-        return fetchResult(outResult, errorContext, emptyMessage, queryFunc, args...);
+        return fetchResult(outResult, emptyMessage, queryFunc, args...);
     }
 
     template <typename Func, typename... Args>
-    static int fetchAndPaginate(mysqlpp::StoreQueryResult& outResult,
-                                const std::string& errorContext,
-                                const std::string& emptyMessage,
-                                const std::string& title,
-                                const std::string& actionLabel,
-                                int columnCount,
-                                int* selectedRow,
-                                Func queryFunc,
-                                Args&&... args) {
-        return fetchResult(outResult, errorContext, emptyMessage, queryFunc, args...)
-             ? paginate(outResult, title, actionLabel, columnCount, selectedRow)
-             : 0;
-    }
-
-    template <typename Func, typename... Args>
-    static void fetchAndPrintTable(const std::string& title,
-                                   const std::string& emptyMessage,
-                                   Func queryFunc,
-                                   Args&&... args) {
-        mysqlpp::StoreQueryResult result;
-        if (runQueryResult(result, "Query failed", queryFunc, args...)) {
-            printTable(result, title, emptyMessage);
-        }
-    }
-
-    template <typename Func, typename... Args>
-    static PageChoice fetchPageAction(mysqlpp::StoreQueryResult& outResult,
-                                      const std::string& errorContext,
-                                      const std::string& title,
-                                      const std::string& actionLabel,
-                                      int columnCount,
-                                      bool allowAdd,
-                                      bool allowDelete,
-                                      const std::string& emptyMessage,
-                                      Func queryFunc,
-                                      Args&&... args) {
-        PageChoice choice;
-        if (!runQueryResult(outResult, errorContext, queryFunc, args...)) return choice;
-        choice.id = paginate(outResult, title, actionLabel, columnCount,
-                             &choice.rowIndex, &choice.action, allowAdd, allowDelete, emptyMessage);
-        return choice;
+    static PageChoice paginate(mysqlpp::StoreQueryResult& outResult, const PageConfig& config,
+                               Func queryFunc, Args&&... args) {
+        if (!runQuery(outResult, "Query failed", queryFunc, args...)) return {};
+        return paginate(outResult, config);
     }
 
 private:
     Util() = delete;
 
-    static bool parseInput(const std::string& text, int& outValue);
-    static bool parseInput(const std::string& text, double& outValue);
-
-    static int selectMenuWithCount(const std::string& title,
-                                   const std::string options[],
-                                   int optionCount,
-                                   int width,
-                                   const std::string& headerText);
-    static int selectMenuItems(const std::string& title,
-                               const MenuItem items[],
-                               int itemCount,
-                               int width,
-                               const std::string& headerText);
+    static int selectMenuWithCount(const std::string& title, const std::string options[],
+                                   int optionCount, int width, const std::string& headerText);
+    static int selectMenuItems(const std::string& title, const MenuItem items[],
+                               int itemCount, int width, const std::string& headerText);
 };
+
+template <> int Util::getInput<int>(const std::string& prompt);
+template <> double Util::getInput<double>(const std::string& prompt);
 
 #endif // UTIL_H
