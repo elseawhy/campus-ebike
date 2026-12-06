@@ -38,9 +38,6 @@ private:
             else return query.execute(parameters);
         }
     }
-
-    void promptFirstBoot();
-    void createTablesIfNotExist();
 };
 
 #endif

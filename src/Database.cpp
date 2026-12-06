@@ -11,112 +11,28 @@ static void promptDefault(const string& label, string& target) {
     if (!input.empty()) target = input;
 }
 
-void Database::promptFirstBoot() {
-    cout << "=====================================================\n"
-         << "       CAMPUS E-BIKE SYSTEM - FIRST BOOT SETUP       \n"
-         << "=====================================================\n"
-         << "No configuration found. Please enter database details\n"
-         << "(Press Enter to accept [defaults]):\n\n";
-
-    promptDefault("Database Host", Settings::dbHost);
-    string portInput = Util::trim(Util::readLine("Database Port [" + to_string(Settings::dbPort) + "]: "));
-    if (!portInput.empty()) {
-        try {
-            size_t parsedLength = 0;
-            int parsedPort = stoi(portInput, &parsedLength);
-            if (parsedLength == portInput.size() && parsedPort > 0 && parsedPort <= 65535) {
-                Settings::dbPort = parsedPort;
-            }
-        } catch (...) {}
-    }
-    promptDefault("Database Name", Settings::dbName);
-    promptDefault("Database User", Settings::dbUser);
-    Settings::dbPass = Util::readPassword("Database Password: ");
-
-    cout << "=====================================================\n\n";
-}
-
-void Database::createTablesIfNotExist() {
-    const char* tableSchemas[] = {
-        R"(CREATE TABLE IF NOT EXISTS LOCATION (
-            LocationID INT AUTO_INCREMENT PRIMARY KEY,
-            LocationName VARCHAR(50) NOT NULL UNIQUE,
-            Capacity INT NOT NULL DEFAULT 20
-        ))",
-        R"(CREATE TABLE IF NOT EXISTS MODEL (
-            ModelID INT AUTO_INCREMENT PRIMARY KEY,
-            ModelName VARCHAR(50) NOT NULL UNIQUE
-        ))",
-        R"(CREATE TABLE IF NOT EXISTS USER (
-            UserID INT AUTO_INCREMENT PRIMARY KEY,
-            Name VARCHAR(100) NOT NULL,
-            Email VARCHAR(100) NOT NULL UNIQUE,
-            Username VARCHAR(20) NOT NULL UNIQUE,
-            PhoneNumber VARCHAR(20) NOT NULL,
-            Password VARCHAR(255) NOT NULL,
-            Role ENUM('S','N','E','A') NOT NULL DEFAULT 'N' COMMENT 'S=Student, N=Non-Student, E=Employee/Staff, A=Admin',
-            DeletionReason VARCHAR(255) DEFAULT NULL,
-            DeletionDate DATETIME DEFAULT NULL,
-            INDEX index_user_deletion (DeletionDate)
-        ))",
-        R"(CREATE TABLE IF NOT EXISTS RATE_HISTORY (
-            RateID INT AUTO_INCREMENT PRIMARY KEY,
-            ModelID INT NOT NULL,
-            HourlyRate DECIMAL(5,2) NOT NULL DEFAULT 5.00,
-            StartDate DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            EndDate DATETIME NULL DEFAULT NULL COMMENT 'NULL means currently active rate',
-            INDEX index_rate_active (ModelID, EndDate),
-            INDEX index_rate_model_start (ModelID, StartDate, RateID),
-            CONSTRAINT fk_rate_model FOREIGN KEY (ModelID) REFERENCES MODEL (ModelID) ON DELETE CASCADE
-        ))",
-        R"(CREATE TABLE IF NOT EXISTS BIKE (
-            BikeID INT AUTO_INCREMENT PRIMARY KEY,
-            ModelID INT NOT NULL,
-            LocationID INT NOT NULL,
-            State ENUM('A','I','L','C','D','R','S','X') NOT NULL DEFAULT 'A' COMMENT 'A=Available, I=In Use, L=Low Battery, C=Charging, D=Damaged, R=Under Repair, S=Stolen, X=Disposed',
-            DeletionReason VARCHAR(255) DEFAULT NULL,
-            DeletionDate DATETIME DEFAULT NULL,
-            INDEX index_bike_station_state (LocationID, State),
-            CONSTRAINT fk_bike_model FOREIGN KEY (ModelID) REFERENCES MODEL (ModelID),
-            CONSTRAINT fk_bike_location FOREIGN KEY (LocationID) REFERENCES LOCATION (LocationID)
-        ))",
-        R"(CREATE TABLE IF NOT EXISTS RENTAL (
-            RentalID INT AUTO_INCREMENT PRIMARY KEY,
-            UserID INT NOT NULL,
-            BikeID INT NOT NULL,
-            StartTime DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            EndTime DATETIME DEFAULT NULL,
-            INDEX index_rental_user_end (UserID, EndTime),
-            INDEX index_rental_end (EndTime),
-            INDEX index_rental_bike_start (BikeID, StartTime, RentalID),
-            CONSTRAINT fk_rental_user FOREIGN KEY (UserID) REFERENCES USER (UserID) ON DELETE CASCADE,
-            CONSTRAINT fk_rental_bike FOREIGN KEY (BikeID) REFERENCES BIKE (BikeID) ON DELETE CASCADE
-        ))",
-        R"(CREATE TABLE IF NOT EXISTS REPAIR (
-            RepairID INT AUTO_INCREMENT PRIMARY KEY,
-            UserID INT NOT NULL,
-            BikeID INT NOT NULL,
-            Description VARCHAR(255) NOT NULL,
-            DateReported DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            DateFixed DATETIME DEFAULT NULL,
-            RepairCost DECIMAL(6,2) DEFAULT NULL,
-            INDEX index_repair_user_fixed (UserID, DateFixed),
-            INDEX index_repair_bike_fixed (BikeID, DateFixed),
-            CONSTRAINT fk_repair_user FOREIGN KEY (UserID) REFERENCES USER (UserID) ON DELETE CASCADE,
-            CONSTRAINT fk_repair_bike FOREIGN KEY (BikeID) REFERENCES BIKE (BikeID) ON DELETE CASCADE
-        ))"
-    };
-
-    for (const char* schema : tableSchemas) {
-        execute(string(schema) + " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
-    }
-}
-
 bool Database::init() {
     bool isFirstSetup = false;
     if (!Settings::load()) {
         isFirstSetup = true;
-        promptFirstBoot();
+        cout << "=====================================================\n"
+             << "       CAMPUS E-BIKE SYSTEM - FIRST BOOT SETUP       \n"
+             << "=====================================================\n"
+             << "No configuration found. Please enter database details\n"
+             << "(Press Enter to accept [defaults]):\n\n";
+        promptDefault("Database Host", Settings::dbHost);
+        string portInput = Util::trim(Util::readLine("Database Port [" + to_string(Settings::dbPort) + "]: "));
+        if (!portInput.empty()) {
+            try {
+                size_t parsedLength = 0;
+                int parsedPort = stoi(portInput, &parsedLength);
+                if (parsedLength == portInput.size() && parsedPort > 0 && parsedPort <= 65535) Settings::dbPort = parsedPort;
+            } catch (...) {}
+        }
+        promptDefault("Database Name", Settings::dbName);
+        promptDefault("Database User", Settings::dbUser);
+        Settings::dbPass = Util::readPassword("Database Password: ");
+        cout << "=====================================================\n\n";
         if (!Settings::save()) return false;
     }
 
@@ -133,7 +49,76 @@ bool Database::init() {
         execute("CREATE DATABASE IF NOT EXISTS `" + escapedDbName + "` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;");
         conn.select_db(Settings::dbName.c_str());
 
-        createTablesIfNotExist();
+        const char* tableSchemas[] = {
+            R"(CREATE TABLE IF NOT EXISTS LOCATION (
+                LocationID INT AUTO_INCREMENT PRIMARY KEY,
+                LocationName VARCHAR(50) NOT NULL UNIQUE,
+                Capacity INT NOT NULL DEFAULT 20
+            ))",
+            R"(CREATE TABLE IF NOT EXISTS MODEL (
+                ModelID INT AUTO_INCREMENT PRIMARY KEY,
+                ModelName VARCHAR(50) NOT NULL UNIQUE
+            ))",
+            R"(CREATE TABLE IF NOT EXISTS USER (
+                UserID INT AUTO_INCREMENT PRIMARY KEY,
+                Name VARCHAR(100) NOT NULL,
+                Email VARCHAR(100) NOT NULL UNIQUE,
+                Username VARCHAR(20) NOT NULL UNIQUE,
+                PhoneNumber VARCHAR(20) NOT NULL,
+                Password VARCHAR(255) NOT NULL,
+                Role ENUM('S','N','E','A') NOT NULL DEFAULT 'N' COMMENT 'S=Student, N=Non-Student, E=Employee/Staff, A=Admin',
+                DeletionReason VARCHAR(255) DEFAULT NULL,
+                DeletionDate DATETIME DEFAULT NULL,
+                INDEX index_user_deletion (DeletionDate)
+            ))",
+            R"(CREATE TABLE IF NOT EXISTS RATE_HISTORY (
+                RateID INT AUTO_INCREMENT PRIMARY KEY,
+                ModelID INT NOT NULL,
+                HourlyRate DECIMAL(5,2) NOT NULL DEFAULT 5.00,
+                StartDate DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                EndDate DATETIME NULL DEFAULT NULL COMMENT 'NULL means currently active rate',
+                INDEX index_rate_active (ModelID, EndDate),
+                INDEX index_rate_model_start (ModelID, StartDate, RateID),
+                CONSTRAINT fk_rate_model FOREIGN KEY (ModelID) REFERENCES MODEL (ModelID) ON DELETE CASCADE
+            ))",
+            R"(CREATE TABLE IF NOT EXISTS BIKE (
+                BikeID INT AUTO_INCREMENT PRIMARY KEY,
+                ModelID INT NOT NULL,
+                LocationID INT NOT NULL,
+                State ENUM('A','I','L','C','D','R','S','X') NOT NULL DEFAULT 'A' COMMENT 'A=Available, I=In Use, L=Low Battery, C=Charging, D=Damaged, R=Under Repair, S=Stolen, X=Disposed',
+                DeletionReason VARCHAR(255) DEFAULT NULL,
+                DeletionDate DATETIME DEFAULT NULL,
+                INDEX index_bike_station_state (LocationID, State),
+                CONSTRAINT fk_bike_model FOREIGN KEY (ModelID) REFERENCES MODEL (ModelID),
+                CONSTRAINT fk_bike_location FOREIGN KEY (LocationID) REFERENCES LOCATION (LocationID)
+            ))",
+            R"(CREATE TABLE IF NOT EXISTS RENTAL (
+                RentalID INT AUTO_INCREMENT PRIMARY KEY,
+                UserID INT NOT NULL,
+                BikeID INT NOT NULL,
+                StartTime DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                EndTime DATETIME DEFAULT NULL,
+                INDEX index_rental_user_end (UserID, EndTime),
+                INDEX index_rental_end (EndTime),
+                INDEX index_rental_bike_start (BikeID, StartTime, RentalID),
+                CONSTRAINT fk_rental_user FOREIGN KEY (UserID) REFERENCES USER (UserID) ON DELETE CASCADE,
+                CONSTRAINT fk_rental_bike FOREIGN KEY (BikeID) REFERENCES BIKE (BikeID) ON DELETE CASCADE
+            ))",
+            R"(CREATE TABLE IF NOT EXISTS REPAIR (
+                RepairID INT AUTO_INCREMENT PRIMARY KEY,
+                UserID INT NOT NULL,
+                BikeID INT NOT NULL,
+                Description VARCHAR(255) NOT NULL,
+                DateReported DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                DateFixed DATETIME DEFAULT NULL,
+                RepairCost DECIMAL(6,2) DEFAULT NULL,
+                INDEX index_repair_user_fixed (UserID, DateFixed),
+                INDEX index_repair_bike_fixed (BikeID, DateFixed),
+                CONSTRAINT fk_repair_user FOREIGN KEY (UserID) REFERENCES USER (UserID) ON DELETE CASCADE,
+                CONSTRAINT fk_repair_bike FOREIGN KEY (BikeID) REFERENCES BIKE (BikeID) ON DELETE CASCADE
+            ))"
+        };
+        for (const char* schema : tableSchemas) execute(string(schema) + " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
 
         if (store("SELECT 1 FROM USER LIMIT 1;").empty()) {
             isFirstSetup = true;
