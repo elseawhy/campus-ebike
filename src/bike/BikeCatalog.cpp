@@ -164,16 +164,24 @@ static void manageSelectedModel(Database& db, char currentRole, int selectedID) 
 
 void BikeManagement::manageModels() {
     bool isAdmin = (currentRole == 'A');
-    Util::managePaginatedList(
-        "Failed to query models", isAdmin ? "MANAGE MODELS" : "BIKE MODELS", isAdmin ? "Update" : "View", 4,
-        isAdmin, isAdmin,
-        isAdmin ? "No bike models in the system. Press [A] to add a model." : "No bike models currently in the system.",
-        [&]() { return Query::getModelsWithRates(db, 0); },
-        [&]() { addModelFlow(db); },
-        [&](const mysqlpp::Row& row, int selectedID) {
-            deleteModelPrompt(db, selectedID, string(row["Model Name"]), static_cast<int>(row["TotalBikes"]));
-        },
-        [&](int selectedID) { manageSelectedModel(db, currentRole, selectedID); });
+    while (true) {
+        mysqlpp::StoreQueryResult result;
+        Util::PageChoice page = Util::fetchPageAction(
+            result, "Failed to query models", isAdmin ? "MANAGE MODELS" : "BIKE MODELS",
+            isAdmin ? "Update" : "View", 4, isAdmin, isAdmin,
+            isAdmin ? "No bike models in the system. Press [A] to add a model." : "No bike models currently in the system.",
+            Query::getModelsWithRates, db, 0);
+        if (page.action == Util::PAGE_CANCEL) return;
+        if (page.action == Util::PAGE_ADD) addModelFlow(db);
+        else if (page.id > 0 && page.rowIndex >= 0) {
+            if (page.action == Util::PAGE_DELETE) {
+                deleteModelPrompt(db, page.id, string(result[page.rowIndex]["Model Name"]),
+                                  static_cast<int>(result[page.rowIndex]["TotalBikes"]));
+            } else {
+                manageSelectedModel(db, currentRole, page.id);
+            }
+        }
+    }
 }
 
 // --- Campus Locations ---
@@ -320,16 +328,24 @@ static void manageSelectedLocation(Database& db, char currentRole, int selectedI
 
 void BikeManagement::manageLocations() {
     bool isAdmin = (currentRole == 'A');
-    Util::managePaginatedList(
-        "Failed to query locations", isAdmin ? "MANAGE LOCATIONS" : "CAMPUS LOCATIONS", isAdmin ? "Update" : "View", 6,
-        isAdmin, isAdmin,
-        isAdmin ? "No campus locations configured. Press [A] to add a location."
-                : "No campus locations currently configured in the system.",
-        [&]() { return Query::getStationsWithCounts(db, 0); },
-        [&]() { addLocationFlow(db); },
-        [&](const mysqlpp::Row& row, int selectedID) {
-            deleteLocationPrompt(db, selectedID, string(row["Location Name"]),
-                                 static_cast<int>(row["Parked Bikes"]), static_cast<int>(row["TotalBikes"]));
-        },
-        [&](int selectedID) { manageSelectedLocation(db, currentRole, selectedID); });
+    while (true) {
+        mysqlpp::StoreQueryResult result;
+        Util::PageChoice page = Util::fetchPageAction(
+            result, "Failed to query locations", isAdmin ? "MANAGE LOCATIONS" : "CAMPUS LOCATIONS",
+            isAdmin ? "Update" : "View", 6, isAdmin, isAdmin,
+            isAdmin ? "No campus locations configured. Press [A] to add a location."
+                    : "No campus locations currently configured in the system.",
+            Query::getStationsWithCounts, db, 0);
+        if (page.action == Util::PAGE_CANCEL) return;
+        if (page.action == Util::PAGE_ADD) addLocationFlow(db);
+        else if (page.id > 0 && page.rowIndex >= 0) {
+            if (page.action == Util::PAGE_DELETE) {
+                deleteLocationPrompt(db, page.id, string(result[page.rowIndex]["Location Name"]),
+                                     static_cast<int>(result[page.rowIndex]["Parked Bikes"]),
+                                     static_cast<int>(result[page.rowIndex]["TotalBikes"]));
+            } else {
+                manageSelectedLocation(db, currentRole, page.id);
+            }
+        }
+    }
 }

@@ -356,23 +356,30 @@ static void manageSelectedUser(Database& db, int currentUserID, int selectedID) 
 }
 
 void UserManagement::menu() {
-    Util::managePaginatedList(
-        "Failed to query users", "MANAGE USERS", "Update", 6, true, true,
-        "No users registered in the system. Press [A] to add a user.",
-        [&]() { return Query::getAllUsers(db); },
-        [&]() { addUserAccount(db, currentUserID); },
-        [&](const mysqlpp::Row& row, int selectedID) {
-            if (static_cast<int>(row["IsDeleted"]) != 0) {
-                Util::showMessage("[INFO] User #" + to_string(selectedID) + " is already deleted.");
-                return;
+    while (true) {
+        mysqlpp::StoreQueryResult result;
+        Util::PageChoice page = Util::fetchPageAction(
+            result, "Failed to query users", "MANAGE USERS", "Update", 6, true, true,
+            "No users registered in the system. Press [A] to add a user.",
+            Query::getAllUsers, db);
+        if (page.action == Util::PAGE_CANCEL) return;
+        if (page.action == Util::PAGE_ADD) addUserAccount(db, currentUserID);
+        else if (page.id > 0 && page.rowIndex >= 0) {
+            if (page.action == Util::PAGE_DELETE) {
+                if (static_cast<int>(result[page.rowIndex]["IsDeleted"]) != 0) {
+                    Util::showMessage("[INFO] User #" + to_string(page.id) + " is already deleted.");
+                    continue;
+                }
+                mysqlpp::StoreQueryResult userResult;
+                if (Util::fetchResult(userResult, "Query failed", "[ERROR] User ID #" + to_string(page.id) + " does not exist.",
+                                      Query::getUserDetails, db, page.id, true)) {
+                    const mysqlpp::Row& details = userResult[0];
+                    deleteUserPrompt(db, currentUserID, page.id, string(details["Name"]), string(details["Username"]),
+                                     static_cast<int>(details["ActiveRentals"]), static_cast<int>(details["ActiveRepairs"]));
+                }
+            } else {
+                manageSelectedUser(db, currentUserID, page.id);
             }
-            mysqlpp::StoreQueryResult userResult;
-            if (Util::fetchResult(userResult, "Query failed", "[ERROR] User ID #" + to_string(selectedID) + " does not exist.",
-                                  Query::getUserDetails, db, selectedID, true)) {
-                const mysqlpp::Row& details = userResult[0];
-                deleteUserPrompt(db, currentUserID, selectedID, string(details["Name"]), string(details["Username"]),
-                                 static_cast<int>(details["ActiveRentals"]), static_cast<int>(details["ActiveRepairs"]));
-            }
-        },
-        [&](int selectedID) { manageSelectedUser(db, currentUserID, selectedID); });
+        }
+    }
 }

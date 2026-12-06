@@ -10,7 +10,9 @@ public:
 
     void authMenu();
     void mainMenu();
-    bool isLoggedIn() const { return currentUserID > 0; }
+    bool isLoggedIn() const {
+        return currentUserID > 0;
+    }
 
 private:
     Database& db;

@@ -253,21 +253,27 @@ static void manageSelectedBike(Database& db, char currentRole, int selectedID) {
 
 static void manageBikesList(Database& db, char currentRole) {
     bool isAdmin = (currentRole == 'A');
-    Util::managePaginatedList(
-        "Failed to query bikes", "MANAGE BIKES", "Update", 4, true, isAdmin,
-        "No bikes in the system. Press [A] to add bikes.",
-        [&]() { return Query::getBikes(db, 0, '\0', true, isAdmin); },
-        [&]() { addBikesFlow(db); },
-        [&](const mysqlpp::Row& row, int selectedID) {
-            char state = row["RawState"].at(0);
-            if (state == 'X') {
-                Util::showMessage("[INFO] Bike #" + to_string(selectedID) + " is already disposed (X).");
-            } else if (!showBlockedBikeState(selectedID, state)) {
-                disposeBikePrompt(db, selectedID, "Delete Bike: #" + to_string(selectedID),
-                                  "WARNING: Deleting a bike will permanently remove it from active service (X).");
+    while (true) {
+        mysqlpp::StoreQueryResult result;
+        Util::PageChoice page = Util::fetchPageAction(
+            result, "Failed to query bikes", "MANAGE BIKES", "Update", 4, true, isAdmin,
+            "No bikes in the system. Press [A] to add bikes.",
+            Query::getBikes, db, 0, '\0', true, isAdmin);
+        if (page.action == Util::PAGE_CANCEL) return;
+        if (page.action == Util::PAGE_ADD) addBikesFlow(db);
+        else if (page.id > 0 && page.rowIndex >= 0) {
+            if (page.action == Util::PAGE_DELETE) {
+                char state = result[page.rowIndex]["RawState"].at(0);
+                if (state == 'X') Util::showMessage("[INFO] Bike #" + to_string(page.id) + " is already disposed (X).");
+                else if (!showBlockedBikeState(page.id, state)) {
+                    disposeBikePrompt(db, page.id, "Delete Bike: #" + to_string(page.id),
+                                      "WARNING: Deleting a bike will permanently remove it from active service (X).");
+                }
+            } else {
+                manageSelectedBike(db, currentRole, page.id);
             }
-        },
-        [&](int selectedID) { manageSelectedBike(db, currentRole, selectedID); });
+        }
+    }
 }
 
 void BikeManagement::menu() {
