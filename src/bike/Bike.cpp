@@ -31,15 +31,13 @@ static bool showBlockedBikeState(int bikeID, char state) {
     return true;
 }
 
-static bool disposeBikePrompt(Database& db, int bikeID, const string& headerTitle,
-                              const string& warningText, string* statusMessage = nullptr) {
+static bool disposeBikePrompt(Database& db, int bikeID, const string& headerTitle, const string& warningText) {
     Util::printHeader(headerTitle, 55, '-');
     cout << warningText << "\n\n";
 
     string reason = Util::readLine("Enter reason for disposal (or 0 to cancel): ");
     if (reason.empty() || reason == "0" ||
         !Util::confirm("Are you sure you want to permanently dispose Bike #" + to_string(bikeID) + "? (y/n): ")) {
-        if (statusMessage != nullptr) *statusMessage = "Disposal cancelled.";
         return false;
     }
 
@@ -172,7 +170,6 @@ void BikeManagement::menu() {
             int selectedID = page.id;
             bool needsRefresh = true;
             mysqlpp::StoreQueryResult bikeResult;
-            string statusMessage;
 
             while (true) {
                 if (!Util::fetchResult(needsRefresh, bikeResult, "[ERROR] Bike ID #" + to_string(selectedID) + " no longer exists.",
@@ -240,9 +237,7 @@ void BikeManagement::menu() {
 
                 string bikeInfo = "  Model:            " + modelName + "\n"
                                 + "  Current Location: " + string(row["LocationName"]) + "\n"
-                                + "  Current State:    " + getStateDisplayName(currentState) + " (" + currentState + ")\n"
-                                + (statusMessage.empty() ? "" : ("  " + statusMessage + "\n"));
-                statusMessage.clear();
+                                + "  Current State:    " + getStateDisplayName(currentState) + " (" + currentState + ")\n";
 
                 const Util::MenuItem bikeItems[] = {
                     { "Change Location", 1 },
@@ -259,10 +254,9 @@ void BikeManagement::menu() {
                     string newLocationName;
                     int newLocationID = selectLocation(
                         db, newLocationName, "Relocate Bike #" + to_string(selectedID), true);
-                    if (newLocationID <= 0 || newLocationID == currentLocationID) {
-                        statusMessage = "No changes made.";
-                    } else if (Util::runQuery("Location update failed", Query::updateField<int>, db, "BIKE", "BikeID", selectedID, "LocationID", newLocationID)) {
-                        statusMessage = "[SUCCESS] Bike #" + to_string(selectedID) + " relocated to " + newLocationName + "!";
+                    if (newLocationID > 0 && newLocationID != currentLocationID &&
+                        Util::runQuery("Location update failed", Query::updateField<int>, db, "BIKE", "BikeID", selectedID, "LocationID", newLocationID)) {
+                        Util::showMessage("[SUCCESS] Bike #" + to_string(selectedID) + " relocated to " + newLocationName + "!");
                         needsRefresh = true;
                     }
                 } else if (action == 2) {
@@ -272,22 +266,16 @@ void BikeManagement::menu() {
                     };
                     char newState = static_cast<char>(Util::selectMenu("Change State - Bike #" + to_string(selectedID), stateItems, 55,
                         "  Current State: " + getStateDisplayName(currentState) + " (" + currentState + ")\n"));
-                    if (newState == '\0' || newState == currentState) {
-                        statusMessage = "No changes made.";
-                    } else if (Util::runQuery("State update failed", Query::updateBikeState, db, selectedID, newState)) {
-                        if (newState == 'S') {
-                            Util::showMessage("[SUCCESS] Bike #" + to_string(selectedID) + " marked as Stolen (S).");
-                            break;
-                        }
-                        statusMessage = "[SUCCESS] Bike #" + to_string(selectedID) + " state updated to "
-                                      + getStateDisplayName(newState) + "!";
+                    if (newState != '\0' && newState != currentState &&
+                        Util::runQuery("State update failed", Query::updateBikeState, db, selectedID, newState)) {
+                        Util::showMessage("[SUCCESS] Bike #" + to_string(selectedID)
+                            + (newState == 'S' ? " marked as Stolen (S)." : (" state updated to " + getStateDisplayName(newState) + "!")));
+                        if (newState == 'S') break;
                         needsRefresh = true;
                     }
-                } else if (action == 3) {
-                    if (disposeBikePrompt(db, selectedID, "Delete Bike: #" + to_string(selectedID),
-                                          "WARNING: Deleting a bike will remove it from active service.", &statusMessage)) {
-                        break;
-                    }
+                } else if (action == 3 && disposeBikePrompt(db, selectedID, "Delete Bike: #" + to_string(selectedID),
+                                                            "WARNING: Deleting a bike will remove it from active service.")) {
+                    break;
                 }
             }
         }
