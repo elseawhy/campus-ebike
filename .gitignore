@@ -1,7 +1,4 @@
-*.conf
-*.ini
 settings.ini
-config.ini
 obj/
 *.o
 campus_ebike

@@ -5,48 +5,35 @@
 
 using namespace std;
 
-bool Settings::load(const string& filename) {
-    ifstream file(filename);
-    if (!file.is_open()) {
-        if (filename == "settings.ini") {
-            for (const char* legacyFile : { "config.ini", "db.conf" }) {
-                if (load(legacyFile)) {
-                    save(filename);
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
+static constexpr const char* SETTINGS_FILE = "settings.ini";
+
+bool Settings::load() {
+    ifstream file(SETTINGS_FILE);
+    if (!file.is_open()) return false;
 
     string line;
     while (getline(file, line)) {
         string trimmed = Util::trim(line);
         if (trimmed.empty() || trimmed[0] == '#' || trimmed[0] == ';' || trimmed[0] == '[') continue;
 
-        size_t equalsPos = trimmed.find('=');
-        if (equalsPos == string::npos) continue;
+        size_t equalsIndex = trimmed.find('=');
+        if (equalsIndex == string::npos) continue;
 
-        string key;
-        for (size_t i = 0; i < equalsPos; ++i) {
-            char character = trimmed[i];
-            if (character == ' ' || character == '\t' || character == '_' || character == '-') continue;
-            key += (character >= 'A' && character <= 'Z') ? static_cast<char>(character + ('a' - 'A')) : character;
-        }
-        string value = Util::trim(trimmed.substr(equalsPos + 1));
+        string key = Util::trim(trimmed.substr(0, equalsIndex));
+        string value = Util::trim(trimmed.substr(equalsIndex + 1));
 
         try {
-            if ((key == "dbhost" || key == "host") && !value.empty()) dbHost = value;
-            else if (key == "dbport" || key == "port") {
+            if (key == "host" && !value.empty()) dbHost = value;
+            else if (key == "port") {
                 int parsedPort = stoi(value);
                 if (parsedPort > 0 && parsedPort <= 65535) dbPort = parsedPort;
-            } else if ((key == "dbname" || key == "database") && !value.empty()) dbName = value;
-            else if ((key == "dbuser" || key == "user" || key == "username") && !value.empty()) dbUser = value;
-            else if (key == "dbpass" || key == "pass" || key == "password") dbPass = value;
-            else if (key == "pagesize") {
+            } else if (key == "database" && !value.empty()) dbName = value;
+            else if (key == "username" && !value.empty()) dbUser = value;
+            else if (key == "password") dbPass = value;
+            else if (key == "page_size") {
                 int parsedPageSize = stoi(value);
                 if (parsedPageSize >= 1 && parsedPageSize <= 100) pageSize = parsedPageSize;
-            } else if (key == "discount" || key == "discountpercent" || key == "studentdiscountpercent") {
+            } else if (key == "discount") {
                 double parsedDiscount = stod(value);
                 if (parsedDiscount >= 0.0 && parsedDiscount <= 100.0) discount = parsedDiscount;
             }
@@ -55,12 +42,9 @@ bool Settings::load(const string& filename) {
     return true;
 }
 
-bool Settings::save(const string& filename) {
-    ofstream outFile(filename);
-    if (!outFile.is_open()) {
-        cerr << "[WARNING] Could not save " << filename << " to disk.\n";
-        return false;
-    }
+bool Settings::save() {
+    ofstream outFile(SETTINGS_FILE);
+    if (!outFile.is_open()) return false;
 
     outFile << "# Campus E-Bike Rental System Settings\n\n"
             << "[database]\n"
@@ -77,43 +61,40 @@ bool Settings::save(const string& filename) {
     return true;
 }
 
-static void editDbText(const string& label, string& field, string& statusMessage) {
+static void saveAndNotify(const string& successMessage) {
+    if (Settings::save()) Util::showMessage(successMessage);
+    else Util::showMessage(string("[ERROR] Updated for this session, but failed to save ") + SETTINGS_FILE + " to disk.", true);
+}
+
+static void editDbText(const string& label, string& field) {
     Util::printHeader("Change " + label, 55, '-');
     cout << "Current " << label << ": " << field << "\n\n";
     string newValue = Util::readLine("Enter new " + label + " (or press Enter to cancel): ");
-    if (newValue.empty() || newValue == field) {
-        statusMessage = "No changes made.";
-    } else {
-        field = newValue;
-        Settings::save();
-        statusMessage = "[SUCCESS] " + label + " updated! (Restart required to apply)";
-    }
+    if (newValue.empty() || newValue == field) return;
+    field = newValue;
+    saveAndNotify("[SUCCESS] " + label + " updated! (Restart required to apply)");
 }
 
 template <typename ValueType>
 static void editNumericSetting(const string& label, ValueType& field, ValueType minValue,
-                               ValueType maxValue, bool requiresRestart, string& statusMessage,
-                               const char* unit = "") {
+                               ValueType maxValue, bool requiresRestart, const char* unit = "") {
     string minText = Util::formatNumber(static_cast<double>(minValue), -1);
     string maxText = Util::formatNumber(static_cast<double>(maxValue), -1);
     Util::printHeader("Change " + label, 55, '-');
     cout << "Current " << label << ": " << field << unit << "\n\n";
     ValueType newValue = Util::getInput<ValueType>(
         "Enter new " + label + " (" + minText + "-" + maxText + ", or " + (minValue == 0 ? "negative" : "0") + " to cancel): ");
-    if (newValue < minValue || newValue == field) {
-        statusMessage = "No changes made.";
-    } else if (newValue > maxValue) {
+    if (newValue < minValue || newValue == field) return;
+    if (newValue > maxValue) {
         Util::showMessage("[ERROR] " + label + " must be between " + minText + unit + " and " + maxText + unit + ".");
     } else {
         field = newValue;
-        Settings::save();
-        statusMessage = "[SUCCESS] " + label + " updated"
-                      + (requiresRestart ? "! (Restart required to apply)" : " successfully!");
+        saveAndNotify("[SUCCESS] " + label + " updated"
+                      + (requiresRestart ? "! (Restart required to apply)" : " successfully!"));
     }
 }
 
 void Settings::manageSettings() {
-    string statusMessage;
     while (true) {
         string passwordDisplay = dbPass.empty() ? "(not set)" : "********";
         const string options[] = {
@@ -127,32 +108,24 @@ void Settings::manageSettings() {
             "Return to Main Menu"
         };
 
-        int choice = Util::selectMenu("System Settings", options, 72,
-            statusMessage.empty() ? "" : ("  " + statusMessage + "\n"));
-        statusMessage.clear();
-
-        switch (choice) {
-            case 1: editDbText("Database Host", dbHost, statusMessage); break;
-            case 2: editNumericSetting("Database Port", dbPort, 1, 65535, true, statusMessage); break;
-            case 3: editDbText("Database Name", dbName, statusMessage); break;
-            case 4: editDbText("Database Username", dbUser, statusMessage); break;
+        switch (Util::selectMenu("System Settings", options, 72)) {
+            case 1: editDbText("Database Host", dbHost); break;
+            case 2: editNumericSetting("Database Port", dbPort, 1, 65535, true); break;
+            case 3: editDbText("Database Name", dbName); break;
+            case 4: editDbText("Database Username", dbUser); break;
             case 5: {
                 Util::printHeader("Change Database Password", 55, '-');
                 cout << "Current Database Password: " << passwordDisplay << "\n\n"
                      << "(Enter new password, type 'CLEAR' to unset, or 0 to cancel)\n";
                 string newPassword = Util::readPassword("Enter new password: ");
-                if (newPassword == "0" || newPassword.empty()) {
-                    statusMessage = "No changes made.";
-                } else {
-                    dbPass = (newPassword == "CLEAR") ? "" : newPassword;
-                    save();
-                    statusMessage = string("[SUCCESS] Database Password ")
-                                  + (dbPass.empty() ? "cleared" : "updated") + "! (Restart required to apply)";
-                }
+                if (newPassword == "0" || newPassword.empty()) break;
+                dbPass = (newPassword == "CLEAR") ? "" : newPassword;
+                saveAndNotify(string("[SUCCESS] Database Password ")
+                              + (dbPass.empty() ? "cleared" : "updated") + "! (Restart required to apply)");
                 break;
             }
-            case 6: editNumericSetting("Page Size", pageSize, 1, 100, false, statusMessage); break;
-            case 7: editNumericSetting("Student Discount", discount, 0.0, 100.0, false, statusMessage, "%"); break;
+            case 6: editNumericSetting("Page Size", pageSize, 1, 100, false); break;
+            case 7: editNumericSetting("Student Discount", discount, 0.0, 100.0, false, "%"); break;
             case 8: return;
         }
     }

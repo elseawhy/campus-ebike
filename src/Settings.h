@@ -20,8 +20,8 @@ public:
         return (role == 'S') ? (amount * (1.0 - (discount / 100.0))) : amount;
     }
 
-    static bool load(const std::string& filename = "settings.ini");
-    static bool save(const std::string& filename = "settings.ini");
+    static bool load();
+    static bool save();
     static void manageSettings();
 
 private:
