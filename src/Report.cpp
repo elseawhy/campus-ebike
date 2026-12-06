@@ -43,7 +43,7 @@ void Report::viewDashboard(Database& db) {
                 popularSection += "    " + to_string(i + 1) + ". "
                                 + Util::padRight(data.popularModels[i].modelName, 24)
                                 + padLeft(to_string(data.popularModels[i].trips), 6)
-                                + "   RM " + padLeft(Util::formatMoney(data.popularModels[i].revenue), 7) + "\n";
+                                + "   RM " + padLeft(Util::formatNumber(data.popularModels[i].revenue), 7) + "\n";
             }
         }
 
@@ -52,15 +52,15 @@ void Report::viewDashboard(Database& db) {
             "  Period: [" + data.periodLabel + "] | Generated: " + string(timeBuffer) + "\n"
             + string(82, '-') + "\n"
             + "  FINANCIAL SUMMARY\n"
-            + "    Gross Rental Revenue:    RM " + Util::formatMoney(data.grossRevenue)
+            + "    Gross Rental Revenue:    RM " + Util::formatNumber(data.grossRevenue)
             + "  (" + to_string(data.completedTrips) + " completed trip(s), "
             + to_string(data.totalTripMinutes) + " min(s))\n"
-            + "    Total Maintenance Cost: -RM " + Util::formatMoney(data.repairCosts)
+            + "    Total Maintenance Cost: -RM " + Util::formatNumber(data.repairCosts)
             + "  (" + to_string(data.completedRepairs) + " completed repair(s)"
             + (data.ongoingRepairs > 0 ? (", " + to_string(data.ongoingRepairs) + " ongoing") : "") + ")\n"
             + "    --------------------------------------------------------------------\n"
-            + "    NET PROFIT:              RM " + Util::formatMoney(data.netProfit)
-            + "  (Margin: " + Util::formatFixed(margin, 1, true) + "%)\n\n"
+            + "    NET PROFIT:              RM " + Util::formatNumber(data.netProfit)
+            + "  (Margin: " + Util::formatNumber(margin, 1, true) + "%)\n\n"
             + "  FLEET & UTILIZATION\n"
             + "    Active Rentals Now:      " + to_string(fleet.inUseCount) + " bike(s) currently on the road\n"
             + "    Fleet Size:              " + to_string(fleet.totalBikes) + " bike(s) across "
@@ -79,9 +79,7 @@ void Report::viewDashboard(Database& db) {
             + " | Staff: " + to_string(fleet.staffCount)
             + " | Admin: " + to_string(fleet.adminCount) + "\n";
 
-        const string options[] = {
-            "All-Time", "Today", "Past 7 Days", "Past 30 Days", "Return to Main Menu"
-        };
+        const string options[] = { "All-Time", "Today", "Past 7 Days", "Past 30 Days", "Return to Main Menu" };
 
         int choice = Util::selectMenu("System Analytics & Reports", options, 82, reportInfo);
         if (choice == 5) return;
