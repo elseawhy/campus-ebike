@@ -48,21 +48,17 @@ static bool promptUniqueField(Database& db,
     return false;
 }
 
-static bool promptConfirmedPassword(string& outPassword, string* statusMessage = nullptr,
-                                    const string& cancelStatus = "", const string& disallowSameAs = "") {
-    bool retryUntilValid = (statusMessage == nullptr);
+static bool promptConfirmedPassword(string& outPassword, bool retryUntilValid = true,
+                                    const string& disallowSameAs = "") {
     while (true) {
         outPassword = Util::readPassword(retryUntilValid ? "Enter Password (or 0 to cancel): " : "Enter New Password (or 0 to cancel): ");
-        if (outPassword == "0" || (!retryUntilValid && outPassword.empty())) {
-            if (statusMessage != nullptr) *statusMessage = cancelStatus;
-            return false;
-        }
+        if (outPassword == "0" || (!retryUntilValid && outPassword.empty())) return false;
         if (outPassword.empty()) {
             cout << "[ERROR] Password cannot be empty. Please try again.\n";
             continue;
         }
         if (!disallowSameAs.empty() && outPassword == disallowSameAs) {
-            if (statusMessage != nullptr) *statusMessage = "New password cannot be the same as current password. No changes made.";
+            Util::showMessage("[ERROR] New password cannot be the same as current password.");
             return false;
         }
 
@@ -80,7 +76,7 @@ static bool promptConfirmedPassword(string& outPassword, string* statusMessage =
 }
 
 static bool editUserField(Database& db, int fieldIndex, const mysqlpp::Row& userRow,
-                          string& statusMessage, const string& titleSuffix = "", string* updatedValue = nullptr) {
+                          const string& titleSuffix = "", string* updatedValue = nullptr) {
     struct FieldSpec { const char* label; const char* prompt; const char* column; };
     static const FieldSpec specs[] = {
         { "Name",         "full name",     "Name" },
@@ -96,10 +92,7 @@ static bool editUserField(Database& db, int fieldIndex, const mysqlpp::Row& user
     Util::printHeader("Change " + string(spec.label) + titleSuffix, 55, '-');
     cout << "Current " << spec.label << ": " << currentValue << "\n\n";
     string newValue = Util::readLine("Enter new " + string(spec.prompt) + " (or press Enter to cancel): ");
-    if (newValue.empty() || newValue == currentValue) {
-        statusMessage = "No changes made.";
-        return false;
-    }
+    if (newValue.empty() || newValue == currentValue) return false;
 
     try {
         if ((fieldIndex == 1 || fieldIndex == 2) &&
@@ -109,7 +102,7 @@ static bool editUserField(Database& db, int fieldIndex, const mysqlpp::Row& user
         }
         Query::updateUserField(db, userID, spec.column, newValue);
         if (updatedValue != nullptr) *updatedValue = newValue;
-        statusMessage = "[SUCCESS] " + string(spec.label) + " updated successfully!";
+        Util::showMessage("[SUCCESS] " + string(spec.label) + " updated successfully!");
         return true;
     } catch (const mysqlpp::Exception& exception) {
         Util::showMessage(string("[ERROR] Update failed: ") + exception.what(), true);
@@ -117,8 +110,7 @@ static bool editUserField(Database& db, int fieldIndex, const mysqlpp::Row& user
     }
 }
 
-static bool deleteUserPrompt(Database& db, int currentUserID, const mysqlpp::Row& userRow,
-                             string* statusMessage = nullptr) {
+static bool deleteUserPrompt(Database& db, int currentUserID, const mysqlpp::Row& userRow) {
     int targetUserID = static_cast<int>(userRow["UserID"]);
     int activeRentals = static_cast<int>(userRow["ActiveRentals"]);
     int activeRepairs = static_cast<int>(userRow["ActiveRepairs"]);
@@ -137,7 +129,6 @@ static bool deleteUserPrompt(Database& db, int currentUserID, const mysqlpp::Row
     if (reason.empty() || reason == "0" ||
         !Util::confirm("Are you sure you want to delete user '" + string(userRow["Name"])
                        + "' (" + string(userRow["Username"]) + ")? (y/n): ")) {
-        if (statusMessage != nullptr) *statusMessage = "Deletion cancelled.";
         return false;
     }
     if (!Util::runQuery("Delete failed", Query::deleteUser, db, targetUserID, reason)) return false;
@@ -177,7 +168,6 @@ void UserManagement::addUser(Database& db, int currentUserID) {
 }
 
 void UserManagement::manageProfile(Database& db, int userID, string& currentUserName) {
-    string statusMessage;
     mysqlpp::StoreQueryResult userResult;
     bool needsRefresh = true;
 
@@ -192,9 +182,7 @@ void UserManagement::manageProfile(Database& db, int userID, string& currentUser
         bool isStudent = (role == 'S');
 
         string info = "  User ID:        " + string(userRow["UserID"]) + "\n"
-                    + "  Role:           " + getRoleDisplayName(role) + " (" + role + ")\n"
-                    + (statusMessage.empty() ? "" : ("  Status:         " + statusMessage + "\n"));
-        statusMessage.clear();
+                    + "  Role:           " + getRoleDisplayName(role) + " (" + role + ")\n";
 
         const string options[] = {
             "Full Name:      " + string(userRow["Name"]),
@@ -209,15 +197,12 @@ void UserManagement::manageProfile(Database& db, int userID, string& currentUser
         if (choice == 6) return;
 
         if (choice >= 1 && choice <= 4) {
-            if (choice == 3 && isStudent) statusMessage = "[ERROR] Institutional email addresses cannot be modified.";
-            else if (editUserField(db, choice - 1, userRow, statusMessage, "", choice == 1 ? &currentUserName : nullptr)) needsRefresh = true;
+            if (choice == 3 && isStudent) Util::showMessage("[ERROR] Institutional email addresses cannot be modified.");
+            else if (editUserField(db, choice - 1, userRow, "", choice == 1 ? &currentUserName : nullptr)) needsRefresh = true;
         } else if (choice == 5) {
             Util::printHeader("Change Password", 55, '-');
             string currentPassword = Util::readPassword("Enter Current Password (or 0 to cancel): ");
-            if (currentPassword.empty() || currentPassword == "0") {
-                statusMessage = "Password change cancelled.";
-                continue;
-            }
+            if (currentPassword.empty() || currentPassword == "0") continue;
 
             bool passwordValid = false;
             if (!Util::runQuery(passwordValid, "Password change failed", Query::verifyPassword, db, userID, currentPassword)) continue;
@@ -226,9 +211,9 @@ void UserManagement::manageProfile(Database& db, int userID, string& currentUser
                 continue;
             }
             string newPassword;
-            if (promptConfirmedPassword(newPassword, &statusMessage, "Password change cancelled.", currentPassword) &&
+            if (promptConfirmedPassword(newPassword, false, currentPassword) &&
                 Util::runQuery("Password change failed", Query::updateUserField, db, userID, "Password", newPassword)) {
-                statusMessage = "[SUCCESS] Password changed successfully!";
+                Util::showMessage("[SUCCESS] Password changed successfully!");
             }
         }
     }
@@ -262,7 +247,6 @@ void UserManagement::menu(Database& db, int currentUserID) {
         int selectedID = page.id;
         bool needsRefresh = true;
         mysqlpp::StoreQueryResult userResult;
-        string statusMessage;
 
         while (true) {
             if (!Util::fetchResult(needsRefresh, userResult, "[ERROR] User ID #" + to_string(selectedID) + " does not exist.",
@@ -292,9 +276,7 @@ void UserManagement::menu(Database& db, int currentUserID) {
 
             string info = "  User ID:        " + string(row["UserID"]) + "\n"
                         + "  Active Rentals: " + string(row["ActiveRentals"]) + " bike(s)\n"
-                        + "  Open Repairs:   " + string(row["ActiveRepairs"]) + " repair job(s)\n"
-                        + (statusMessage.empty() ? "" : ("  " + statusMessage + "\n"));
-            statusMessage.clear();
+                        + "  Open Repairs:   " + string(row["ActiveRepairs"]) + " repair job(s)\n";
 
             const string options[] = {
                 "Role:           " + getRoleDisplayName(currentRole) + " (" + currentRole + ")",
@@ -315,25 +297,24 @@ void UserManagement::menu(Database& db, int currentUserID) {
                 char newRole = selectRoleMenu("Update Role" + idSuffix,
                     "  User: " + currentUsername + " | Current Role: "
                     + getRoleDisplayName(currentRole) + " (" + currentRole + ")\n", 60);
-                if (newRole == '\0' || newRole == currentRole) {
-                    statusMessage = "No changes made.";
-                } else if (selectedID == currentUserID && newRole != 'A') {
+                if (newRole == '\0' || newRole == currentRole) continue;
+                if (selectedID == currentUserID && newRole != 'A') {
                     Util::showMessage("[ERROR] You cannot change your own Administrator role.");
                 } else if (Util::runQuery("Role update failed", Query::updateUserField, db, selectedID, "Role", string(1, newRole))) {
-                    statusMessage = "[SUCCESS] User role updated to " + getRoleDisplayName(newRole) + "!";
+                    Util::showMessage("[SUCCESS] User role updated to " + getRoleDisplayName(newRole) + "!");
                     needsRefresh = true;
                 }
             } else if (choice >= 2 && choice <= 5) {
-                if (editUserField(db, choice - 2, row, statusMessage, idSuffix)) needsRefresh = true;
+                if (editUserField(db, choice - 2, row, idSuffix)) needsRefresh = true;
             } else if (choice == 6) {
                 Util::printHeader("Reset Password for " + currentUsername, 55, '-');
                 string newPassword;
-                if (promptConfirmedPassword(newPassword, &statusMessage, "Password reset cancelled.") &&
+                if (promptConfirmedPassword(newPassword, false) &&
                     Util::runQuery("Password reset failed", Query::updateUserField, db, selectedID, "Password", newPassword)) {
-                    statusMessage = "[SUCCESS] Password for '" + currentUsername + "' has been reset.";
+                    Util::showMessage("[SUCCESS] Password for '" + currentUsername + "' has been reset.");
                 }
-            } else if (choice == 7) {
-                if (deleteUserPrompt(db, currentUserID, row, &statusMessage)) break;
+            } else if (choice == 7 && deleteUserPrompt(db, currentUserID, row)) {
+                break;
             }
         }
     }
