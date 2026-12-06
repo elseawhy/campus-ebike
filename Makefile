@@ -19,32 +19,14 @@ SRCS = $(SRC_DIR)/main.cpp \
        $(SRC_DIR)/Settings.cpp \
        $(SRC_DIR)/UI.cpp \
        $(SRC_DIR)/Database.cpp \
-       $(SRC_DIR)/util/Terminal.cpp \
-       $(SRC_DIR)/util/SelectMenu.cpp \
-       $(SRC_DIR)/util/Paginate.cpp \
-       $(SRC_DIR)/query/UserQuery.cpp \
-       $(SRC_DIR)/query/ModelQuery.cpp \
-       $(SRC_DIR)/query/BikeQuery.cpp \
-       $(SRC_DIR)/query/RepairQuery.cpp \
-       $(SRC_DIR)/query/RentalQuery.cpp \
-       $(SRC_DIR)/query/ReportQuery.cpp \
+       $(SRC_DIR)/Util.cpp \
+       $(SRC_DIR)/Query.cpp \
        $(SRC_DIR)/Report.cpp \
-       $(SRC_DIR)/bike/BikeMenu.cpp \
-       $(SRC_DIR)/bike/ViewSelectBike.cpp \
-       $(SRC_DIR)/bike/AddBike.cpp \
-       $(SRC_DIR)/bike/ChargeBike.cpp \
-       $(SRC_DIR)/bike/RepairBike.cpp \
-       $(SRC_DIR)/bike/ViewSelectModel.cpp \
-       $(SRC_DIR)/bike/AddModel.cpp \
-       $(SRC_DIR)/bike/ViewSelectLocation.cpp \
-       $(SRC_DIR)/bike/AddLocation.cpp \
-       $(SRC_DIR)/user/UserMenu.cpp \
-       $(SRC_DIR)/user/ViewSelectUser.cpp \
-       $(SRC_DIR)/user/AddUser.cpp \
-       $(SRC_DIR)/user/Profile.cpp \
-       $(SRC_DIR)/rental/RentBike.cpp \
-       $(SRC_DIR)/rental/ActiveRental.cpp \
-       $(SRC_DIR)/rental/RentalHistory.cpp
+       $(SRC_DIR)/UserManagement.cpp \
+       $(SRC_DIR)/RentalManagement.cpp \
+       $(SRC_DIR)/bike/Bike.cpp \
+       $(SRC_DIR)/bike/BikeCatalog.cpp \
+       $(SRC_DIR)/bike/BikeMaintenance.cpp
 
 OBJS = $(SRCS:$(SRC_DIR)/%.cpp=$(OBJ_DIR)/%.o)
 DEPS = $(OBJS:.o=.d)
