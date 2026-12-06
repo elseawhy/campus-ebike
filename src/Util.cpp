@@ -23,10 +23,14 @@ void Util::clearScreen() {
     if (system("cls") != 0) {}
 }
 
-static bool isInteractive() { return true; }
+static bool isInteractive() {
+    return true;
+}
 
 struct RawModeGuard {
-    bool isActive() const { return true; }
+    bool isActive() const {
+        return true;
+    }
     void restore() {}
 };
 
@@ -59,8 +63,12 @@ public:
             active = true;
         }
     }
-    ~RawModeGuard() { restore(); }
-    bool isActive() const { return active; }
+    ~RawModeGuard() {
+        restore();
+    }
+    bool isActive() const {
+        return active;
+    }
     void restore() {
         if (active) {
             tcsetattr(STDIN_FILENO, TCSANOW, &originalTerm);
@@ -78,24 +86,34 @@ static bool readRawByte(unsigned char& outByte) {
 }
 #endif
 
-template <typename ValueType, typename Parser>
-static bool parseExact(const string& text, ValueType& outValue, Parser parser) {
+static int parseValue(const string& text, size_t* parsedLength, int) {
+    return stoi(text, parsedLength);
+}
+
+static double parseValue(const string& text, size_t* parsedLength, double) {
+    return stod(text, parsedLength);
+}
+
+template <typename ValueType>
+static bool parseExact(const string& text, ValueType& outValue) {
     if (text.empty()) return false;
     try {
         size_t parsedLength = 0;
-        ValueType parsed = parser(text, &parsedLength);
+        ValueType parsed = parseValue(text, &parsedLength, ValueType{});
         if (parsedLength != text.size()) return false;
         outValue = parsed;
         return true;
-    } catch (...) { return false; }
+    } catch (...) {
+        return false;
+    }
 }
 
 bool Util::parseInput(const string& text, int& outValue) {
-    return parseExact(text, outValue, [](const string& value, size_t* length) { return stoi(value, length); });
+    return parseExact(text, outValue);
 }
 
 bool Util::parseInput(const string& text, double& outValue) {
-    return parseExact(text, outValue, [](const string& value, size_t* length) { return stod(value, length); });
+    return parseExact(text, outValue);
 }
 
 string Util::readPassword(const string& prompt) {
@@ -348,8 +366,11 @@ struct MatchedRowBuffer {
     int* rows = nullptr;
     int count = 0;
 
-    explicit MatchedRowBuffer(int capacity) : rows(capacity > 0 ? new int[capacity] : nullptr) {}
-    ~MatchedRowBuffer() { delete[] rows; }
+    explicit MatchedRowBuffer(int capacity)
+        : rows(capacity > 0 ? new int[capacity] : nullptr) {}
+    ~MatchedRowBuffer() {
+        delete[] rows;
+    }
     MatchedRowBuffer(const MatchedRowBuffer&) = delete;
     MatchedRowBuffer& operator=(const MatchedRowBuffer&) = delete;
 };
@@ -361,7 +382,9 @@ struct SavedPageState {
     string searchQuery;
 };
 
-static int maxInt(int first, int second) { return (first > second) ? first : second; }
+static int maxInt(int first, int second) {
+    return (first > second) ? first : second;
+}
 static int clampInt(int value, int minValue, int maxValue) {
     return (value < minValue) ? minValue : ((value > maxValue) ? maxValue : value);
 }
@@ -505,6 +528,19 @@ static void applySearchFilter(const mysqlpp::StoreQueryResult& result,
     needsRedraw = true;
 }
 
+static int finishPaginate(SavedPageState& state,
+                          int* selectedRow,
+                          int* outAction,
+                          int action,
+                          int rowIndex = -1,
+                          int returnID = 0) {
+    if (action == Util::PAGE_CANCEL) state = { state.title, 0, 0, "" };
+    if (rowIndex >= 0 && selectedRow != nullptr) *selectedRow = rowIndex;
+    if (outAction != nullptr) *outAction = action;
+    Util::clearScreen();
+    return returnID;
+}
+
 int Util::paginate(const mysqlpp::StoreQueryResult& result,
                    const string& title,
                    const string& actionLabel,
@@ -528,14 +564,6 @@ int Util::paginate(const mysqlpp::StoreQueryResult& result,
 
     MatchedRowBuffer matches(static_cast<int>(result.size()));
     rebuildMatches(result, displayColumns, toLowerText(state.searchQuery), matches);
-
-    auto finish = [&](int action, int rowIndex = -1, int returnID = 0) {
-        if (action == PAGE_CANCEL) state = { title, 0, 0, "" };
-        if (rowIndex >= 0 && selectedRow != nullptr) *selectedRow = rowIndex;
-        if (outAction != nullptr) *outAction = action;
-        clearScreen();
-        return returnID;
-    };
 
     bool needsRedraw = true;
     while (true) {
@@ -566,7 +594,7 @@ int Util::paginate(const mysqlpp::StoreQueryResult& result,
                 applySearchFilter(result, displayColumns, readLine("Enter search keyword (leave blank to clear): "),
                                   state, matches, needsRedraw);
             } else if (command == "a" && allowAdd) {
-                return finish(PAGE_ADD);
+                return finishPaginate(state, selectedRow, outAction, PAGE_ADD);
             } else if (command == "e" || (command == "d" && allowDelete)) {
                 if (totalMatches == 0) {
                     showMessage("[INFO] No records available.");
@@ -579,11 +607,11 @@ int Util::paginate(const mysqlpp::StoreQueryResult& result,
                     if (static_cast<int>(result[matches.rows[i]][0]) == targetID) matchedRow = matches.rows[i];
                 }
                 if (matchedRow >= 0) {
-                    return finish(command == "d" ? PAGE_DELETE : PAGE_SELECT, matchedRow, targetID);
+                    return finishPaginate(state, selectedRow, outAction, command == "d" ? PAGE_DELETE : PAGE_SELECT, matchedRow, targetID);
                 }
                 showMessage("[ERROR] ID #" + to_string(targetID) + " does not exist in the current list.");
             } else if (command == "0") {
-                return finish(PAGE_CANCEL);
+                return finishPaginate(state, selectedRow, outAction, PAGE_CANCEL);
             }
             continue;
         }
@@ -619,15 +647,16 @@ int Util::paginate(const mysqlpp::StoreQueryResult& result,
             applySearchFilter(result, displayColumns, readLine("\nSearch keyword (leave blank to clear): "),
                               state, matches, needsRedraw);
         } else if (key == KEY_ADD && allowAdd) {
-            return finish(PAGE_ADD);
+            return finishPaginate(state, selectedRow, outAction, PAGE_ADD);
         } else if ((key == KEY_ENTER || (key == KEY_DELETE && allowDelete)) && rowsOnPage > 0) {
             int rowIndex = pageRows[state.selected];
-            return finish(key == KEY_DELETE ? PAGE_DELETE : PAGE_SELECT, rowIndex, static_cast<int>(result[rowIndex][0]));
+            return finishPaginate(state, selectedRow, outAction, key == KEY_DELETE ? PAGE_DELETE : PAGE_SELECT,
+                                  rowIndex, static_cast<int>(result[rowIndex][0]));
         } else if (key == KEY_ESCAPE) {
             if (!state.searchQuery.empty()) {
                 applySearchFilter(result, displayColumns, "", state, matches, needsRedraw);
             } else {
-                return finish(PAGE_CANCEL);
+                return finishPaginate(state, selectedRow, outAction, PAGE_CANCEL);
             }
         }
     }

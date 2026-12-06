@@ -49,7 +49,9 @@ public:
     static void printDivider(int width = 60, char fillChar = '-');
     static void printHeader(const std::string& title, int width = 60, char fillChar = '=');
     static std::string formatFixed(double value, int decimals = 2, bool showPlus = false);
-    static std::string formatMoney(double amount) { return formatFixed(amount); }
+    static std::string formatMoney(double amount) {
+        return formatFixed(amount);
+    }
     static std::string formatNumber(double value);
     static std::string formatDuration(long long seconds);
 
@@ -61,6 +63,12 @@ public:
     static const int PAGE_SELECT = 1;
     static const int PAGE_ADD    = 2;
     static const int PAGE_DELETE = 3;
+
+    struct PageChoice {
+        int action = PAGE_CANCEL;
+        int id = 0;
+        int rowIndex = -1;
+    };
 
     static int paginate(const mysqlpp::StoreQueryResult& result,
                         const std::string& title,
@@ -85,7 +93,13 @@ public:
 
     template <typename ResultType, typename Func, typename... Args>
     static bool runQueryResult(ResultType& outResult, const std::string& errorContext, Func func, Args&&... args) {
-        return runQuery(errorContext, [&]() { outResult = func(args...); });
+        try {
+            outResult = func(args...);
+            return true;
+        } catch (const mysqlpp::Exception& exception) {
+            if (!errorContext.empty()) showError(errorContext, exception);
+            return false;
+        }
     }
 
     template <typename Func, typename... Args>
@@ -140,35 +154,22 @@ public:
         }
     }
 
-    template <typename FetchFunc, typename AddFunc, typename DeleteFunc, typename SelectFunc>
-    static void managePaginatedList(const std::string& errorContext,
-                                    const std::string& title,
-                                    const std::string& actionLabel,
-                                    int columnCount,
-                                    bool allowAdd,
-                                    bool allowDelete,
-                                    const std::string& emptyMessage,
-                                    FetchFunc fetchFunc,
-                                    AddFunc onAdd,
-                                    DeleteFunc onDelete,
-                                    SelectFunc onSelect) {
-        while (true) {
-            mysqlpp::StoreQueryResult result;
-            if (!runQueryResult(result, errorContext, fetchFunc)) return;
-
-            int rowIndex = -1;
-            int pageAction = PAGE_CANCEL;
-            int selectedID = paginate(result, title, actionLabel, columnCount,
-                                      &rowIndex, &pageAction, allowAdd, allowDelete, emptyMessage);
-
-            if (pageAction == PAGE_CANCEL) return;
-            if (pageAction == PAGE_ADD) {
-                onAdd();
-            } else if (selectedID > 0 && rowIndex >= 0) {
-                if (pageAction == PAGE_DELETE) onDelete(result[rowIndex], selectedID);
-                else onSelect(selectedID);
-            }
-        }
+    template <typename Func, typename... Args>
+    static PageChoice fetchPageAction(mysqlpp::StoreQueryResult& outResult,
+                                      const std::string& errorContext,
+                                      const std::string& title,
+                                      const std::string& actionLabel,
+                                      int columnCount,
+                                      bool allowAdd,
+                                      bool allowDelete,
+                                      const std::string& emptyMessage,
+                                      Func queryFunc,
+                                      Args&&... args) {
+        PageChoice choice;
+        if (!runQueryResult(outResult, errorContext, queryFunc, args...)) return choice;
+        choice.id = paginate(outResult, title, actionLabel, columnCount,
+                             &choice.rowIndex, &choice.action, allowAdd, allowDelete, emptyMessage);
+        return choice;
     }
 
 private:

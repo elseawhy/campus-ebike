@@ -7,31 +7,35 @@
 class Database {
 public:
     bool init();
-    mysqlpp::Connection& getConnection() { return conn; }
+    mysqlpp::Connection& getConnection() {
+        return conn;
+    }
 
     template <typename... Args>
     mysqlpp::SimpleResult execute(const std::string& sql, const Args&... args) {
-        return run(sql, [](mysqlpp::Query& query, auto&... parameters) { return query.execute(parameters...); }, args...);
+        return run<false>(sql, args...);
     }
 
     template <typename... Args>
     mysqlpp::StoreQueryResult store(const std::string& sql, const Args&... args) {
-        return run(sql, [](mysqlpp::Query& query, auto&... parameters) { return query.store(parameters...); }, args...);
+        return run<true>(sql, args...);
     }
 
 private:
     mysqlpp::Connection conn;
 
-    template <typename Action, typename... Args>
-    auto run(const std::string& sql, Action action, const Args&... args) {
+    template <bool isStore, typename... Args>
+    auto run(const std::string& sql, const Args&... args) {
         mysqlpp::Query query = conn.query(sql);
         if constexpr (sizeof...(Args) == 0) {
-            return action(query);
+            if constexpr (isStore) return query.store();
+            else return query.execute();
         } else {
             query.parse();
             mysqlpp::SQLQueryParms parameters;
             (parameters << ... << args);
-            return action(query, parameters);
+            if constexpr (isStore) return query.store(parameters);
+            else return query.execute(parameters);
         }
     }
 
