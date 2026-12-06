@@ -6,10 +6,11 @@
 
 class RentalManagement {
 public:
-    RentalManagement(Database& db, int userID, char role);
+    RentalManagement(Database& db, int userID, char role)
+        : db(db), currentUserID(userID), currentRole(role) {}
 
     void rentBike();
-    void activeRental(mysqlpp::StoreQueryResult initialRental = {});
+    void activeRental(mysqlpp::StoreQueryResult& activeResult);
     void rentalHistory();
     void menu();
 
@@ -21,17 +22,11 @@ public:
     };
 
     static RentalCost calculateCost(long long elapsedSeconds, double hourlyRate, char role);
-    static std::string formatCostBreakdown(double hourlyRate,
-                                           const RentalCost& cost,
-                                           char role,
-                                           const std::string& totalLabel);
 
 private:
     Database& db;
     int currentUserID;
     char currentRole; // 'S', 'N', 'E', 'A'
-
-    void manageActiveRentals();
 };
 
 #endif // RENTAL_MANAGEMENT_H

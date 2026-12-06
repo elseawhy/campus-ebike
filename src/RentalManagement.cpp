@@ -1,0 +1,278 @@
+#include "RentalManagement.h"
+#include "Query.h"
+#include "Settings.h"
+#include "UserManagement.h"
+#include "Util.h"
+#include "bike/BikeManagement.h"
+#include <iostream>
+
+using namespace std;
+
+RentalManagement::RentalCost RentalManagement::calculateCost(long long elapsedSeconds, double hourlyRate, char role) {
+    int billableMinutes = (elapsedSeconds > 0) ? static_cast<int>((elapsedSeconds + 59) / 60) : 1;
+    double standardFee = (billableMinutes / 60.0) * hourlyRate;
+    double totalPayable = Settings::applyDiscount(standardFee, role);
+    return { billableMinutes, standardFee, standardFee - totalPayable, totalPayable };
+}
+
+static string formatCostBreakdown(double hourlyRate,
+                                  const RentalManagement::RentalCost& cost,
+                                  char role,
+                                  const string& totalLabel) {
+    string text = "Standard Rate    : RM " + Util::formatMoney(hourlyRate) + " / hour\n"
+                + "Standard Charge  : RM " + Util::formatMoney(cost.standardFee) + "\n";
+    if (role == 'S') {
+        text += "Student Discount : -RM " + Util::formatMoney(cost.discount)
+              + " (" + Util::formatNumber(Settings::discount) + "% off)\n";
+    }
+    return text + string(60, '-') + "\n" + totalLabel + ": RM " + Util::formatMoney(cost.totalPayable) + "\n";
+}
+
+static void displayRentalReceipt(const mysqlpp::Row& row, bool showRider) {
+    char riderRole = row["RiderRole"].at(0);
+    bool isActive = row["FullEndTime"].is_null();
+    long long elapsedSeconds = static_cast<long long>(row["ElapsedSeconds"]);
+    double hourlyRate = static_cast<double>(row["HourlyRate"]);
+    RentalManagement::RentalCost cost = RentalManagement::calculateCost(elapsedSeconds, hourlyRate, riderRole);
+
+    Util::showCard("Rental Details #" + string(row["Rental ID"]),
+        (showRider
+            ? ("Rider            : " + string(row["RiderName"]) + " (" + string(row["RiderUsername"])
+               + " - " + UserManagement::getRoleDisplayName(riderRole) + ")\n")
+            : "")
+        + "Bike             : #" + string(row["RawBikeID"]) + " (" + string(row["RawModelName"]) + ")\n"
+        + "Status           : " + string(isActive ? "Active (Ongoing)" : "Completed") + "\n"
+        + "Start Time       : " + string(row["FullStartTime"]) + "\n"
+        + "End Time         : " + (isActive ? "-" : string(row["FullEndTime"])) + "\n"
+        + "Duration         : " + Util::formatDuration(elapsedSeconds) + " (" + to_string(cost.billableMinutes) + " min billable)\n"
+        + string(60, '-') + "\n"
+        + formatCostBreakdown(hourlyRate, cost, riderRole, isActive ? "CURRENT ESTIMATE " : "TOTAL PAID       "));
+}
+
+static bool manageActiveRental(Database& db, int currentUserID, const mysqlpp::Row& row) {
+    int selectedRentalID = static_cast<int>(row["Rental ID"]);
+    int riderUserID = static_cast<int>(row["RawUserID"]);
+    string riderName = string(row["RiderName"]);
+    string riderUsername = string(row["RiderUsername"]);
+    char riderRole = row["RiderRole"].at(0);
+    int bikeID = static_cast<int>(row["RawBikeID"]);
+    string modelName = string(row["RawModelName"]);
+    long long elapsedSeconds = static_cast<long long>(row["ElapsedSeconds"]);
+    RentalManagement::RentalCost cost = RentalManagement::calculateCost(
+        elapsedSeconds, static_cast<double>(row["HourlyRate"]), riderRole);
+
+    string info = "  Rider           : " + riderName + " (" + riderUsername
+                + " - " + UserManagement::getRoleDisplayName(riderRole) + ")\n"
+                + "  Bike            : #" + to_string(bikeID) + " (" + modelName + ")\n"
+                + "  Last Location   : " + string(row["CurrentLocation"]) + "\n"
+                + "  Start Time      : " + string(row["FullStartTime"]) + "\n"
+                + "  Elapsed Time    : " + Util::formatDuration(elapsedSeconds)
+                + " (" + to_string(cost.billableMinutes) + " min billable)\n"
+                + "  Estimated Fee   : RM " + Util::formatMoney(cost.totalPayable) + "\n";
+
+    const string options[] = {
+        "Force Return Bike",
+        "Mark Bike Stolen (& Ban User)",
+        "Return to Rentals"
+    };
+
+    int choice = Util::selectMenu("Manage Active Rental #" + to_string(selectedRentalID), options, 66, info);
+    if (choice == 1) {
+        string dropOffName;
+        int dropOffLocationID = BikeManagement::selectLocation(
+            db, dropOffName, "Force Return Bike #" + to_string(bikeID) + " - Select Location", true);
+        if (dropOffLocationID <= 0) return false;
+
+        Util::printHeader("Confirm Force Return", 60, '-');
+        cout << "Rental ID        : #" << selectedRentalID << "\n"
+             << "Rider            : " << riderName << " (" << riderUsername << ")\n"
+             << "Bike             : #" << bikeID << " (" << modelName << ")\n"
+             << "Drop-off Location: " << dropOffName << "\n";
+        Util::printDivider(60, '-');
+
+        if (Util::confirm("Force close this rental and dock Bike #" + to_string(bikeID) + " here? (y/n): ") &&
+            Util::runQuery("Force return failed", Query::returnBike, db, selectedRentalID, bikeID, dropOffLocationID)) {
+            Util::showMessage("[SUCCESS] Rental #" + to_string(selectedRentalID) + " closed.\n"
+                              "Bike #" + to_string(bikeID) + " docked at " + dropOffName + " (State: Low Battery 'L').");
+            return true;
+        }
+    } else if (choice == 2) {
+        bool shouldBanUser = (riderUserID != currentUserID);
+        Util::printHeader("Mark Bike Stolen - Rental #" + to_string(selectedRentalID), 64, '-');
+        cout << "WARNING: This action will:\n"
+             << "  1. Close Rental #" << selectedRentalID << "\n"
+             << "  2. Mark Bike #" << bikeID << " (" << modelName << ") as Stolen (State: S)\n"
+             << (shouldBanUser
+                 ? ("  3. Ban & deactivate user '" + riderName + "' (" + riderUsername + ")\n\n")
+                 : "  3. [NOTE] Skipping auto-ban because this is your own account.\n\n");
+
+        if (Util::confirm("Confirm marking Bike #" + to_string(bikeID) + " as STOLEN? (y/n): ") &&
+            Util::runQuery("Failed to mark bike stolen", Query::markBikeStolen, db, selectedRentalID, bikeID, riderUserID, shouldBanUser)) {
+            Util::showMessage("[SUCCESS] Rental #" + to_string(selectedRentalID) + " closed and Bike #"
+                              + to_string(bikeID) + " marked as Stolen (S)."
+                              + (shouldBanUser ? ("\nUser '" + riderUsername + "' has been banned and deactivated.") : ""));
+            return true;
+        }
+    }
+    return false;
+}
+
+void RentalManagement::rentBike() {
+    while (true) {
+        string locationName;
+        int locationID = BikeManagement::selectLocation(db, locationName, "Rent a Bike - Select Pick-up Location");
+        if (locationID <= 0) return;
+
+        while (true) {
+            BikeManagement::SelectedBike bike = BikeManagement::selectBike(
+                db, locationID, 'A', "Available Bikes at " + locationName);
+            if (bike.id <= 0) break;
+
+            bool isStudent = (currentRole == 'S');
+            Util::clearScreen();
+            Util::printHeader("Rental Checkout Confirmation", 60, '=');
+            cout << "Pick-up Location: " << locationName << "\n"
+                 << "Selected Bike   : #" << bike.id << " (" << bike.modelName << ")\n"
+                 << "Standard Rate   : RM " << Util::formatMoney(bike.hourlyRate) << " / hour\n";
+            if (isStudent) {
+                cout << "Pricing Tier    : Student (" << Util::formatNumber(Settings::discount) << "% Discount Eligible!)\n"
+                     << "Discounted Rate : RM " << Util::formatMoney(Settings::applyDiscount(bike.hourlyRate, currentRole)) << " / hour\n";
+            } else {
+                cout << "Pricing Tier    : Standard (Non-Student)\n";
+            }
+            Util::printDivider(60, '-');
+
+            if (!Util::confirm("Confirm checkout and start rental? (y/n): ")) {
+                Util::showMessage("Rental checkout cancelled.");
+                continue;
+            }
+
+            int rentalID = 0;
+            if (Util::runQueryResult(rentalID, "Failed to start rental session", Query::createRental, db, currentUserID, bike.id)) {
+                Util::showCard("Rental Session Started",
+                    "Rental ID       : #" + to_string(rentalID) + "\n"
+                    "Bike ID         : #" + to_string(bike.id) + " (" + bike.modelName + ")\n"
+                    "Pick-up Location: " + locationName + "\n"
+                    "Status          : In Use ('I')\n"
+                    + string(60, '-') + "\n"
+                    + (isStudent ? ("[INFO] Student discount (" + Util::formatNumber(Settings::discount) + "%) will automatically apply upon return.\n") : "")
+                    + "[INFO] Enjoy your ride! When you are ready to return this bike,\n"
+                    "       select 'Active Rental (Bike #" + to_string(bike.id) + ")' from the Main Menu.\n");
+            }
+            return;
+        }
+    }
+}
+
+void RentalManagement::activeRental(mysqlpp::StoreQueryResult& activeResult) {
+    for (bool refresh = activeResult.empty(); ; refresh = true) {
+        if (!Util::ensureLoaded(refresh, activeResult, "Failed to query active rental", "",
+                                Query::getActiveRentalForUser, db, currentUserID)) {
+            return;
+        }
+
+        const mysqlpp::Row& rental = activeResult[0];
+        int rentalID = static_cast<int>(rental["RentalID"]);
+        int bikeID = static_cast<int>(rental["BikeID"]);
+        string modelName = string(rental["ModelName"]);
+        string pickUpStationName = string(rental["LocationName"]);
+        string startTime = string(rental["StartTime"]);
+        long long seconds = static_cast<long long>(rental["ElapsedSeconds"]);
+        double hourlyRate = static_cast<double>(rental["HourlyRate"]);
+
+        RentalCost cost = calculateCost(seconds, hourlyRate, currentRole);
+
+        string info = "Rental ID       : #" + to_string(rentalID) + "\n"
+                    + "Bike ID         : #" + to_string(bikeID) + " (" + modelName + ")\n"
+                    + "Pick-up Location: " + pickUpStationName + "\n"
+                    + "Start Time      : " + startTime + "\n"
+                    + "Elapsed Time    : " + Util::formatDuration(seconds) + " ("
+                    + to_string(cost.billableMinutes) + " minute(s) billable)\n"
+                    + "Hourly Rate     : RM " + Util::formatMoney(hourlyRate) + " / hour\n"
+                    + (currentRole == 'S'
+                        ? ("Pricing Tier    : Student (" + Util::formatNumber(Settings::discount) + "% Discount Applied)\n"
+                           "Estimated Cost  : RM " + Util::formatMoney(cost.totalPayable)
+                           + " (Standard: RM " + Util::formatMoney(cost.standardFee)
+                           + ", Discount: -RM " + Util::formatMoney(cost.discount) + ")\n")
+                        : ("Pricing Tier    : Standard (Non-Student)\n"
+                           "Estimated Cost  : RM " + Util::formatMoney(cost.totalPayable) + "\n"));
+
+        const string options[] = { "Return Bike & End Trip", "Return to Main Menu" };
+        if (Util::selectMenu("Ongoing Bike Rental", options, 60, info) == 2) return;
+
+        string dropOffStationName;
+        int dropOffStationID = BikeManagement::selectLocation(
+            db, dropOffStationName, "Return Bike - Select Drop-off Location", true);
+        if (dropOffStationID <= 0) continue;
+
+        long long refreshedSeconds = -1;
+        if (Util::runQueryResult(refreshedSeconds, "", Query::getRentalElapsedSeconds, db, rentalID) && refreshedSeconds >= 0) {
+            seconds = refreshedSeconds;
+        }
+
+        RentalCost finalCost = calculateCost(seconds, hourlyRate, currentRole);
+
+        Util::printHeader("Confirm Trip Return", 60, '=');
+        cout << "Drop-off Location: " << dropOffStationName << "\n"
+             << "Total Duration   : " << finalCost.billableMinutes << " minute(s)\n"
+             << formatCostBreakdown(hourlyRate, finalCost, currentRole, "Total Payable    ");
+        Util::printDivider(60, '-');
+
+        if (!Util::confirm("Confirm return and complete payment? (y/n): ")) {
+            Util::showMessage("Bike return cancelled. Ride session remains active.");
+            continue;
+        }
+
+        if (Util::runQuery("Failed to complete rental", Query::returnBike, db, rentalID, bikeID, dropOffStationID)) {
+            Util::showCard("Trip Completed - Rental Receipt",
+                "Rental ID        : #" + to_string(rentalID) + "\n"
+                "Bike ID          : #" + to_string(bikeID) + " (" + modelName + ")\n"
+                "Pick-up Location : " + pickUpStationName + "\n"
+                "Drop-off Location: " + dropOffStationName + "\n"
+                "Start Time       : " + startTime + "\n"
+                "Total Duration   : " + to_string(finalCost.billableMinutes) + " minute(s)\n"
+                + string(60, '-') + "\n"
+                + formatCostBreakdown(hourlyRate, finalCost, currentRole, "TOTAL AMOUNT PAID")
+                + string(60, '-') + "\n"
+                + "Bike #" + to_string(bikeID) + " docked at " + dropOffStationName
+                + " and state set to Low Battery ('L').\n");
+            return;
+        }
+    }
+}
+
+void RentalManagement::rentalHistory() {
+    while (true) {
+        mysqlpp::StoreQueryResult result;
+        int rowIndex = -1;
+        int selectedID = Util::fetchAndPaginate(
+            result, "Failed to query rentals", "You have no rental history yet.",
+            "MY RENTAL HISTORY", "View Receipt", 6, &rowIndex,
+            Query::getRentalHistory, db, currentUserID);
+        if (selectedID <= 0 || rowIndex < 0) return;
+        displayRentalReceipt(result[rowIndex], false);
+    }
+}
+
+void RentalManagement::menu() {
+    mysqlpp::StoreQueryResult result;
+    bool needsRefresh = true;
+
+    while (true) {
+        if (!Util::ensureLoaded(needsRefresh, result, "Failed to query rentals", "No rentals recorded in the system yet.",
+                                Query::getRentalHistory, db, 0)) {
+            return;
+        }
+
+        int rowIndex = -1;
+        int selectedID = Util::paginate(result, "MANAGE RENTALS", "Select Rental", 7, &rowIndex);
+        if (selectedID <= 0 || rowIndex < 0) return;
+
+        const mysqlpp::Row& row = result[rowIndex];
+        if (row["FullEndTime"].is_null()) {
+            if (manageActiveRental(db, currentUserID, row)) needsRefresh = true;
+        } else {
+            displayRentalReceipt(row, true);
+        }
+    }
+}
