@@ -33,7 +33,10 @@ bool Database::init() {
         promptDefault("Database User", Settings::dbUser);
         Settings::dbPass = Util::readPassword("Database Password: ");
         cout << "=====================================================\n\n";
-        if (!Settings::save()) return false;
+        if (!Settings::save()) {
+            cerr << "[ERROR] Could not save settings.ini to disk.\n";
+            return false;
+        }
     }
 
     try {
@@ -131,7 +134,9 @@ bool Database::init() {
         return false;
     }
 
-    cout << "[SUCCESS] Database ready!\n\n";
-    if (isFirstSetup) Util::pause();
+    if (isFirstSetup) {
+        cout << "[SUCCESS] Database ready!\n\n";
+        Util::pause();
+    }
     return true;
 }

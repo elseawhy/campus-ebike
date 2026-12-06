@@ -18,7 +18,8 @@ void UI::run() {
 
     while (true) {
         if (currentUserID <= 0) {
-            switch (Util::selectMenu("Campus E-Bike Rental System", authOptions, 50)) {
+            string dbHeader = "  Connected: " + Settings::dbName + " (" + Settings::dbHost + ":" + to_string(Settings::dbPort) + ")\n";
+            switch (Util::selectMenu("Campus E-Bike Rental System", authOptions, 50, dbHeader)) {
                 case 1:
                     for (int attempts = 0; attempts < 3; ++attempts) {
                         Util::printHeader("User Login", 50, '-');
