@@ -5,16 +5,6 @@
 
 using namespace std;
 
-static string normalizeKey(const string& key) {
-    string normalized;
-    for (char character : key) {
-        if (character != ' ' && character != '\t' && character != '_' && character != '-') {
-            normalized += Util::toLowerChar(character);
-        }
-    }
-    return normalized;
-}
-
 bool Settings::load(const string& filename) {
     ifstream file(filename);
     if (!file.is_open()) {
@@ -37,22 +27,23 @@ bool Settings::load(const string& filename) {
         size_t equalsPos = trimmed.find('=');
         if (equalsPos == string::npos) continue;
 
-        string key = normalizeKey(trimmed.substr(0, equalsPos));
+        string key;
+        for (size_t i = 0; i < equalsPos; ++i) {
+            char character = trimmed[i];
+            if (character == ' ' || character == '\t' || character == '_' || character == '-') continue;
+            key += (character >= 'A' && character <= 'Z') ? static_cast<char>(character + ('a' - 'A')) : character;
+        }
         string value = Util::trim(trimmed.substr(equalsPos + 1));
 
         try {
-            if ((key == "dbhost" || key == "host") && !value.empty()) {
-                dbHost = value;
-            } else if (key == "dbport" || key == "port") {
+            if ((key == "dbhost" || key == "host") && !value.empty()) dbHost = value;
+            else if (key == "dbport" || key == "port") {
                 int parsedPort = stoi(value);
                 if (parsedPort > 0 && parsedPort <= 65535) dbPort = parsedPort;
-            } else if ((key == "dbname" || key == "database") && !value.empty()) {
-                dbName = value;
-            } else if ((key == "dbuser" || key == "user" || key == "username") && !value.empty()) {
-                dbUser = value;
-            } else if (key == "dbpass" || key == "pass" || key == "password") {
-                dbPass = value;
-            } else if (key == "pagesize") {
+            } else if ((key == "dbname" || key == "database") && !value.empty()) dbName = value;
+            else if ((key == "dbuser" || key == "user" || key == "username") && !value.empty()) dbUser = value;
+            else if (key == "dbpass" || key == "pass" || key == "password") dbPass = value;
+            else if (key == "pagesize") {
                 int parsedPageSize = stoi(value);
                 if (parsedPageSize >= 1 && parsedPageSize <= 100) pageSize = parsedPageSize;
             } else if (key == "discount" || key == "discountpercent" || key == "studentdiscountpercent") {
@@ -100,22 +91,19 @@ static void editDbText(const string& label, string& field, string& statusMessage
 }
 
 template <typename ValueType>
-static void editNumericSetting(const string& label,
-                               ValueType& field,
-                               ValueType minValue,
-                               ValueType maxValue,
-                               const string& prompt,
-                               const string& errorMessage,
-                               bool requiresRestart,
-                               string& statusMessage,
+static void editNumericSetting(const string& label, ValueType& field, ValueType minValue,
+                               ValueType maxValue, bool requiresRestart, string& statusMessage,
                                const char* unit = "") {
+    string minText = Util::formatNumber(static_cast<double>(minValue), -1);
+    string maxText = Util::formatNumber(static_cast<double>(maxValue), -1);
     Util::printHeader("Change " + label, 55, '-');
     cout << "Current " << label << ": " << field << unit << "\n\n";
-    ValueType newValue = Util::getInput<ValueType>(prompt);
+    ValueType newValue = Util::getInput<ValueType>(
+        "Enter new " + label + " (" + minText + "-" + maxText + ", or " + (minValue == 0 ? "negative" : "0") + " to cancel): ");
     if (newValue < minValue || newValue == field) {
         statusMessage = "No changes made.";
     } else if (newValue > maxValue) {
-        Util::showMessage("[ERROR] " + errorMessage);
+        Util::showMessage("[ERROR] " + label + " must be between " + minText + unit + " and " + maxText + unit + ".");
     } else {
         field = newValue;
         Settings::save();
@@ -135,7 +123,7 @@ void Settings::manageSettings() {
             "Database Username:    " + dbUser,
             "Database Password:    " + passwordDisplay,
             "Page Size:            " + to_string(pageSize),
-            "Student Discount (%): " + Util::formatNumber(discount) + "%",
+            "Student Discount (%): " + Util::formatNumber(discount, -1) + "%",
             "Return to Main Menu"
         };
 
@@ -145,11 +133,7 @@ void Settings::manageSettings() {
 
         switch (choice) {
             case 1: editDbText("Database Host", dbHost, statusMessage); break;
-            case 2:
-                editNumericSetting("Database Port", dbPort, 1, 65535,
-                    "Enter new database port (1-65535, or 0 to cancel): ",
-                    "Invalid port number. Must be between 1 and 65535.", true, statusMessage);
-                break;
+            case 2: editNumericSetting("Database Port", dbPort, 1, 65535, true, statusMessage); break;
             case 3: editDbText("Database Name", dbName, statusMessage); break;
             case 4: editDbText("Database Username", dbUser, statusMessage); break;
             case 5: {
@@ -167,18 +151,9 @@ void Settings::manageSettings() {
                 }
                 break;
             }
-            case 6:
-                editNumericSetting("Page Size", pageSize, 1, 100,
-                    "Enter new page size (1-100, or 0 to cancel): ",
-                    "Maximum allowed page size is 100.", false, statusMessage);
-                break;
-            case 7:
-                editNumericSetting("Student Discount", discount, 0.0, 100.0,
-                    "Enter new student discount percentage (0-100, or negative to cancel): ",
-                    "Student discount percentage cannot exceed 100%.", false, statusMessage, "%");
-                break;
-            case 8:
-                return;
+            case 6: editNumericSetting("Page Size", pageSize, 1, 100, false, statusMessage); break;
+            case 7: editNumericSetting("Student Discount", discount, 0.0, 100.0, false, statusMessage, "%"); break;
+            case 8: return;
         }
     }
 }
