@@ -2,25 +2,41 @@
 #define DATABASE_H
 
 #include <mysql++/mysql++.h>
+#include <string>
 
 class Database {
 public:
-    // Single entry point: checks config, connects, and initializes tables
     bool init();
+    mysqlpp::Connection& getConnection() { return conn; }
 
-    mysqlpp::Connection& getConnection();
+    template <typename... Args>
+    mysqlpp::SimpleResult execute(const std::string& sql, const Args&... args) {
+        return run(sql, [](mysqlpp::Query& query, auto&... parameters) { return query.execute(parameters...); }, args...);
+    }
+
+    template <typename... Args>
+    mysqlpp::StoreQueryResult store(const std::string& sql, const Args&... args) {
+        return run(sql, [](mysqlpp::Query& query, auto&... parameters) { return query.store(parameters...); }, args...);
+    }
 
 private:
     mysqlpp::Connection conn;
 
-    // Config method
-    bool databaseConfig(bool& isFirstSetup);
-    void promptFirstBoot();
+    template <typename Action, typename... Args>
+    auto run(const std::string& sql, Action action, const Args&... args) {
+        mysqlpp::Query query = conn.query(sql);
+        if constexpr (sizeof...(Args) == 0) {
+            return action(query);
+        } else {
+            query.parse();
+            mysqlpp::SQLQueryParms parameters;
+            (parameters << ... << args);
+            return action(query, parameters);
+        }
+    }
 
-    // Schema and initialization
-    bool connectToServer();
-    bool createTablesIfNotExist(bool isFirstSetup);
-    bool seedDefaultAdmin(bool& isFirstSetup);
+    void promptFirstBoot();
+    void createTablesIfNotExist();
 };
 
 #endif

@@ -1,25 +1,11 @@
 #include "Settings.h"
-#include "util/Util.h"
+#include "Util.h"
 #include <fstream>
 #include <iostream>
 
 using namespace std;
 
-// Default values
-string Settings::dbHost = "localhost";
-unsigned int Settings::dbPort = 3306;
-string Settings::dbName = "campus_ebike_db";
-string Settings::dbUser = "root";
-string Settings::dbPass = "";
-
-int Settings::pageSize = 10;
-double Settings::discount = 40.0;
-
-double Settings::applyDiscount(double amount, char role) {
-    return (role == 'S') ? (amount * (1.0 - (discount / 100.0))) : amount;
-}
-
-string Settings::normalizeKey(const string& key) {
+static string normalizeKey(const string& key) {
     string normalized;
     for (char character : key) {
         if (character != ' ' && character != '\t' && character != '_' && character != '-') {
@@ -31,12 +17,9 @@ string Settings::normalizeKey(const string& key) {
 
 bool Settings::load(const string& filename) {
     ifstream file(filename);
-
-    // If settings.ini is not found, check for config.ini or legacy db.conf to migrate seamlessly
     if (!file.is_open()) {
         if (filename == "settings.ini") {
-            const char* legacyFiles[] = { "config.ini", "db.conf" };
-            for (const char* legacyFile : legacyFiles) {
+            for (const char* legacyFile : { "config.ini", "db.conf" }) {
                 if (load(legacyFile)) {
                     save(filename);
                     return true;
@@ -49,31 +32,29 @@ bool Settings::load(const string& filename) {
     string line;
     while (getline(file, line)) {
         string trimmed = Util::trim(line);
-        if (trimmed.empty() || trimmed[0] == '#' || trimmed[0] == ';' || trimmed[0] == '[') {
-            continue;
-        }
+        if (trimmed.empty() || trimmed[0] == '#' || trimmed[0] == ';' || trimmed[0] == '[') continue;
 
-        size_t eqPos = trimmed.find('=');
-        if (eqPos == string::npos) continue;
+        size_t equalsPos = trimmed.find('=');
+        if (equalsPos == string::npos) continue;
 
-        string key = normalizeKey(trimmed.substr(0, eqPos));
-        string value = Util::trim(trimmed.substr(eqPos + 1));
+        string key = normalizeKey(trimmed.substr(0, equalsPos));
+        string value = Util::trim(trimmed.substr(equalsPos + 1));
 
         try {
-            if (key == "dbhost" || key == "host") {
-                if (!value.empty()) dbHost = value;
+            if ((key == "dbhost" || key == "host") && !value.empty()) {
+                dbHost = value;
             } else if (key == "dbport" || key == "port") {
-                unsigned long parsedPort = stoul(value);
-                if (parsedPort > 0 && parsedPort <= 65535) dbPort = static_cast<unsigned int>(parsedPort);
-            } else if (key == "dbname" || key == "database") {
-                if (!value.empty()) dbName = value;
-            } else if (key == "dbuser" || key == "user" || key == "username") {
-                if (!value.empty()) dbUser = value;
+                int parsedPort = stoi(value);
+                if (parsedPort > 0 && parsedPort <= 65535) dbPort = parsedPort;
+            } else if ((key == "dbname" || key == "database") && !value.empty()) {
+                dbName = value;
+            } else if ((key == "dbuser" || key == "user" || key == "username") && !value.empty()) {
+                dbUser = value;
             } else if (key == "dbpass" || key == "pass" || key == "password") {
                 dbPass = value;
             } else if (key == "pagesize") {
-                unsigned long parsedPageSize = stoul(value);
-                if (parsedPageSize >= 1 && parsedPageSize <= 100) pageSize = static_cast<int>(parsedPageSize);
+                int parsedPageSize = stoi(value);
+                if (parsedPageSize >= 1 && parsedPageSize <= 100) pageSize = parsedPageSize;
             } else if (key == "discount" || key == "discountpercent" || key == "studentdiscountpercent") {
                 double parsedDiscount = stod(value);
                 if (parsedDiscount >= 0.0 && parsedDiscount <= 100.0) discount = parsedDiscount;
@@ -102,14 +83,13 @@ bool Settings::save(const string& filename) {
             << "page_size = " << pageSize << "\n"
             << "# Student rental discount percentage (0.0 to 100.0)\n"
             << "discount = " << discount << "\n";
-
     return true;
 }
 
-static void editDbText(const string& label, string& field, const string& promptName, string& statusMessage) {
+static void editDbText(const string& label, string& field, string& statusMessage) {
     Util::printHeader("Change " + label, 55, '-');
     cout << "Current " << label << ": " << field << "\n\n";
-    string newValue = Util::readLine("Enter new " + promptName + " (or press Enter to cancel): ");
+    string newValue = Util::readLine("Enter new " + label + " (or press Enter to cancel): ");
     if (newValue.empty() || newValue == field) {
         statusMessage = "No changes made.";
     } else {
@@ -119,24 +99,23 @@ static void editDbText(const string& label, string& field, const string& promptN
     }
 }
 
-template <typename T>
+template <typename ValueType>
 static void editNumericSetting(const string& label,
-                               T& field,
-                               T minValue,
-                               T maxValue,
+                               ValueType& field,
+                               ValueType minValue,
+                               ValueType maxValue,
                                const string& prompt,
                                const string& errorMessage,
                                bool requiresRestart,
-                               string& statusMessage) {
+                               string& statusMessage,
+                               const char* unit = "") {
     Util::printHeader("Change " + label, 55, '-');
-    cout << "Current " << label << ": " << field << (label == "Student Discount" ? "%" : "") << "\n\n";
-    T newValue = Util::getInput<T>(prompt);
+    cout << "Current " << label << ": " << field << unit << "\n\n";
+    ValueType newValue = Util::getInput<ValueType>(prompt);
     if (newValue < minValue || newValue == field) {
         statusMessage = "No changes made.";
     } else if (newValue > maxValue) {
-        Util::clearScreen();
-        cout << "[ERROR] " << errorMessage << "\n\n";
-        Util::pause();
+        Util::showMessage("[ERROR] " + errorMessage);
     } else {
         field = newValue;
         Settings::save();
@@ -147,14 +126,14 @@ static void editNumericSetting(const string& label,
 
 void Settings::manageSettings() {
     string statusMessage;
-
     while (true) {
+        string passwordDisplay = dbPass.empty() ? "(not set)" : "********";
         const string options[] = {
             "Database Host:        " + dbHost,
             "Database Port:        " + to_string(dbPort),
             "Database Name:        " + dbName,
             "Database Username:    " + dbUser,
-            "Database Password:    " + string(dbPass.empty() ? "(not set)" : "********"),
+            "Database Password:    " + passwordDisplay,
             "Page Size:            " + to_string(pageSize),
             "Student Discount (%): " + Util::formatNumber(discount) + "%",
             "Return to Main Menu"
@@ -165,29 +144,23 @@ void Settings::manageSettings() {
         statusMessage.clear();
 
         switch (choice) {
-            case 1:
-                editDbText("Database Host", dbHost, "database host", statusMessage);
-                break;
+            case 1: editDbText("Database Host", dbHost, statusMessage); break;
             case 2:
-                editNumericSetting("Database Port", dbPort, 1u, 65535u,
+                editNumericSetting("Database Port", dbPort, 1, 65535,
                     "Enter new database port (1-65535, or 0 to cancel): ",
                     "Invalid port number. Must be between 1 and 65535.", true, statusMessage);
                 break;
-            case 3:
-                editDbText("Database Name", dbName, "database name", statusMessage);
-                break;
-            case 4:
-                editDbText("Database Username", dbUser, "database username", statusMessage);
-                break;
+            case 3: editDbText("Database Name", dbName, statusMessage); break;
+            case 4: editDbText("Database Username", dbUser, statusMessage); break;
             case 5: {
                 Util::printHeader("Change Database Password", 55, '-');
-                cout << "Current Database Password: " << (dbPass.empty() ? "(not set)" : "********") << "\n\n"
+                cout << "Current Database Password: " << passwordDisplay << "\n\n"
                      << "(Enter new password, type 'CLEAR' to unset, or 0 to cancel)\n";
-                string newPass = Util::readPassword("Enter new password: ");
-                if (newPass == "0" || newPass.empty()) {
+                string newPassword = Util::readPassword("Enter new password: ");
+                if (newPassword == "0" || newPassword.empty()) {
                     statusMessage = "No changes made.";
                 } else {
-                    dbPass = (newPass == "CLEAR") ? "" : newPass;
+                    dbPass = (newPassword == "CLEAR") ? "" : newPassword;
                     save();
                     statusMessage = string("[SUCCESS] Database Password ")
                                   + (dbPass.empty() ? "cleared" : "updated") + "! (Restart required to apply)";
@@ -202,7 +175,7 @@ void Settings::manageSettings() {
             case 7:
                 editNumericSetting("Student Discount", discount, 0.0, 100.0,
                     "Enter new student discount percentage (0-100, or negative to cancel): ",
-                    "Student discount percentage cannot exceed 100%.", false, statusMessage);
+                    "Student discount percentage cannot exceed 100%.", false, statusMessage, "%");
                 break;
             case 8:
                 return;
