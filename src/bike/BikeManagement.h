@@ -12,20 +12,21 @@ public:
         double hourlyRate = 0.0;
     };
 
-    BikeManagement(Database& db, int userID, char role);
+    BikeManagement(Database& db, int userID, char role)
+        : db(db), currentUserID(userID), currentRole(role) {}
 
     void menu();
     static int selectLocation(Database& db,
-                              std::string* locationName = nullptr,
-                              int* availableSlots = nullptr,
-                              const std::string& header = "");
-    static int selectModel(Database& db,
-                           std::string* modelName = nullptr,
-                           const std::string& header = "");
+                              std::string& locationName,
+                              const std::string& header,
+                              bool requireFreeSlot = false,
+                              int* availableSlots = nullptr);
     static SelectedBike selectBike(Database& db,
-                                   int locationID = 0,
-                                   char state = '\0',
-                                   const std::string& header = "");
+                                   int locationID,
+                                   char state,
+                                   const std::string& header,
+                                   bool includeRate = true,
+                                   const std::string& emptyMessage = "");
     static std::string getStateDisplayName(char state);
 
 private:
@@ -33,23 +34,10 @@ private:
     int currentUserID;
     char currentRole; // 'E' (Staff) or 'A' (Admin)
 
-    void chargeSingleBike(int stationID, const std::string& stationName, long long currentCount, bool plugIn);
-    void chargeBatchBikes(int stationID, const std::string& stationName, long long currentCount, bool plugIn);
-    bool promptUniqueName(const std::string& headerTitle,
-                          const std::string& label,
-                          bool (*existsCheck)(Database&, const std::string&),
-                          std::string& outName);
-
-    void viewSelectBike();
-    void addBike();
     void chargeBike();
     void repairBike();
-    void viewModel();
-    void addModel();
-    void viewLocation();
-    void addLocation();
-    void viewDeletedBike();
-    void viewStolenBike();
+    void manageModels();
+    void manageLocations();
 };
 
 #endif
