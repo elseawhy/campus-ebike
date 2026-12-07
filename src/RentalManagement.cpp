@@ -220,9 +220,10 @@ void RentalManagement::menu() {
                     + " (" + to_string(cost.billableMinutes) + " min billable)\n"
                     + "  Estimated Fee   : RM " + Util::formatNumber(cost.totalPayable) + "\n";
 
+        bool canBanRider = (riderUserID != currentUserID) && (currentRole == 'A' || (riderRole != 'A' && riderRole != 'E'));
         const string options[] = {
             "Force Return Bike",
-            "Mark Bike Stolen (& Ban User)",
+            canBanRider ? "Mark Bike Stolen (& Ban User)" : "Mark Bike Stolen",
             "Return to Rentals"
         };
 
@@ -247,20 +248,21 @@ void RentalManagement::menu() {
                 needsRefresh = true;
             }
         } else if (choice == 2) {
-            bool shouldBanUser = (riderUserID != currentUserID);
             Util::printHeader("Mark Bike Stolen - Rental #" + to_string(selectedRentalID), 64, '-');
             cout << "WARNING: This action will:\n"
                  << "  1. Close Rental #" << selectedRentalID << "\n"
                  << "  2. Mark Bike #" << bikeID << " (" << modelName << ") as Stolen (State: S)\n"
-                 << (shouldBanUser
+                 << (canBanRider
                      ? ("  3. Ban & deactivate user '" + riderName + "' (" + riderUsername + ")\n\n")
-                     : "  3. [NOTE] Skipping auto-ban because this is your own account.\n\n");
+                     : (riderUserID == currentUserID
+                         ? "  3. [NOTE] Skipping auto-ban because this is your own account.\n\n"
+                         : "  3. [NOTE] Skipping auto-ban (Staff cannot ban Staff or Admin accounts).\n\n"));
 
             if (Util::confirm("Confirm marking Bike #" + to_string(bikeID) + " as STOLEN? (y/n): ") &&
-                Util::runQuery("Failed to mark bike stolen", Query::markBikeStolen, db, selectedRentalID, bikeID, riderUserID, shouldBanUser)) {
+                Util::runQuery("Failed to mark bike stolen", Query::markBikeStolen, db, selectedRentalID, bikeID, riderUserID, canBanRider)) {
                 Util::showMessage("[SUCCESS] Rental #" + to_string(selectedRentalID) + " closed and Bike #"
                                   + to_string(bikeID) + " marked as Stolen (S)."
-                                  + (shouldBanUser ? ("\nUser '" + riderUsername + "' has been banned and deactivated.") : ""));
+                                  + (canBanRider ? ("\nUser '" + riderUsername + "' has been banned and deactivated.") : ""));
                 needsRefresh = true;
             }
         }
