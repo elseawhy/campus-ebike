@@ -23,6 +23,12 @@ void UI::run() {
                 case 1:
                     for (int attempts = 0; attempts < 3; ++attempts) {
                         Util::printHeader("User Login", 50, '-');
+                        cout << "Demo Accounts (Username / Password):\n"
+                             << "  Admin       : admin   / admin123\n"
+                             << "  Staff       : staff   / staff123\n"
+                             << "  Student     : nurul11 / student123\n"
+                             << "  Non-Student : john    / user123\n";
+                        Util::printDivider(50, '-');
                         if (attempts > 0) {
                             cout << "Notice: " << (3 - attempts) << " login attempt(s) remaining.\n";
                             Util::printDivider(50, '-');
