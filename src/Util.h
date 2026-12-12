@@ -20,6 +20,7 @@ public:
         std::string emptyMessage = "";
         bool allowAdd = false;
         bool allowDelete = false;
+        std::string addLabel = "Add";
     };
 
     struct PageChoice {
@@ -38,14 +39,14 @@ public:
 
     template <size_t N>
     static int selectMenu(const std::string& title, const std::string (&options)[N],
-                          int width = 60, const std::string& headerText = "") {
-        return selectMenuWithCount(title, options, static_cast<int>(N), width, headerText);
+                          int width = 60, const std::string& headerText = "", bool horizontal = false) {
+        return selectMenuWithCount(title, options, static_cast<int>(N), width, headerText, horizontal);
     }
 
     template <size_t N>
     static int selectMenu(const std::string& title, const MenuItem (&items)[N],
-                          int width = 60, const std::string& headerText = "") {
-        return selectMenuItems(title, items, static_cast<int>(N), width, headerText);
+                          int width = 60, const std::string& headerText = "", bool horizontal = false) {
+        return selectMenuItems(title, items, static_cast<int>(N), width, headerText, horizontal);
     }
 
     static bool confirm(const std::string& prompt);
@@ -109,9 +110,9 @@ private:
     Util() = delete;
 
     static int selectMenuWithCount(const std::string& title, const std::string options[],
-                                   int optionCount, int width, const std::string& headerText);
+                                   int optionCount, int width, const std::string& headerText, bool horizontal);
     static int selectMenuItems(const std::string& title, const MenuItem items[],
-                               int itemCount, int width, const std::string& headerText);
+                               int itemCount, int width, const std::string& headerText, bool horizontal);
 };
 
 template <> int Util::getInput<int>(const std::string& prompt);

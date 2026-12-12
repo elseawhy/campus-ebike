@@ -107,7 +107,8 @@ public:
         db.execute("UPDATE BIKE SET State = %0q, LocationID = %1, DeletionReason = NULL, DeletionDate = NULL WHERE BikeID = %2;",
                    newState, locationID, bikeID);
     }
-    static void getStationBatteryCounts(Database& db, int stationID, long long& lowBattery, long long& charging);
+    static mysqlpp::StoreQueryResult getChargingStations(Database& db);
+    static mysqlpp::StoreQueryResult getStationChargingBikes(Database& db, int stationID);
     static int batchUpdateBikeState(Database& db, int stationID, char oldState, char newState, int bikeID = 0);
 
     // Repair queries

@@ -269,16 +269,30 @@ void Query::updateBikeState(Database& db, int bikeID, char newState) {
     else db.execute("UPDATE BIKE SET State = %0q WHERE BikeID = %1;", newState, bikeID);
 }
 
-void Query::getStationBatteryCounts(Database& db, int stationID, long long& lowBattery, long long& charging) {
-    mysqlpp::StoreQueryResult result = db.store(
-        "SELECT COUNT(CASE WHEN State = 'L' THEN 1 END) AS lowBattery, "
-        "COUNT(CASE WHEN State = 'C' THEN 1 END) AS charging "
-        "FROM BIKE WHERE LocationID = %0;",
+mysqlpp::StoreQueryResult Query::getChargingStations(Database& db) {
+    return db.store(
+        "SELECT l.LocationID AS 'Location ID', "
+        "l.LocationName AS 'Location Name', "
+        "COUNT(CASE WHEN b.State = 'L' THEN 1 END) AS 'Low Battery', "
+        "COUNT(CASE WHEN b.State = 'C' THEN 1 END) AS 'Charging' "
+        "FROM LOCATION l LEFT JOIN BIKE b ON l.LocationID = b.LocationID "
+        "GROUP BY l.LocationID, l.LocationName "
+        "ORDER BY (COUNT(CASE WHEN b.State IN ('L', 'C') THEN 1 END) > 0) DESC, l.LocationID ASC;");
+}
+
+mysqlpp::StoreQueryResult Query::getStationChargingBikes(Database& db, int stationID) {
+    return db.store(
+        "SELECT b.BikeID AS 'Bike ID', "
+        "m.ModelName AS 'Model Name', "
+        "CASE b.State "
+        "WHEN 'L' THEN 'Low Battery -> Plug In' "
+        "WHEN 'C' THEN 'Charging    -> Unplug' "
+        "END AS 'Status', "
+        "b.State AS RawState "
+        "FROM BIKE b JOIN MODEL m ON b.ModelID = m.ModelID "
+        "WHERE b.LocationID = %0 AND b.State IN ('L', 'C') "
+        "ORDER BY CASE b.State WHEN 'L' THEN 0 ELSE 1 END, b.BikeID ASC;",
         stationID);
-    if (!result.empty()) {
-        lowBattery = static_cast<long long>(result[0]["lowBattery"]);
-        charging = static_cast<long long>(result[0]["charging"]);
-    }
 }
 
 int Query::batchUpdateBikeState(Database& db, int stationID, char oldState, char newState, int bikeID) {

@@ -1,5 +1,6 @@
 #include "bike/BikeManagement.h"
 #include "Query.h"
+#include "Settings.h"
 #include "Util.h"
 #include <iostream>
 
@@ -7,85 +8,113 @@ using namespace std;
 
 // --- Charging Workflow ---
 
-void BikeManagement::chargeBike() {
-    struct ChargeMode {
-        char oldState;
-        char newState;
-        const char* listPrefix;
-        const char* batchPrefix;
-        const char* stateLabel;
-        const char* actionVerb;
-        const char* resultSuffix;
-    };
-    static const ChargeMode modes[2] = {
-        { 'L', 'C', "Low Battery Bikes at ", "Plug In ALL Low Battery Bikes - ",
-          "low battery", "plug in", "plugged in and charging (State: C)!" },
-        { 'C', 'A', "Charging Bikes at ", "Unplug ALL Full Bikes - ",
-          "charging", "unplug", "unplugged and set to Available (State: A)!" }
-    };
+static string buildChargingPreview(const mysqlpp::StoreQueryResult& bikes, int& outWidth) {
+    int columnWidths[3] = { 7, 10, 6 };
+    int totalRows = static_cast<int>(bikes.size());
+    int maxPreviewRows = (Settings::pageSize > 0) ? Settings::pageSize : 15;
+    int shownRows = (totalRows < maxPreviewRows) ? totalRows : maxPreviewRows;
 
+    for (int row = 0; row < shownRows; ++row) {
+        for (int column = 0; column < 3; ++column) {
+            int cellWidth = static_cast<int>(bikes[row][column].length());
+            if (cellWidth > columnWidths[column]) columnWidths[column] = cellWidth;
+        }
+    }
+
+    int tableWidth = 2 + (columnWidths[0] + 2) + (columnWidths[1] + 2) + (columnWidths[2] + 2);
+    outWidth = (tableWidth > 70) ? tableWidth : 70;
+
+    string body = "  " + Util::padRight("Bike ID", columnWidths[0] + 2)
+                + Util::padRight("Model Name", columnWidths[1] + 2)
+                + Util::padRight("Status", columnWidths[2] + 2) + "\n"
+                + string(outWidth, '-') + "\n";
+    for (int row = 0; row < shownRows; ++row) {
+        body += "  " + Util::padRight(string(bikes[row][0]), columnWidths[0] + 2)
+              + Util::padRight(string(bikes[row][1]), columnWidths[1] + 2)
+              + Util::padRight(string(bikes[row][2]), columnWidths[2] + 2) + "\n";
+    }
+    if (shownRows < totalRows) {
+        body += "  ... and " + to_string(totalRows - shownRows) + " more bike(s)\n";
+    }
+    return body;
+}
+
+void BikeManagement::chargeBike() {
     while (true) {
-        string stationName;
-        int stationID = selectLocation(db, stationName, "Select Location to Charge Bikes");
-        if (stationID <= 0) return;
+        mysqlpp::StoreQueryResult stations;
+        Util::PageChoice stationPage = Util::paginate(
+            stations, { "CHARGE BIKE - SELECT LOCATION", "Open Hub", 4,
+                        "No campus locations currently configured in the system." },
+            Query::getChargingStations, db);
+        if (stationPage.id <= 0 || stationPage.rowIndex < 0) return;
+
+        int stationID = stationPage.id;
+        string stationName = string(stations[stationPage.rowIndex]["Location Name"]);
+        bool hasUpdatedAny = false;
 
         while (true) {
-            long long lowBattery = 0, charging = 0;
-            Util::runQuery("Failed to query counts", Query::getStationBatteryCounts, db, stationID, lowBattery, charging);
+            mysqlpp::StoreQueryResult bikes;
+            if (!Util::runQuery(bikes, "Failed to load charging bikes", Query::getStationChargingBikes, db, stationID)) break;
+            if (bikes.empty()) {
+                Util::showMessage(hasUpdatedAny
+                    ? ("[SUCCESS] All bikes at " + stationName + " are now charged and available!")
+                    : ("[NOTICE] No low-battery or charging bikes currently at " + stationName + "."));
+                break;
+            }
 
-            string info = "Location          : " + stationName + " (ID #" + to_string(stationID) + ")\n"
-                        + "Low Battery ('L') : " + to_string(lowBattery) + " bike(s)\n"
-                        + "Charging    ('C') : " + to_string(charging) + " bike(s)\n";
+            string hubTitle = "CHARGING HUB: " + stationName;
+            Util::PageChoice bikePage = Util::paginate(
+                bikes, { hubTitle, "Toggle", 3, "", true, false, "Batch" });
+            if (bikePage.action == Util::PAGE_CANCEL) break;
 
-            const string options[] = {
-                "Plug In a Bike (Select from list)",
-                "Plug In ALL Low Battery Bikes",
-                "Unplug a Bike (Select from list)",
-                "Unplug ALL Full Bikes",
-                "Change Location",
-                "Return to Bike Management"
-            };
-
-            int choice = Util::selectMenu("Charging Hub: " + stationName, options, 60, info);
-            if (choice == 5) break;
-            if (choice == 6) return;
-
-            const ChargeMode& mode = modes[choice > 2 ? 1 : 0];
-            string emptyNotice = string("[NOTICE] No ") + mode.stateLabel + " bikes currently at " + stationName + ".";
-
-            if (choice == 1 || choice == 3) {
-                while (true) {
-                    SelectedBike bike = selectBike(db, stationID, mode.oldState, mode.listPrefix + stationName, emptyNotice);
-                    if (bike.id <= 0) break;
-                    int updatedRows = 0;
-                    if (!Util::runQuery(updatedRows, string("Failed to ") + mode.actionVerb + " bike",
-                                        Query::batchUpdateBikeState, db, stationID, mode.oldState, mode.newState, bike.id)) {
-                        break;
-                    }
-                    Util::showMessage(updatedRows > 0
-                        ? ("[SUCCESS] Bike #" + to_string(bike.id) + " (" + bike.modelName + ") is now " + mode.resultSuffix)
-                        : ("[ERROR] Bike #" + to_string(bike.id) + " could not be updated."));
-                }
-            } else {
-                mysqlpp::StoreQueryResult bikes;
-                if (!Util::fetchResult(bikes, emptyNotice, Query::getBikes, db, stationID, mode.oldState, false)) continue;
-
-                Util::printHeader(mode.batchPrefix + stationName, 65, '=');
-                cout << "Found " << bikes.size() << " " << mode.stateLabel << " bike(s) to " << mode.actionVerb << ":\n";
-                for (size_t i = 0; i < bikes.size(); ++i) {
-                    cout << "  - Bike #" << bikes[i]["Bike ID"] << " (" << bikes[i]["Model Name"] << ")\n";
-                }
-                Util::printDivider(65, '-');
-
-                if (!Util::confirm(string("Are you sure you want to ") + mode.actionVerb + " ALL " + to_string(bikes.size()) + " bike(s)? (y/n): ")) {
-                    Util::showMessage("Batch operation cancelled.");
-                    continue;
-                }
-
+            if (bikePage.action == Util::PAGE_SELECT && bikePage.id > 0 && bikePage.rowIndex >= 0) {
+                char currentState = bikes[bikePage.rowIndex]["RawState"].at(0);
+                char nextState = (currentState == 'L') ? 'C' : 'A';
                 int updatedRows = 0;
-                if (Util::runQuery(updatedRows, string("Failed to ") + mode.actionVerb + " bikes",
-                                   Query::batchUpdateBikeState, db, stationID, mode.oldState, mode.newState, 0)) {
-                    Util::showMessage("[SUCCESS] " + to_string(updatedRows) + " bike(s) " + mode.resultSuffix);
+                if (Util::runQuery(updatedRows, "Failed to update bike state",
+                                   Query::batchUpdateBikeState, db, stationID, currentState, nextState, bikePage.id) &&
+                    updatedRows > 0) {
+                    hasUpdatedAny = true;
+                }
+            } else if (bikePage.action == Util::PAGE_ADD) {
+                int lowBatteryCount = 0;
+                int chargingCount = 0;
+                for (size_t i = 0; i < bikes.size(); ++i) {
+                    if (bikes[i]["RawState"].at(0) == 'L') lowBatteryCount++;
+                    else chargingCount++;
+                }
+
+                int menuWidth = 70;
+                string previewBody = buildChargingPreview(bikes, menuWidth);
+                const string batchOptions[] = {
+                    "Plug In All (" + to_string(lowBatteryCount) + ")",
+                    "Unplug All (" + to_string(chargingCount) + ")",
+                    "Cancel"
+                };
+
+                int batchChoice = Util::selectMenu(hubTitle, batchOptions, menuWidth, previewBody, true);
+                if (batchChoice == 1) {
+                    if (lowBatteryCount == 0) {
+                        Util::showMessage("[NOTICE] No low-battery bikes currently at " + stationName + ".");
+                    } else {
+                        int updatedRows = 0;
+                        if (Util::runQuery(updatedRows, "Failed to plug in bikes",
+                                           Query::batchUpdateBikeState, db, stationID, 'L', 'C', 0) &&
+                            updatedRows > 0) {
+                            hasUpdatedAny = true;
+                        }
+                    }
+                } else if (batchChoice == 2) {
+                    if (chargingCount == 0) {
+                        Util::showMessage("[NOTICE] No charging bikes currently at " + stationName + ".");
+                    } else {
+                        int updatedRows = 0;
+                        if (Util::runQuery(updatedRows, "Failed to unplug bikes",
+                                           Query::batchUpdateBikeState, db, stationID, 'C', 'A', 0) &&
+                            updatedRows > 0) {
+                            hasUpdatedAny = true;
+                        }
+                    }
                 }
             }
         }

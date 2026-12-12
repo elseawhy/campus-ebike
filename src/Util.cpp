@@ -255,26 +255,38 @@ string Util::formatNumber(double value, int decimals, bool showPlus) {
 // --- Interactive Select Menu ---
 
 static void renderMenu(const string& title, const string* const optionPointers[],
-                       int optionCount, int width, const string& headerText, int selected) {
+                       int optionCount, int width, const string& headerText, int selected, bool horizontal) {
     clearScreen();
-    Util::printHeader(title, width, '=');
+    if (!title.empty()) Util::printHeader(title, width, '=');
     if (!headerText.empty()) {
         cout << headerText;
         Util::printDivider(width, '-');
     }
-    for (int i = 0; i < optionCount; ++i) {
-        cout << (selected < 0 ? "" : (i == selected ? "  > " : "    ")) << (i + 1) << ". " << *optionPointers[i] << "\n";
+    if (horizontal) {
+        string buttonRow;
+        for (int i = 0; i < optionCount; ++i) {
+            if (i > 0) buttonRow += "    ";
+            if (selected < 0) buttonRow += to_string(i + 1) + ". " + *optionPointers[i];
+            else buttonRow += (i == selected ? "[> " + *optionPointers[i] + " <]" : " [ " + *optionPointers[i] + " ] ");
+        }
+        int leftPadding = (width > static_cast<int>(buttonRow.length()))
+                              ? (width - static_cast<int>(buttonRow.length())) / 2 : 0;
+        cout << string(leftPadding, ' ') << buttonRow << "\n";
+    } else {
+        for (int i = 0; i < optionCount; ++i) {
+            cout << (selected < 0 ? "" : (i == selected ? "  > " : "    ")) << (i + 1) << ". " << *optionPointers[i] << "\n";
+        }
     }
     Util::printDivider(width, '=');
 }
 
 static int selectMenuCore(const string& title, const string* const optionPointers[],
-                          int optionCount, int width, const string& headerText) {
+                          int optionCount, int width, const string& headerText, bool horizontal) {
     if (optionCount <= 0) return 0;
 
     if (!isInteractive()) {
         while (true) {
-            renderMenu(title, optionPointers, optionCount, width, headerText, -1);
+            renderMenu(title, optionPointers, optionCount, width, headerText, -1, horizontal);
             int choice = Util::getInput("Enter your choice: ");
             if (choice >= 1 && choice <= optionCount) {
                 clearScreen();
@@ -287,13 +299,15 @@ static int selectMenuCore(const string& title, const string* const optionPointer
     bool needsRedraw = true;
     while (true) {
         if (needsRedraw) {
-            renderMenu(title, optionPointers, optionCount, width, headerText, selected);
-            cout << "[Arrows] Navigate  [Enter] Select\n";
+            renderMenu(title, optionPointers, optionCount, width, headerText, selected, horizontal);
+            cout << (horizontal ? "[Left/Right] Navigate  [Enter] Select\n" : "[Arrows] Navigate  [Enter] Select\n");
             needsRedraw = false;
         }
         int key = readKey();
-        if (key == KEY_UP || key == KEY_DOWN) {
-            selected = (selected + (key == KEY_DOWN ? 1 : optionCount - 1)) % optionCount;
+        bool isPrevious = (key == KEY_UP || (horizontal && key == KEY_LEFT));
+        bool isNext = (key == KEY_DOWN || (horizontal && key == KEY_RIGHT));
+        if (isPrevious || isNext) {
+            selected = (selected + (isNext ? 1 : optionCount - 1)) % optionCount;
             needsRedraw = true;
         } else if (key == KEY_ENTER) {
             clearScreen();
@@ -303,15 +317,15 @@ static int selectMenuCore(const string& title, const string* const optionPointer
 }
 
 int Util::selectMenuWithCount(const string& title, const string options[],
-                              int optionCount, int width, const string& headerText) {
+                              int optionCount, int width, const string& headerText, bool horizontal) {
     const string* optionPointers[16];
     int count = (optionCount < 16) ? optionCount : 16;
     for (int i = 0; i < count; ++i) optionPointers[i] = &options[i];
-    return selectMenuCore(title, optionPointers, count, width, headerText);
+    return selectMenuCore(title, optionPointers, count, width, headerText, horizontal);
 }
 
 int Util::selectMenuItems(const string& title, const MenuItem items[],
-                          int itemCount, int width, const string& headerText) {
+                          int itemCount, int width, const string& headerText, bool horizontal) {
     const string* optionPointers[16];
     int actions[16];
     int activeCount = 0;
@@ -321,7 +335,7 @@ int Util::selectMenuItems(const string& title, const MenuItem items[],
             actions[activeCount++] = items[i].action;
         }
     }
-    int choice = selectMenuCore(title, optionPointers, activeCount, width, headerText);
+    int choice = selectMenuCore(title, optionPointers, activeCount, width, headerText, horizontal);
     return (choice > 0) ? actions[choice - 1] : 0;
 }
 
@@ -511,7 +525,7 @@ Util::PageChoice Util::paginate(const mysqlpp::StoreQueryResult& result, const P
         if (!isInteractive()) {
             string footer = (totalPages > 1 ? "[1] Prev | [2] Next | " : "")
                           + string("[S] Search | ")
-                          + (config.allowAdd ? "[A] Add | " : "")
+                          + (config.allowAdd ? ("[A] " + config.addLabel + " | ") : "")
                           + "[E] " + config.actionLabel + " | "
                           + (config.allowDelete ? "[D] Delete | " : "")
                           + "[0] Cancel";
@@ -550,7 +564,7 @@ Util::PageChoice Util::paginate(const mysqlpp::StoreQueryResult& result, const P
             string hint;
             if (rowsOnPage > 0) hint += "[Arrows] Navigate  ";
             if (!result.empty()) hint += "[S] Search  ";
-            if (config.allowAdd) hint += "[A] Add  ";
+            if (config.allowAdd) hint += "[A] " + config.addLabel + "  ";
             if (rowsOnPage > 0) hint += "[Enter] " + config.actionLabel + "  ";
             if (config.allowDelete && rowsOnPage > 0) hint += "[D] Delete  ";
             hint += "[Esc] " + string(state.searchQuery.empty() ? "Cancel" : "Clear Search");

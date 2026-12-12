@@ -18,8 +18,17 @@ void UI::run() {
 
     while (true) {
         if (currentUserID <= 0) {
-            string dbHeader = "  Connected: " + Settings::dbName + " (" + Settings::dbHost + ":" + to_string(Settings::dbPort) + ")\n";
-            switch (Util::selectMenu("Campus E-Bike Rental System", authOptions, 50, dbHeader)) {
+            string welcomeBanner =
+                R"(   ______                                ______   ____  _ __)" "\n"
+                R"(  / ____/___ _____ ___  ____  __  ______/ ____/  / __ )(_) /_____)" "\n"
+                R"( / /   / __ `/ __ `__ \/ __ \/ / / / ___/ __/___/ __  / / //_/ _ \)" "\n"
+                R"(/ /___/ /_/ / / / / / / /_/ / /_/ (__  ) /__/___/ /_/ / / ,< /  __/)" "\n"
+                R"(\____/\__,_/_/ /_/ /_/ .___/\__,_/____/_____/  /_____/_/_/|_|\___/)" "\n"
+                R"(                    /_/            __o   Campus E-Bike Rental System)" "\n"
+                R"(                                 _ \<,_)" "\n"
+                R"(                                (_)/ (_))" "\n"
+                "  Connected: " + Settings::dbName + " (" + Settings::dbHost + ":" + to_string(Settings::dbPort) + ")\n";
+            switch (Util::selectMenu("", authOptions, 68, welcomeBanner, true)) {
                 case 1:
                     for (int attempts = 0; attempts < 3; ++attempts) {
                         Util::printHeader("User Login", 50, '-');
@@ -80,8 +89,12 @@ void UI::run() {
         bool isAdmin = (currentRole == 'A');
         bool isStaffOrAdmin = (currentRole == 'E' || isAdmin);
 
-        string info = "Logged in as: " + currentUserName + " (" + UserManagement::getRoleDisplayName(currentRole) + ")\n"
-                    + string(60, '-') + "\n";
+        string roleDisplay = UserManagement::getRoleDisplayName(currentRole);
+        string greetingLine = "  Logged in as: " + currentUserName;
+        if (greetingLine.length() > 51) greetingLine = greetingLine.substr(0, 48) + "...";
+        string info = Util::padRight(greetingLine, 53) + "   __o\n"
+                    + Util::padRight("  Role:         " + roleDisplay, 53) + " _ \\<,_\n"
+                    + string(52, '-') + " (_)/ (_) --\n";
         if (isAdmin) {
             BikeDashboardStats bikeStats = Query::getBikeDashboardStats(db, true);
             info += " [ACTIVE RENTALS] " + to_string(bikeStats.inUseCount) + " active rental(s) on campus right now\n"
@@ -136,7 +149,7 @@ void UI::run() {
             { "Logout", 9 }
         };
 
-        switch (Util::selectMenu("Campus E-Bike Rental System", items, 60, info)) {
+        switch (Util::selectMenu("Campus E-Bike Rental System", items, 64, info)) {
             case 1: UserManagement::manageProfile(db, currentUserID, currentUserName); break;
             case 2: RentalManagement(db, currentUserID, currentRole).handleRental(activeRentalResult); break;
             case 3: RentalManagement(db, currentUserID, currentRole).rentalHistory(); break;

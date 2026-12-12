@@ -79,9 +79,9 @@ void Report::viewDashboard(Database& db) {
             + " | Staff: " + to_string(fleet.staffCount)
             + " | Admin: " + to_string(fleet.adminCount) + "\n";
 
-        const string options[] = { "All-Time", "Today", "Past 7 Days", "Past 30 Days", "Return to Main Menu" };
+        const string options[] = { "All-Time", "Today", "7 Days", "30 Days", "Back" };
 
-        int choice = Util::selectMenu("System Analytics & Reports", options, 82, reportInfo);
+        int choice = Util::selectMenu("System Analytics & Reports", options, 82, reportInfo, true);
         if (choice == 5) return;
         currentPeriod = static_cast<ReportPeriod>(choice);
     }
