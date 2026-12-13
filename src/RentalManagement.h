@@ -9,9 +9,8 @@ public:
     RentalManagement(Database& db, int userID, char role)
         : db(db), currentUserID(userID), currentRole(role) {}
 
-    void handleRental(mysqlpp::StoreQueryResult& activeResult);
-    void rentalHistory();
-    void menu();
+    void handleRental(bool hasActiveRental, mysqlpp::StoreQueryResult& activeResult);
+    void viewRentals(bool manageAll = false);
 
     struct RentalCost {
         int billableMinutes;
