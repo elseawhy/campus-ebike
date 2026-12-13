@@ -78,11 +78,14 @@ public:
     static mysqlpp::StoreQueryResult authenticate(Database& db, const std::string& username, const std::string& password);
     static mysqlpp::StoreQueryResult getAllUsers(Database& db);
     static mysqlpp::StoreQueryResult getUserDetails(Database& db, int userID, bool includeDependencies);
-    static void createUser(Database& db, const std::string& name, const std::string& email, const std::string& username, const std::string& phone, const std::string& password, char role);
-    static void updateUserField(Database& db, int userID, const char* column, const std::string& value);
+    static void createUser(Database& db, const std::string& name, const std::string& email,
+                           const std::string& username, const std::string& phone,
+                           const std::string& password, char role);
+    static void updateUserPassword(Database& db, int userID, const std::string& password);
     static bool verifyPassword(Database& db, int userID, const std::string& password);
     static void deleteUser(Database& db, int userID, const std::string& reason) {
-        db.execute("UPDATE USER SET DeletionReason = %0q, DeletionDate = NOW() WHERE UserID = %1 AND DeletionDate IS NULL;", reason, userID);
+        db.execute("UPDATE USER SET DeletionReason = %0q, DeletionDate = NOW() WHERE UserID = %1 AND DeletionDate IS NULL;",
+                   reason, userID);
     }
 
     // Model & pricing queries
@@ -92,18 +95,23 @@ public:
     static mysqlpp::StoreQueryResult getRateHistory(Database& db, int modelID);
 
     // Bike fleet & location queries
-    static BikeDashboardStats getBikeDashboardStats(Database& db, bool includeUsers = false, int userID = 0);
+    static BikeDashboardStats getBikeDashboardStats(Database& db, bool includeUsers = false,
+                                                    int userID = 0, bool includeRepair = true);
     static mysqlpp::StoreQueryResult getStationsWithCounts(Database& db);
     static int addLocation(Database& db, const std::string& locationName, int capacity) {
-        return static_cast<int>(db.execute("INSERT INTO LOCATION (LocationName, Capacity) VALUES (%0q, %1);", locationName, capacity).insert_id());
+        return static_cast<int>(db.execute(
+            "INSERT INTO LOCATION (LocationName, Capacity) VALUES (%0q, %1);", locationName, capacity).insert_id());
     }
     static int insertBikes(Database& db, int modelID, int locationID, int quantity);
     static mysqlpp::StoreQueryResult getAllBikes(Database& db, bool includeDisposed);
     static mysqlpp::StoreQueryResult getStationBikes(Database& db, int stationID, bool availableOnly);
     static mysqlpp::StoreQueryResult getBikeDetails(Database& db, int bikeID);
     static void updateBikeState(Database& db, int bikeID, char newState);
-    static void deleteBike(Database& db, int bikeID, const std::string& reason) {
-        db.execute("UPDATE BIKE SET State = 'X', DeletionReason = %0q, DeletionDate = NOW() WHERE BikeID = %1;", reason, bikeID);
+    static bool deleteBike(Database& db, int bikeID, const std::string& reason) {
+        return db.execute(
+            "UPDATE BIKE SET State = 'X', DeletionReason = %0q, DeletionDate = NOW() "
+            "WHERE BikeID = %1 AND State NOT IN ('I', 'R', 'X');",
+            reason, bikeID).rows() > 0;
     }
     static void recoverBike(Database& db, int bikeID, int locationID, char newState) {
         db.execute("UPDATE BIKE SET State = %0q, LocationID = %1, DeletionReason = NULL, DeletionDate = NULL WHERE BikeID = %2;",
@@ -117,13 +125,13 @@ public:
     static mysqlpp::StoreQueryResult getActiveRepairForStaff(Database& db, int staffID);
     static void completeRepair(Database& db, int repairID, int bikeID);
     static mysqlpp::StoreQueryResult getDamagedBikesByStation(Database& db, int stationID);
-    static void startRepair(Database& db, int staffID, int bikeID, int existingRepairID, const std::string& description);
+    static bool startRepair(Database& db, int staffID, int bikeID, int existingRepairID, const std::string& description);
 
     // Rental & report queries
     static mysqlpp::StoreQueryResult getActiveRentalForUser(Database& db, int userID);
     static int createRental(Database& db, int userID, int bikeID);
-    static void returnBike(Database& db, int rentalID, int bikeID, int dropOffStationID);
-    static void markBikeStolen(Database& db, int rentalID, int bikeID, int offenderUserID, bool banUser);
+    static bool returnBike(Database& db, int rentalID, int bikeID, int dropOffStationID, long long* outElapsedSeconds = nullptr);
+    static bool markBikeStolen(Database& db, int rentalID, int bikeID, int offenderUserID, bool banUser, long long minSeconds);
     static mysqlpp::StoreQueryResult getRentalHistory(Database& db, int userID);
     static UserRentalSummary getUserRentalSummary(Database& db, int userID);
     static ReportData generateReport(Database& db, ReportPeriod period);

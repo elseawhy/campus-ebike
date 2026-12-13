@@ -7,8 +7,12 @@
 class Database {
 public:
     bool init();
-    mysqlpp::Connection& getConnection() {
-        return conn;
+
+    template <typename Func>
+    void inTransaction(Func&& work) {
+        mysqlpp::Transaction transaction(conn);
+        work();
+        transaction.commit();
     }
 
     template <typename... Args>
