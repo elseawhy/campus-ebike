@@ -6,10 +6,10 @@
 
 class RentalManagement {
 public:
-    RentalManagement(Database& db, int userID, char role)
-        : db(db), currentUserID(userID), currentRole(role) {}
+    RentalManagement(Database& database, int userID, char role)
+        : db(database), currentUserID(userID), currentRole(role) {}
 
-    void handleRental(bool hasActiveRental);
+    void handleRental();
     void viewRentals(bool manageAll = false);
 
     struct RentalCost {
@@ -19,7 +19,7 @@ public:
         double totalPayable;
     };
 
-    static RentalCost calculateCost(long long elapsedSeconds, double hourlyRate, char role);
+    static RentalCost calculateCost(long long elapsedSeconds, double hourlyRate, double discountPercent);
 
 private:
     Database& db;
