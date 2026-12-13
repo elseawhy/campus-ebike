@@ -6,8 +6,8 @@
 
 class BikeManagement {
 public:
-    BikeManagement(Database& db, int userID, char role)
-        : db(db), currentUserID(userID), currentRole(role) {}
+    BikeManagement(Database& database, int userID, char role)
+        : db(database), currentUserID(userID), currentRole(role) {}
 
     void menu();
     static int selectLocation(Database& db, std::string& locationName, const std::string& header,
@@ -21,8 +21,7 @@ private:
 
     void chargeBike();
     void repairBike();
-    void manageModels();
-    void manageLocations();
+    void manageCatalog(bool isLocations);
 };
 
 #endif
