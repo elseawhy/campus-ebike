@@ -3,6 +3,12 @@
 
 #include <string>
 
+class Database;
+
+namespace mysqlpp {
+class StoreQueryResult;
+}
+
 class Settings {
 public:
     // Database credentials
@@ -17,13 +23,15 @@ public:
     inline static double discount = 40.0;
     inline static int stolenHours = 6;
 
-    static double applyDiscount(double amount, char role) {
-        return (role == 'S') ? (amount * (1.0 - (discount / 100.0))) : amount;
-    }
-
     static bool load();
     static bool save();
-    static void manageSettings();
+    static void manageSettings(
+        Database& db,
+        int currentUserID,
+        double (*fetchDiscount)(Database&),
+        void (*saveDiscount)(Database&, double),
+        mysqlpp::StoreQueryResult (*fetchDiscountHistory)(Database&),
+        bool (*verifySession)(Database&, int, char));
 
 private:
     Settings() = delete;

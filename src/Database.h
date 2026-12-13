@@ -6,14 +6,13 @@
 
 class Database {
 public:
-    bool init();
+    Database() = default;
+    Database(const Database&) = delete;
+    Database& operator=(const Database&) = delete;
 
-    template <typename Func>
-    void inTransaction(Func&& work) {
-        mysqlpp::Transaction transaction(conn);
-        work();
-        transaction.commit();
-    }
+    int init();
+
+    mysqlpp::Connection& getConnection() { return conn; }
 
     template <typename... Args>
     mysqlpp::SimpleResult execute(const std::string& sql, const Args&... args) {
