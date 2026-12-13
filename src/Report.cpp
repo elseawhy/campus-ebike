@@ -60,7 +60,7 @@ void Report::viewDashboard(Database& db) {
             + (data.ongoingRepairs > 0 ? (", " + to_string(data.ongoingRepairs) + " ongoing") : "") + ")\n"
             + "    --------------------------------------------------------------------\n"
             + "    NET PROFIT:              RM " + Util::formatNumber(data.netProfit)
-            + "  (Margin: " + Util::formatNumber(margin, 1, true) + "%)\n\n"
+            + "  (Margin: " + (margin > -0.05 ? "+" : "") + Util::formatNumber(margin, 1) + "%)\n\n"
             + "  FLEET & UTILIZATION\n"
             + "    Active Rentals Now:      " + to_string(fleet.inUseCount) + " bike(s) currently on the road\n"
             + "    Fleet Size:              " + to_string(fleet.totalBikes) + " bike(s) across "
