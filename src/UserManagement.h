@@ -6,7 +6,7 @@
 
 class UserManagement {
 public:
-    static void menu(Database& db, int currentUserID);
+    static void menu(Database& db, int currentUserID, std::string* sessionUserName = nullptr);
     static bool editUser(Database& db, int targetUserID, int adminViewerID = 0, std::string* sessionUserName = nullptr);
     static bool addUser(Database& db, bool isAdminAdd = false);
     static std::string getRoleDisplayName(char role);

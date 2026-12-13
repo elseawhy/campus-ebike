@@ -22,21 +22,24 @@ static char selectRoleMenu(const string& title, const string& headerText, int wi
     return static_cast<char>(Util::selectMenu(title, roleItems, width, headerText));
 }
 
-static bool promptRequiredField(const string& prompt, const string& fieldLabel, string& outValue) {
+static bool promptRequiredField(const string& prompt, const string& fieldLabel,
+                                string& outValue, size_t maxLength) {
     while (true) {
         outValue = Util::readLine(prompt);
         if (outValue == "0") return false;
-        if (!outValue.empty()) return true;
-        cout << "[ERROR] " << fieldLabel << " cannot be empty. Please try again.\n";
+        if (outValue.empty()) {
+            cout << "[ERROR] " << fieldLabel << " cannot be empty. Please try again.\n";
+        } else if (outValue.length() > maxLength) {
+            cout << "[ERROR] " << fieldLabel << " must be at most " << maxLength << " characters.\n";
+        } else {
+            return true;
+        }
     }
 }
 
-static bool promptUniqueField(Database& db,
-                              const string& prompt,
-                              const string& fieldLabel,
-                              const char* column,
-                              string& outValue) {
-    while (promptRequiredField(prompt, fieldLabel, outValue)) {
+static bool promptUniqueField(Database& db, const string& prompt, const string& fieldLabel,
+                              const char* column, string& outValue, size_t maxLength) {
+    while (promptRequiredField(prompt, fieldLabel, outValue, maxLength)) {
         bool alreadyUsed = false;
         if (!Util::runQuery(alreadyUsed, "Database query error",
                             Query::recordExists, db, "USER", column, outValue, 0)) {
@@ -88,12 +91,16 @@ static bool deleteUserPrompt(Database& db, int currentUserID, const mysqlpp::Row
         return false;
     }
 
-    Util::printHeader("Delete User Account (ID #" + to_string(targetUserID) + ")", 60, '-');
-    cout << "WARNING: Deleting a user account will deactivate their access.\n\n";
-    string reason = Util::readLine("Enter reason for deletion (or 0 to cancel): ");
-    if (reason.empty() || reason == "0" ||
-        !Util::confirm("Are you sure you want to delete user '" + string(userRow["Name"])
-                       + "' (" + string(userRow["Username"]) + ")? (y/n): ")) {
+    string reason = Util::promptReasonConfirm(
+        "Delete User Account (ID #" + to_string(targetUserID) + ")",
+        "WARNING: Deleting a user account will deactivate their access.",
+        "Enter reason for deletion (or 0 to cancel): ",
+        "Are you sure you want to delete user '" + string(userRow["Name"])
+            + "' (" + string(userRow["Username"]) + ")? (y/n): ",
+        60);
+    if (reason.empty()) return false;
+    if (reason.length() > 255) {
+        Util::showMessage("[ERROR] Deletion reason must be at most 255 characters.");
         return false;
     }
     if (!Util::runQuery("Delete failed", Query::deleteUser, db, targetUserID, reason)) return false;
@@ -109,22 +116,22 @@ bool UserManagement::addUser(Database& db, bool isAdminAdd) {
                                  : "New Account Registration", 55, '=');
 
     string name, email, phone, username;
-    if (!promptRequiredField("Enter Full Name (or 0 to cancel): ", "Full Name", name) ||
-        !promptUniqueField(db, "Enter Email Address (or 0 to cancel): ", "Email address", "Email", email) ||
-        !promptRequiredField("Enter Phone Number (or 0 to cancel): ", "Phone number", phone) ||
-        !promptUniqueField(db, "Enter Desired Username (or 0 to cancel): ", "Username", "Username", username)) {
+    if (!promptRequiredField("Enter Full Name (or 0 to cancel): ", "Full Name", name, 100) ||
+        !promptUniqueField(db, "Enter Email Address (or 0 to cancel): ", "Email address", "Email", email, 100) ||
+        !promptRequiredField("Enter Phone Number (or 0 to cancel): ", "Phone number", phone, 20) ||
+        !promptUniqueField(db, "Enter Desired Username (or 0 to cancel): ", "Username", "Username", username, 20)) {
         return false;
     }
 
     string password = "student123";
     if (roleChar != 'S' && !promptConfirmedPassword(password)) return false;
-    if (!Util::confirm("\nConfirm registration for username '" + username + "' (" + UserManagement::getRoleDisplayName(roleChar) + ")? (y/n): ")) return false;
+    if (!Util::confirm("\nConfirm registration for username '" + username + "' (" + getRoleDisplayName(roleChar) + ")? (y/n): ")) return false;
 
     if (!Util::runQuery("Failed to create user", Query::createUser, db, name, email, username, phone, password, roleChar)) return false;
     Util::showCard("Account Created Successfully!",
         "[SUCCESS] User '" + name + "' registered successfully!\n"
         "Username:     " + username + "\n"
-        "Account Type: " + UserManagement::getRoleDisplayName(roleChar) + "\n"
+        "Account Type: " + getRoleDisplayName(roleChar) + "\n"
         + (roleChar == 'S' ? ("Default Pass: " + password + "\n") : "")
         + "\nCredentials are now active in the system.\n",
         55);
@@ -195,7 +202,7 @@ bool UserManagement::editUser(Database& db, int targetUserID, int adminViewerID,
             if (newRole == '\0' || newRole == currentRole) continue;
             if (targetUserID == adminViewerID && newRole != 'A') {
                 Util::showMessage("[ERROR] You cannot change your own Administrator role.");
-            } else if (Util::runQuery("Role update failed", Query::updateUserField, db, targetUserID, "Role", string(1, newRole))) {
+            } else if (Util::runQuery("Role update failed", Query::updateField<string>, db, "USER", targetUserID, "Role", string(1, newRole))) {
                 Util::showMessage("[SUCCESS] User role updated to " + getRoleDisplayName(newRole) + "!");
                 needsRefresh = hasMutated = true;
             }
@@ -204,20 +211,23 @@ bool UserManagement::editUser(Database& db, int targetUserID, int adminViewerID,
                 Util::showMessage("[ERROR] Institutional email addresses cannot be modified.");
                 continue;
             }
-            struct FieldSpec { const char* label; const char* prompt; const char* column; };
+            struct FieldSpec { const char* label; const char* prompt; const char* column; size_t maxLength; };
             static const FieldSpec specs[] = {
-                { "Name",         "full name",     "Name" },
-                { "Username",     "username",      "Username" },
-                { "Email",        "email address", "Email" },
-                { "Phone Number", "phone number",  "PhoneNumber" }
+                { "Name",         "full name",     "Name",        100 },
+                { "Username",     "username",      "Username",     20 },
+                { "Email",        "email address", "Email",       100 },
+                { "Phone Number", "phone number",  "PhoneNumber",  20 }
             };
             const FieldSpec& spec = specs[choice - 2];
-            string currentValue = string(row[spec.column]);
-
-            Util::printHeader("Change " + string(spec.label) + idSuffix, 55, '-');
-            cout << "Current " << spec.label << ": " << currentValue << "\n\n";
-            string newValue = Util::readLine("Enter new " + string(spec.prompt) + " (or press Enter to cancel): ");
-            if (newValue.empty() || newValue == currentValue) continue;
+            string newValue = Util::promptTextUpdate(
+                "Change " + string(spec.label) + idSuffix,
+                spec.label, string(row[spec.column]),
+                "Enter new " + string(spec.prompt) + " (or press Enter to cancel): ");
+            if (newValue.empty()) continue;
+            if (newValue.length() > spec.maxLength) {
+                Util::showMessage("[ERROR] " + string(spec.label) + " must be at most " + to_string(spec.maxLength) + " characters.");
+                continue;
+            }
 
             Util::runQuery("Update failed", [&]() {
                 if ((choice == 3 || choice == 4) &&
@@ -225,7 +235,7 @@ bool UserManagement::editUser(Database& db, int targetUserID, int adminViewerID,
                     Util::showMessage("[ERROR] The " + string(spec.prompt) + " '" + newValue + "' is already in use.");
                     return;
                 }
-                Query::updateUserField(db, targetUserID, spec.column, newValue);
+                Query::updateField<string>(db, "USER", targetUserID, spec.column, newValue);
                 if (choice == 2 && sessionUserName != nullptr) *sessionUserName = newValue;
                 Util::showMessage("[SUCCESS] " + string(spec.label) + " updated successfully!");
                 needsRefresh = hasMutated = true;
@@ -246,7 +256,7 @@ bool UserManagement::editUser(Database& db, int targetUserID, int adminViewerID,
             string newPassword;
             if (promptConfirmedPassword(newPassword, false, currentPassword) &&
                 Util::runQuery(isAdminView ? "Password reset failed" : "Password change failed",
-                               Query::updateUserField, db, targetUserID, "Password", newPassword)) {
+                               Query::updateUserPassword, db, targetUserID, newPassword)) {
                 Util::showMessage(isAdminView ? ("[SUCCESS] Password for '" + currentUsername + "' has been reset.")
                                               : "[SUCCESS] Password changed successfully!");
             }
@@ -256,35 +266,22 @@ bool UserManagement::editUser(Database& db, int targetUserID, int adminViewerID,
     }
 }
 
-void UserManagement::menu(Database& db, int currentUserID) {
-    mysqlpp::StoreQueryResult result;
-    bool listNeedsRefresh = true;
-
-    while (true) {
-        Util::PageChoice page = Util::paginate(
-            listNeedsRefresh, result,
-            { "MANAGE USERS", "Update", 6, "No users registered in the system. Press [A] to add a user.", true, true },
-            Query::getAllUsers, db);
-        if (page.action == Util::PAGE_CANCEL) return;
-        if (page.action == Util::PAGE_ADD) {
-            if (addUser(db, true)) listNeedsRefresh = true;
-            continue;
-        }
-        if (page.id <= 0 || page.rowIndex < 0) continue;
-        if (page.action == Util::PAGE_DELETE) {
+void UserManagement::menu(Database& db, int currentUserID, string* sessionUserName) {
+    Util::runCrudLoop(
+        { "MANAGE USERS", "Update", 6, "No users registered in the system. Press [A] to add a user.", true, true },
+        [&]() { return Query::getAllUsers(db); },
+        [&]() { return addUser(db, true); },
+        [&](const mysqlpp::StoreQueryResult& result, const Util::PageChoice& page) {
             if (static_cast<int>(result[page.rowIndex]["IsDeleted"]) != 0) {
                 Util::showMessage("[INFO] User #" + to_string(page.id) + " is already deleted.");
-                continue;
+                return false;
             }
             mysqlpp::StoreQueryResult userResult;
-            if (Util::fetchResult(userResult, "[ERROR] User ID #" + to_string(page.id) + " does not exist.",
-                                  Query::getUserDetails, db, page.id, true) &&
-                deleteUserPrompt(db, currentUserID, userResult[0])) {
-                listNeedsRefresh = true;
-            }
-            continue;
-        }
-
-        if (editUser(db, page.id, currentUserID)) listNeedsRefresh = true;
-    }
+            return Util::fetchResult(userResult, "[ERROR] User ID #" + to_string(page.id) + " does not exist.",
+                                     Query::getUserDetails, db, page.id, true) &&
+                   deleteUserPrompt(db, currentUserID, userResult[0]);
+        },
+        [&](const mysqlpp::StoreQueryResult&, const Util::PageChoice& page) {
+            return editUser(db, page.id, currentUserID, (page.id == currentUserID) ? sessionUserName : nullptr);
+        });
 }
