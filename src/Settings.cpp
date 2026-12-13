@@ -24,19 +24,12 @@ bool Settings::load() {
 
         try {
             if (key == "host" && !value.empty()) dbHost = value;
-            else if (key == "port") {
-                int parsedPort = stoi(value);
-                if (parsedPort > 0 && parsedPort <= 65535) dbPort = parsedPort;
-            } else if (key == "database" && !value.empty()) dbName = value;
+            else if (key == "port")      { if (int parsedPort = stoi(value); parsedPort > 0 && parsedPort <= 65535) dbPort = parsedPort; }
+            else if (key == "database" && !value.empty()) dbName = value;
             else if (key == "username" && !value.empty()) dbUser = value;
-            else if (key == "password") dbPass = value;
-            else if (key == "page_size") {
-                int parsedPageSize = stoi(value);
-                if (parsedPageSize >= 1 && parsedPageSize <= 100) pageSize = parsedPageSize;
-            } else if (key == "discount") {
-                double parsedDiscount = stod(value);
-                if (parsedDiscount >= 0.0 && parsedDiscount <= 100.0) discount = parsedDiscount;
-            }
+            else if (key == "password")  dbPass = value;
+            else if (key == "page_size") { if (int parsedPageSize = stoi(value); parsedPageSize >= 1 && parsedPageSize <= 100) pageSize = parsedPageSize; }
+            else if (key == "discount")  { if (double parsedDiscount = stod(value); parsedDiscount >= 0.0 && parsedDiscount <= 100.0) discount = parsedDiscount; }
         } catch (...) {}
     }
     return true;

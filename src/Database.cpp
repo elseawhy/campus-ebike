@@ -21,14 +21,8 @@ bool Database::init() {
              << "No configuration found. Please enter database details\n"
              << "(Press Enter to accept [defaults]):\n\n";
         promptDefault("Database Host", Settings::dbHost);
-        string portInput = Util::trim(Util::readLine("Database Port [" + to_string(Settings::dbPort) + "]: "));
-        if (!portInput.empty()) {
-            try {
-                size_t parsedLength = 0;
-                int parsedPort = stoi(portInput, &parsedLength);
-                if (parsedLength == portInput.size() && parsedPort > 0 && parsedPort <= 65535) Settings::dbPort = parsedPort;
-            } catch (...) {}
-        }
+        int parsedPort = Util::getInput("Database Port [" + to_string(Settings::dbPort) + "]: ");
+        if (parsedPort > 0 && parsedPort <= 65535) Settings::dbPort = parsedPort;
         promptDefault("Database Name", Settings::dbName);
         promptDefault("Database User", Settings::dbUser);
         Settings::dbPass = Util::readPassword("Database Password: ");
@@ -102,7 +96,7 @@ bool Database::init() {
                 StartTime DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 EndTime DATETIME DEFAULT NULL,
                 INDEX index_rental_user_end (UserID, EndTime),
-                INDEX index_rental_end (EndTime),
+                INDEX index_rental_end_start (EndTime, StartTime),
                 INDEX index_rental_bike_start (BikeID, StartTime, RentalID),
                 CONSTRAINT fk_rental_user FOREIGN KEY (UserID) REFERENCES USER (UserID) ON DELETE CASCADE,
                 CONSTRAINT fk_rental_bike FOREIGN KEY (BikeID) REFERENCES BIKE (BikeID) ON DELETE CASCADE
