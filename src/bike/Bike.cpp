@@ -31,9 +31,9 @@ static bool showBlockedBikeState(int bikeID, char state) {
     return true;
 }
 
-static bool disposeBikePrompt(Database& db, int bikeID, const string& headerTitle, const string& warningText) {
-    Util::printHeader(headerTitle, 55, '-');
-    cout << warningText << "\n\n";
+static bool disposeBikePrompt(Database& db, int bikeID) {
+    Util::printHeader("Dispose Bike #" + to_string(bikeID), 55, '-');
+    cout << "WARNING: Disposing a bike will permanently remove it from active service (X).\n\n";
 
     string reason = Util::readLine("Enter reason for disposal (or 0 to cancel): ");
     if (reason.empty() || reason == "0" ||
@@ -44,23 +44,6 @@ static bool disposeBikePrompt(Database& db, int bikeID, const string& headerTitl
     if (!Util::runQuery("Disposal failed", Query::deleteBike, db, bikeID, reason)) return false;
     Util::showMessage("[SUCCESS] Bike #" + to_string(bikeID) + " permanently removed from active service (X).");
     return true;
-}
-
-BikeManagement::SelectedBike BikeManagement::selectBike(Database& db, int locationID, char state,
-                                                        const string& header, const string& emptyMessage) {
-    bool includeRate = (state == 'A');
-    mysqlpp::StoreQueryResult result;
-    Util::PageChoice page = Util::paginate(
-        result, { header, "Select Bike", includeRate ? 3 : 2,
-                  emptyMessage.empty() ? "No available bikes currently at this location." : emptyMessage },
-        Query::getBikes, db, locationID, state, false);
-    if (page.id <= 0 || page.rowIndex < 0) return {};
-
-    return {
-        page.id,
-        string(result[page.rowIndex]["Model Name"]),
-        includeRate ? static_cast<double>(result[page.rowIndex]["RawHourlyRate"]) : 0.0
-    };
 }
 
 void BikeManagement::menu() {
@@ -106,11 +89,14 @@ void BikeManagement::menu() {
             default: continue;
         }
 
+        mysqlpp::StoreQueryResult result;
+        bool listNeedsRefresh = true;
+
         while (true) {
-            mysqlpp::StoreQueryResult result;
             Util::PageChoice page = Util::paginate(
-                result, { "MANAGE BIKES", "Update", 4, "No bikes in the system. Press [A] to add bikes.", true, isAdmin },
-                Query::getBikes, db, 0, '\0', isAdmin);
+                listNeedsRefresh, result,
+                { "MANAGE BIKES", "Update", 4, "No bikes in the system. Press [A] to add bikes.", true, isAdmin },
+                Query::getAllBikes, db, isAdmin);
             if (page.action == Util::PAGE_CANCEL) break;
             if (page.action == Util::PAGE_ADD) {
                 string locationName;
@@ -122,7 +108,7 @@ void BikeManagement::menu() {
                 mysqlpp::StoreQueryResult modelResult;
                 Util::PageChoice modelPage = Util::paginate(
                     modelResult, { "Add Bike(s) - Select Model", "Select Model", 4, "No bike models currently in the system." },
-                    Query::getModelsWithRates, db, 0);
+                    Query::getModelsWithRates, db);
                 if (modelPage.id <= 0 || modelPage.rowIndex < 0) continue;
                 string modelName = string(modelResult[modelPage.rowIndex]["Model Name"]);
                 int modelID = modelPage.id;
@@ -131,7 +117,7 @@ void BikeManagement::menu() {
                 cout << "Location        : " << locationName << "\n"
                      << "Model           : " << modelName << " (ID #" << modelID << ")\n"
                      << "Available Slots : " << availableSlots << " bike(s)\n";
-                Util::printDivider(60, '-');
+                Util::printDivider();
 
                 int quantity = Util::getInput("Enter amount of bikes to add (1 - " + to_string(availableSlots) + ", or 0 to cancel): ");
                 if (quantity <= 0) continue;
@@ -153,6 +139,7 @@ void BikeManagement::menu() {
                             ? ("New Bike ID  : #" + to_string(firstID) + "\n")
                             : ("New Bike IDs : #" + to_string(firstID) + " to #" + to_string(firstID + quantity - 1) + "\n"))
                         + "Initial State: Available (A)\n");
+                    listNeedsRefresh = true;
                 }
                 continue;
             }
@@ -160,9 +147,8 @@ void BikeManagement::menu() {
             if (page.action == Util::PAGE_DELETE) {
                 char state = result[page.rowIndex]["RawState"].at(0);
                 if (state == 'X') Util::showMessage("[INFO] Bike #" + to_string(page.id) + " is already disposed (X).");
-                else if (!showBlockedBikeState(page.id, state)) {
-                    disposeBikePrompt(db, page.id, "Delete Bike: #" + to_string(page.id),
-                                      "WARNING: Deleting a bike will permanently remove it from active service (X).");
+                else if (!showBlockedBikeState(page.id, state) && disposeBikePrompt(db, page.id)) {
+                    listNeedsRefresh = true;
                 }
                 continue;
             }
@@ -179,7 +165,6 @@ void BikeManagement::menu() {
 
                 const mysqlpp::Row& row = bikeResult[0];
                 string modelName = string(row["ModelName"]);
-                int currentLocationID = static_cast<int>(row["LocationID"]);
                 char currentState = row["State"].at(0);
 
                 if (currentState == 'X') {
@@ -226,10 +211,11 @@ void BikeManagement::menu() {
                             Util::runQuery("Recovery failed", Query::recoverBike, db, selectedID, stationID, recoveredState)) {
                             Util::showMessage("[SUCCESS] Bike #" + to_string(selectedID) + " recovered to " + stationName
                                               + " (" + getStateDisplayName(recoveredState) + ")!");
+                            listNeedsRefresh = true;
                             break;
                         }
-                    } else if (stolenAction == 2 && disposeBikePrompt(db, selectedID, "Dispose Stolen Bike #" + to_string(selectedID),
-                                                                      "WARNING: Permanently disposing this bike moves it to Disposed (X).")) {
+                    } else if (stolenAction == 2 && disposeBikePrompt(db, selectedID)) {
+                        listNeedsRefresh = true;
                         break;
                     }
                     continue;
@@ -254,10 +240,10 @@ void BikeManagement::menu() {
                     string newLocationName;
                     int newLocationID = selectLocation(
                         db, newLocationName, "Relocate Bike #" + to_string(selectedID), true);
-                    if (newLocationID > 0 && newLocationID != currentLocationID &&
-                        Util::runQuery("Location update failed", Query::updateField<int>, db, "BIKE", "BikeID", selectedID, "LocationID", newLocationID)) {
+                    if (newLocationID > 0 && newLocationID != static_cast<int>(row["LocationID"]) &&
+                        Util::runQuery("Location update failed", Query::updateField<int>, db, "BIKE", selectedID, "LocationID", newLocationID)) {
                         Util::showMessage("[SUCCESS] Bike #" + to_string(selectedID) + " relocated to " + newLocationName + "!");
-                        needsRefresh = true;
+                        needsRefresh = listNeedsRefresh = true;
                     }
                 } else if (action == 2) {
                     const Util::MenuItem stateItems[] = {
@@ -270,11 +256,12 @@ void BikeManagement::menu() {
                         Util::runQuery("State update failed", Query::updateBikeState, db, selectedID, newState)) {
                         Util::showMessage("[SUCCESS] Bike #" + to_string(selectedID)
                             + (newState == 'S' ? " marked as Stolen (S)." : (" state updated to " + getStateDisplayName(newState) + "!")));
+                        listNeedsRefresh = true;
                         if (newState == 'S') break;
                         needsRefresh = true;
                     }
-                } else if (action == 3 && disposeBikePrompt(db, selectedID, "Delete Bike: #" + to_string(selectedID),
-                                                            "WARNING: Deleting a bike will remove it from active service.")) {
+                } else if (action == 3 && disposeBikePrompt(db, selectedID)) {
+                    listNeedsRefresh = true;
                     break;
                 }
             }
