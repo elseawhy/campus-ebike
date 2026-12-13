@@ -7,6 +7,8 @@
 
 class Util {
 public:
+    struct ExitSignal {};
+
     struct MenuItem {
         std::string label;
         int action;
@@ -31,13 +33,35 @@ public:
         int rowIndex = -1;
     };
 
-    template <typename ValueType = int>
-    static ValueType getInput(const std::string& prompt);
+    static bool parseNumber(const std::string& text, int& outValue);
+    static bool parseNumber(const std::string& text, double& outValue);
+
+    template <typename ValueType>
+    static bool promptNumber(const std::string& prompt, ValueType& outValue,
+                             ValueType minValue, ValueType maxValue,
+                             const std::string& rangeError, bool allowZero = false) {
+        std::string rawInput = readLine(prompt);
+        if (rawInput.empty()) return false;
+        ValueType parsed{};
+        if (!parseNumber(rawInput, parsed)) {
+            showMessage("[ERROR] Invalid number. " + rangeError);
+            return false;
+        }
+        if (allowZero ? (rawInput[0] == '-' || parsed < ValueType{0}) : (parsed == ValueType{0})) return false;
+        if (parsed < minValue || parsed > maxValue) {
+            showMessage("[ERROR] " + rangeError);
+            return false;
+        }
+        outValue = parsed;
+        return true;
+    }
 
     static std::string readLine(const std::string& prompt = "", bool shouldTrim = true);
     static std::string readPassword(const std::string& prompt);
     static std::string trim(const std::string& text);
-    static std::string padRight(std::string text, int width);
+    static std::string pad(std::string text, int width, bool alignRight = false);
+    static std::string truncateUtf8(const std::string& text, size_t maxChars);
+    static size_t utf8Length(const std::string& text);
 
     template <size_t OptionCount>
     static int selectMenu(const std::string& title, const MenuItem (&items)[OptionCount],
@@ -60,14 +84,15 @@ public:
     static void printDivider(int width = 60);
     static void printHeader(const std::string& title, int width = 60, char fillChar = '=');
     static std::string formatNumber(double value, int decimals = 2);
+    static double roundTwoDecimals(double value);
     static std::string formatTablePreview(const mysqlpp::StoreQueryResult& result, int displayColumns,
                                           int& minWidth, const char* itemWord = "item");
     static std::string promptTextUpdate(const std::string& header, const std::string& currentLabel,
                                         const std::string& currentValue, const std::string& prompt,
-                                        bool allowZeroCancel = false);
+                                        bool allowZeroCancel = false, size_t maxLength = 0, char fillChar = '-');
     static std::string promptReasonConfirm(const std::string& header, const std::string& warning,
                                            const std::string& reasonPrompt, const std::string& confirmPrompt,
-                                           int width = 55);
+                                           int width = 55, size_t maxLength = 255);
     static void clearPageState(const std::string& title = "");
     static PageChoice paginate(const mysqlpp::StoreQueryResult& result, const PageConfig& config);
 
@@ -76,17 +101,33 @@ public:
         try {
             std::forward<Func>(func)(std::forward<Args>(args)...);
             return true;
+        } catch (const mysqlpp::BadQuery& exception) {
+            showQueryError(errorContext, exception.what(), exception.errnum());
+            return false;
         } catch (const mysqlpp::Exception& exception) {
-            if (!errorContext.empty()) showMessage("[ERROR] " + errorContext + ": " + exception.what(), true);
+            showQueryError(errorContext, exception.what(), 0);
             return false;
         }
     }
 
     template <typename ResultType, typename Func, typename... Args>
     static bool runQuery(ResultType& outResult, const std::string& errorContext, Func&& func, Args&&... args) {
-        return runQuery(errorContext, [&]() {
+        try {
             outResult = std::forward<Func>(func)(std::forward<Args>(args)...);
-        });
+            return true;
+        } catch (const mysqlpp::BadQuery& exception) {
+            showQueryError(errorContext, exception.what(), exception.errnum());
+            return false;
+        } catch (const mysqlpp::Exception& exception) {
+            showQueryError(errorContext, exception.what(), 0);
+            return false;
+        }
+    }
+
+    template <typename Func, typename DbType>
+    static bool verifySession(Func&& checkFunc, DbType& db, int userID, char requiredRole = '\0') {
+        bool valid = false;
+        return runQuery(valid, "Failed to verify session", std::forward<Func>(checkFunc), db, userID, requiredRole) && valid;
     }
 
     template <typename Func, typename... Args>
@@ -123,31 +164,12 @@ public:
         return paginate(needsRefresh, outResult, config, std::forward<Func>(queryFunc), std::forward<Args>(args)...);
     }
 
-    template <typename QueryFunc, typename AddFunc, typename DeleteFunc, typename SelectFunc>
-    static void runCrudLoop(const PageConfig& config, QueryFunc&& queryFunc,
-                            AddFunc&& onAdd, DeleteFunc&& onDelete, SelectFunc&& onSelect) {
-        mysqlpp::StoreQueryResult result;
-        bool needsRefresh = true;
-        while (true) {
-            PageChoice page = paginate(needsRefresh, result, config, queryFunc);
-            if (page.action == PAGE_CANCEL) return;
-            if (page.action == PAGE_ADD) {
-                if (onAdd()) needsRefresh = true;
-                continue;
-            }
-            if (page.id <= 0 || page.rowIndex < 0) continue;
-            if ((page.action == PAGE_DELETE) ? onDelete(result, page) : onSelect(result, page)) needsRefresh = true;
-        }
-    }
-
 private:
     Util() = delete;
 
+    static void showQueryError(const std::string& errorContext, const char* message, int errorNumber);
     static int selectMenuItems(const std::string& title, const MenuItem items[], int itemCount,
                                int width, const std::string& headerText, bool horizontal);
 };
-
-template <> int Util::getInput<int>(const std::string& prompt);
-template <> double Util::getInput<double>(const std::string& prompt);
 
 #endif // UTIL_H
