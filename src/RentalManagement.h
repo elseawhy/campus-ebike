@@ -9,7 +9,7 @@ public:
     RentalManagement(Database& db, int userID, char role)
         : db(db), currentUserID(userID), currentRole(role) {}
 
-    void handleRental(bool hasActiveRental, mysqlpp::StoreQueryResult& activeResult);
+    void handleRental(bool hasActiveRental);
     void viewRentals(bool manageAll = false);
 
     struct RentalCost {

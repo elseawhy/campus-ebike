@@ -47,7 +47,7 @@ void UI::run(Database& db) {
                         if (username.empty() || username == "0") break;
 
                         string password = Util::readPassword("Enter Password (or 0 to cancel): ");
-                        if (password == "0") break;
+                        if (password.empty() || password == "0") break;
                         Util::printDivider(50);
 
                         mysqlpp::StoreQueryResult result;
@@ -86,7 +86,6 @@ void UI::run(Database& db) {
         bool isAdmin = (currentRole == 'A');
         bool isStaffOrAdmin = (currentRole == 'E' || isAdmin);
         int activeBikeID = 0;
-        mysqlpp::StoreQueryResult activeRentalResult;
 
         string greetingLine = "  Logged in as: " + currentUserName;
         if (greetingLine.length() > 51) greetingLine = greetingLine.substr(0, 48) + "...";
@@ -94,7 +93,8 @@ void UI::run(Database& db) {
                     + Util::padRight("  Role:         " + UserManagement::getRoleDisplayName(currentRole), 53) + " _ \\<,_\n"
                     + string(52, '-') + " (_)/ (_) --\n";
         if (isStaffOrAdmin) {
-            BikeDashboardStats bikeStats = Query::getBikeDashboardStats(db, isAdmin, currentUserID);
+            BikeDashboardStats bikeStats;
+            Util::runQuery(bikeStats, "Failed to load dashboard stats", Query::getBikeDashboardStats, db, isAdmin, currentUserID, !isAdmin);
             activeBikeID = bikeStats.activeRentalBikeID;
             if (isAdmin) {
                 info += " [ACTIVE RENTALS] " + to_string(bikeStats.inUseCount) + " active rental(s) on campus right now\n"
@@ -115,6 +115,7 @@ void UI::run(Database& db) {
                       + "% operational)\n";
             }
         } else {
+            mysqlpp::StoreQueryResult activeRentalResult;
             Util::runQuery(activeRentalResult, "", Query::getActiveRentalForUser, db, currentUserID);
             if (!activeRentalResult.empty()) {
                 const mysqlpp::Row& rental = activeRentalResult[0];
@@ -126,7 +127,8 @@ void UI::run(Database& db) {
                       + Util::formatNumber(RentalManagement::calculateCost(
                             elapsedSeconds, static_cast<double>(rental["HourlyRate"]), currentRole).totalPayable) + "\n";
             } else {
-                UserRentalSummary userStats = Query::getUserRentalSummary(db, currentUserID);
+                UserRentalSummary userStats;
+                Util::runQuery(userStats, "Failed to load rental summary", Query::getUserRentalSummary, db, currentUserID);
                 info += " [MY STATS]   Total Rides : " + to_string(userStats.totalCompletedRides) + " trip(s) completed\n";
                 if (userStats.hasLastRide) {
                     RentalManagement::RentalCost lastCost = RentalManagement::calculateCost(
@@ -156,14 +158,15 @@ void UI::run(Database& db) {
 
         switch (Util::selectMenu("Campus E-Bike Rental System", items, 64, info)) {
             case 1: UserManagement::editUser(db, currentUserID, 0, &currentUserName); break;
-            case 2: RentalManagement(db, currentUserID, currentRole).handleRental(activeBikeID > 0, activeRentalResult); break;
+            case 2: RentalManagement(db, currentUserID, currentRole).handleRental(activeBikeID > 0); break;
             case 3: RentalManagement(db, currentUserID, currentRole).viewRentals(); break;
             case 4: BikeManagement(db, currentUserID, currentRole).menu(); break;
-            case 5: UserManagement::menu(db, currentUserID); break;
+            case 5: UserManagement::menu(db, currentUserID, &currentUserName); break;
             case 6: RentalManagement(db, currentUserID, currentRole).viewRentals(true); break;
             case 7: Report::viewDashboard(db); break;
             case 8: Settings::manageSettings(); break;
             case 9:
+                Util::clearPageState();
                 currentUserID = -1;
                 currentRole = '\0';
                 currentUserName.clear();
