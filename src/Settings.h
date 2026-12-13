@@ -15,6 +15,7 @@ public:
     // Application settings
     inline static int pageSize = 10;
     inline static double discount = 40.0;
+    inline static int stolenHours = 6;
 
     static double applyDiscount(double amount, char role) {
         return (role == 'S') ? (amount * (1.0 - (discount / 100.0))) : amount;

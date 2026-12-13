@@ -7,6 +7,20 @@ using namespace std;
 
 static constexpr const char* SETTINGS_FILE = "settings.ini";
 
+static void parseIntBounded(const string& value, int& target, int minValue, int maxValue) {
+    size_t parsedLength = 0;
+    int parsed = stoi(value, &parsedLength);
+    if (parsedLength == value.size() && parsed >= minValue && parsed <= maxValue) target = parsed;
+}
+
+static void parseDoubleBounded(const string& value, double& target, double minValue, double maxValue) {
+    size_t parsedLength = 0;
+    double parsed = stod(value, &parsedLength);
+    if (parsedLength == value.size() && (parsed - parsed) == 0.0 && parsed >= minValue && parsed <= maxValue) {
+        target = parsed;
+    }
+}
+
 bool Settings::load() {
     ifstream file(SETTINGS_FILE);
     if (!file.is_open()) return false;
@@ -24,12 +38,13 @@ bool Settings::load() {
 
         try {
             if (key == "host" && !value.empty()) dbHost = value;
-            else if (key == "port")      { if (int parsedPort = stoi(value); parsedPort > 0 && parsedPort <= 65535) dbPort = parsedPort; }
+            else if (key == "port")         parseIntBounded(value, dbPort, 1, 65535);
             else if (key == "database" && !value.empty()) dbName = value;
             else if (key == "username" && !value.empty()) dbUser = value;
-            else if (key == "password")  dbPass = value;
-            else if (key == "page_size") { if (int parsedPageSize = stoi(value); parsedPageSize >= 1 && parsedPageSize <= 100) pageSize = parsedPageSize; }
-            else if (key == "discount")  { if (double parsedDiscount = stod(value); parsedDiscount >= 0.0 && parsedDiscount <= 100.0) discount = parsedDiscount; }
+            else if (key == "password")     dbPass = value;
+            else if (key == "page_size")    parseIntBounded(value, pageSize, 1, 100);
+            else if (key == "discount")     parseDoubleBounded(value, discount, 0.0, 100.0);
+            else if (key == "stolen_hours") parseIntBounded(value, stolenHours, 1, 168);
         } catch (...) {}
     }
     return true;
@@ -50,8 +65,11 @@ bool Settings::save() {
             << "# Number of items per page in tabular listings\n"
             << "page_size = " << pageSize << "\n"
             << "# Student rental discount percentage (0.0 to 100.0)\n"
-            << "discount = " << discount << "\n";
-    return true;
+            << "discount = " << discount << "\n"
+            << "# Minimum active rental hours before a bike can be marked stolen (1 to 168)\n"
+            << "stolen_hours = " << stolenHours << "\n";
+    outFile.flush();
+    return static_cast<bool>(outFile);
 }
 
 static void saveAndNotify(const string& successMessage) {
@@ -60,10 +78,10 @@ static void saveAndNotify(const string& successMessage) {
 }
 
 static void editDbText(const string& label, string& field) {
-    Util::printHeader("Change " + label, 55, '-');
-    cout << "Current " << label << ": " << field << "\n\n";
-    string newValue = Util::readLine("Enter new " + label + " (or press Enter to cancel): ");
-    if (newValue.empty() || newValue == field) return;
+    string newValue = Util::promptTextUpdate(
+        "Change " + label, label, field,
+        "Enter new " + label + " (or press Enter to cancel): ");
+    if (newValue.empty()) return;
     field = newValue;
     saveAndNotify("[SUCCESS] " + label + " updated! (Restart required to apply)");
 }
@@ -77,7 +95,7 @@ static void editNumericSetting(const string& label, ValueType& field, ValueType 
     cout << "Current " << label << ": " << field << unit << "\n\n";
     ValueType newValue = Util::getInput<ValueType>(
         "Enter new " + label + " (" + minText + "-" + maxText + ", or " + (minValue == 0 ? "negative" : "0") + " to cancel): ");
-    if (newValue < minValue || newValue == field) return;
+    if (!(newValue >= minValue) || newValue == field) return;
     if (newValue > maxValue) {
         Util::showMessage("[ERROR] " + label + " must be between " + minText + unit + " and " + maxText + unit + ".");
     } else {
@@ -98,6 +116,7 @@ void Settings::manageSettings() {
             "Database Password:    " + passwordDisplay,
             "Page Size:            " + to_string(pageSize),
             "Student Discount (%): " + Util::formatNumber(discount, -1) + "%",
+            "Stolen Threshold (hr): " + to_string(stolenHours) + " hr(s)",
             "Return to Main Menu"
         };
 
@@ -119,7 +138,8 @@ void Settings::manageSettings() {
             }
             case 6: editNumericSetting("Page Size", pageSize, 1, 100, false); break;
             case 7: editNumericSetting("Student Discount", discount, 0.0, 100.0, false, "%"); break;
-            case 8: return;
+            case 8: editNumericSetting("Stolen Threshold", stolenHours, 1, 168, false, " hr(s)"); break;
+            case 9: return;
         }
     }
 }

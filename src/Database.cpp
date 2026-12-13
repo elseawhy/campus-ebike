@@ -13,8 +13,10 @@ static void promptDefault(const string& label, string& target) {
 
 bool Database::init() {
     bool isFirstSetup = false;
+    bool shouldSaveSettings = false;
     if (!Settings::load()) {
         isFirstSetup = true;
+        shouldSaveSettings = true;
         cout << "=====================================================\n"
              << "       CAMPUS E-BIKE SYSTEM - FIRST BOOT SETUP       \n"
              << "=====================================================\n"
@@ -27,14 +29,11 @@ bool Database::init() {
         promptDefault("Database User", Settings::dbUser);
         Settings::dbPass = Util::readPassword("Database Password: ");
         cout << "=====================================================\n\n";
-        if (!Settings::save()) {
-            cerr << "[ERROR] Could not save settings.ini to disk.\n";
-            return false;
-        }
     }
 
     try {
         cout << "Connecting to MariaDB server at " << Settings::dbHost << ":" << Settings::dbPort << "...\n";
+        conn.set_option(new mysqlpp::SetCharsetNameOption("utf8mb4"));
         conn.connect("", Settings::dbHost.c_str(), Settings::dbUser.c_str(), Settings::dbPass.c_str(),
                      static_cast<unsigned int>(Settings::dbPort));
 
@@ -116,6 +115,11 @@ bool Database::init() {
             ))"
         };
         for (const char* schema : tableSchemas) execute(string(schema) + " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
+
+        if (shouldSaveSettings && !Settings::save()) {
+            cerr << "[ERROR] Could not save settings.ini to disk.\n";
+            return false;
+        }
 
         if (store("SELECT 1 FROM USER LIMIT 1;").empty()) {
             isFirstSetup = true;
