@@ -23,33 +23,54 @@ static string formatStatusRow(const string& prefix,
          + Util::padRight(rightLabel, 13) + padLeft(to_string(rightCount), 4) + "\n";
 }
 
+static string formatTimestamp() {
+    time_t now = time(nullptr);
+    tm localTime{};
+#ifdef _WIN32
+    if (localtime_s(&localTime, &now) != 0) return "N/A";
+#else
+    if (localtime_r(&now, &localTime) == nullptr) return "N/A";
+#endif
+    char timeBuffer[32];
+    return strftime(timeBuffer, sizeof(timeBuffer), "%Y-%m-%d %H:%M:%S", &localTime) ? string(timeBuffer) : "N/A";
+}
+
 void Report::viewDashboard(Database& db) {
     ReportPeriod currentPeriod = ReportPeriod::ALL_TIME;
-    BikeDashboardStats fleet = Query::getBikeDashboardStats(db, true);
 
     while (true) {
-        ReportData data = Query::generateReport(db, currentPeriod);
+        BikeDashboardStats fleet;
+        ReportData data;
+        if (!Util::runQuery(fleet, "Failed to load fleet stats", Query::getBikeDashboardStats, db, true, 0, false) ||
+            !Util::runQuery(data, "Failed to generate report", Query::generateReport, db, currentPeriod)) {
+            return;
+        }
 
-        time_t now = time(nullptr);
-        char timeBuffer[32];
-        strftime(timeBuffer, sizeof(timeBuffer), "%Y-%m-%d %H:%M:%S", localtime(&now));
+        string marginText = "N/A";
+        if (data.grossRevenue > 0.0001) {
+            double margin = (data.netProfit / data.grossRevenue) * 100.0;
+            marginText = (margin >= 0.05 ? "+" : "") + Util::formatNumber(margin, 1) + "%";
+        }
+        string netProfitText = (data.netProfit < -0.005 ? "-RM " : "RM ")
+                             + Util::formatNumber(data.netProfit < 0.0 ? -data.netProfit : data.netProfit);
 
-        double margin = (data.grossRevenue > 0.0001) ? ((data.netProfit / data.grossRevenue) * 100.0) : 0.0;
         string popularSection = "    (No completed rentals recorded in this period)\n";
         if (data.popularModelCount > 0) {
             popularSection = "    #  " + Util::padRight("Model", 24)
                            + padLeft("Trips", 6) + "   " + padLeft("Revenue", 10) + "\n";
-            for (int i = 0; i < data.popularModelCount; ++i) {
-                popularSection += "    " + to_string(i + 1) + ". "
-                                + Util::padRight(data.popularModels[i].modelName, 24)
-                                + padLeft(to_string(data.popularModels[i].trips), 6)
-                                + "   RM " + padLeft(Util::formatNumber(data.popularModels[i].revenue), 7) + "\n";
+            for (int index = 0; index < data.popularModelCount; ++index) {
+                string modelName = data.popularModels[index].modelName;
+                if (modelName.length() > 23) modelName = modelName.substr(0, 20) + "...";
+                popularSection += "    " + to_string(index + 1) + ". "
+                                + Util::padRight(modelName, 24)
+                                + padLeft(to_string(data.popularModels[index].trips), 6)
+                                + "   RM " + padLeft(Util::formatNumber(data.popularModels[index].revenue), 7) + "\n";
             }
         }
 
         string statusIndent(29, ' ');
         string reportInfo =
-            "  Period: [" + data.periodLabel + "] | Generated: " + string(timeBuffer) + "\n"
+            "  Period: [" + data.periodLabel + "] | Generated: " + formatTimestamp() + "\n"
             + string(82, '-') + "\n"
             + "  FINANCIAL SUMMARY\n"
             + "    Gross Rental Revenue:    RM " + Util::formatNumber(data.grossRevenue)
@@ -59,8 +80,7 @@ void Report::viewDashboard(Database& db) {
             + "  (" + to_string(data.completedRepairs) + " completed repair(s)"
             + (data.ongoingRepairs > 0 ? (", " + to_string(data.ongoingRepairs) + " ongoing") : "") + ")\n"
             + "    --------------------------------------------------------------------\n"
-            + "    NET PROFIT:              RM " + Util::formatNumber(data.netProfit)
-            + "  (Margin: " + (margin > -0.05 ? "+" : "") + Util::formatNumber(margin, 1) + "%)\n\n"
+            + "    NET PROFIT:              " + netProfitText + "  (Margin: " + marginText + ")\n\n"
             + "  FLEET & UTILIZATION\n"
             + "    Active Rentals Now:      " + to_string(fleet.inUseCount) + " bike(s) currently on the road\n"
             + "    Fleet Size:              " + to_string(fleet.totalBikes) + " bike(s) across "
