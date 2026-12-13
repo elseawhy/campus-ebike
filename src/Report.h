@@ -5,7 +5,7 @@
 
 class Report {
 public:
-    static void viewDashboard(Database& db);
+    static void viewDashboard(Database& db, int currentUserID);
 
 private:
     Report() = delete;

@@ -10,7 +10,23 @@
 
 using namespace std;
 
+static void showDeactivatedCard(const string& reason, const string& date) {
+    Util::showCard("Account Deactivated",
+        "[ERROR] This account has been deactivated.\n"
+        "Reason : " + (reason.empty() ? "No reason provided" : reason) + "\n"
+        "Date   : " + date + "\n\n",
+        55);
+}
+
+static void resetSession(int& currentUserID, char& currentRole, string& currentUserName) {
+    Util::clearPageState();
+    currentUserID = -1;
+    currentRole = '\0';
+    currentUserName.clear();
+}
+
 void UI::run(Database& db) {
+    try {
     int currentUserID = -1;
     char currentRole = '\0'; // 'S', 'N', 'E', 'A'
     string currentUserName;
@@ -32,8 +48,8 @@ void UI::run(Database& db) {
                 case 1:
                     for (int attempts = 0; attempts < 3; ++attempts) {
                         Util::printHeader("User Login", 50, '-');
-                        cout << "Demo Accounts (Username / Password):\n"
-                             << "  Admin       : admin   / admin123\n"
+                        cout << "Default Admin (Fresh DB): admin / admin123\n"
+                             << "Demo Accounts (if seeded):\n"
                              << "  Staff       : staff   / staff123\n"
                              << "  Student     : nurul11 / student123\n"
                              << "  Non-Student : john    / user123\n";
@@ -56,11 +72,9 @@ void UI::run(Database& db) {
                         if (!result.empty()) {
                             const mysqlpp::Row& row = result[0];
                             if (!row["DeletionDate"].is_null()) {
-                                Util::showCard("Account Deactivated",
-                                    "[ERROR] This account has been deactivated.\n"
-                                    "Reason : " + (row["DeletionReason"].is_null() ? "No reason provided" : string(row["DeletionReason"])) + "\n"
-                                    "Date   : " + string(row["DeletionDate"]) + "\n\n",
-                                    55);
+                                showDeactivatedCard(
+                                    row["DeletionReason"].is_null() ? "" : string(row["DeletionReason"]),
+                                    string(row["DeletionDate"]));
                                 break;
                             }
 
@@ -83,64 +97,93 @@ void UI::run(Database& db) {
             continue;
         }
 
+        mysqlpp::StoreQueryResult sessionResult;
+        if (!Util::runQuery(sessionResult, "Failed to verify session", Query::getSessionUser, db, currentUserID)) {
+            resetSession(currentUserID, currentRole, currentUserName);
+            continue;
+        }
+        if (sessionResult.empty() || !sessionResult[0]["DeletionDate"].is_null()) {
+            if (!sessionResult.empty()) {
+                showDeactivatedCard(string(sessionResult[0]["DeletionReason"]), string(sessionResult[0]["DeletionDate"]));
+            } else {
+                Util::showMessage("[ERROR] Your account no longer exists. Logging out.");
+            }
+            resetSession(currentUserID, currentRole, currentUserName);
+            continue;
+        }
+        char updatedRole = sessionResult[0]["Role"].at(0);
+        if (currentRole != '\0' && updatedRole != currentRole) {
+            Util::showMessage("[NOTICE] Your account role was updated to "
+                + UserManagement::getRoleDisplayName(updatedRole) + ".");
+        }
+        currentUserName = string(sessionResult[0]["Name"]);
+        currentRole = updatedRole;
+
         bool isAdmin = (currentRole == 'A');
         bool isStaffOrAdmin = (currentRole == 'E' || isAdmin);
         int activeBikeID = 0;
 
-        string greetingLine = "  Logged in as: " + currentUserName;
-        if (greetingLine.length() > 51) greetingLine = greetingLine.substr(0, 48) + "...";
-        string info = Util::padRight(greetingLine, 53) + "   __o\n"
-                    + Util::padRight("  Role:         " + UserManagement::getRoleDisplayName(currentRole), 53) + " _ \\<,_\n"
+        string info = Util::pad("  Logged in as: " + Util::truncateUtf8(currentUserName, 35), 53) + "   __o\n"
+                    + Util::pad("  Role:         " + UserManagement::getRoleDisplayName(currentRole), 53) + " _ \\<,_\n"
                     + string(52, '-') + " (_)/ (_) --\n";
         if (isStaffOrAdmin) {
             BikeDashboardStats bikeStats;
-            Util::runQuery(bikeStats, "Failed to load dashboard stats", Query::getBikeDashboardStats, db, isAdmin, currentUserID, !isAdmin);
-            activeBikeID = bikeStats.activeRentalBikeID;
-            if (isAdmin) {
-                info += " [ACTIVE RENTALS] " + to_string(bikeStats.inUseCount) + " active rental(s) on campus right now\n"
-                      + " [FLEET HEALTH]   " + to_string(bikeStats.availableCount) + " Available | "
-                      + to_string(bikeStats.lowBatteryCount + bikeStats.chargingCount + bikeStats.damagedCount + bikeStats.repairCount)
-                      + " Need Attention | " + to_string(bikeStats.totalBikes) + " Total\n"
-                      + " [USER BASE]      " + to_string(bikeStats.activeUsers) + " registered account(s)\n";
+            if (!Util::runQuery(bikeStats, "Failed to load dashboard stats", Query::getBikeDashboardStats, db, isAdmin, currentUserID, !isAdmin, false, true)) {
+                info += " [DASHBOARD]    Unable to load fleet stats right now.\n";
             } else {
-                info += " [WORK QUEUE]   " + to_string(bikeStats.lowBatteryCount) + " bike(s) need charging | "
-                      + to_string(bikeStats.damagedCount) + " damaged bike(s)\n"
-                      + (bikeStats.activeRepairBikeID > 0
-                          ? (" [MY TICKET]    Ongoing Repair: Bike #" + to_string(bikeStats.activeRepairBikeID)
-                             + " (" + bikeStats.activeRepairModel + ")\n")
-                          : " [MY TICKET]    No active repair ticket assigned\n")
-                      + " [FLEET STATUS] " + to_string(bikeStats.availableCount) + " / " + to_string(bikeStats.totalBikes)
-                      + " bikes available ("
-                      + to_string(bikeStats.totalBikes > 0 ? ((bikeStats.availableCount + bikeStats.inUseCount) * 100 / bikeStats.totalBikes) : 0)
-                      + "% operational)\n";
+                activeBikeID = bikeStats.activeRentalBikeID;
+                if (isAdmin) {
+                    info += " [ACTIVE RENTALS] " + to_string(bikeStats.inUseCount) + " active rental(s) on campus right now\n"
+                          + " [FLEET HEALTH]   " + to_string(bikeStats.availableCount) + " Available | "
+                          + to_string(bikeStats.lowBatteryCount + bikeStats.chargingCount + bikeStats.damagedCount + bikeStats.repairCount)
+                          + " Need Attention | " + to_string(bikeStats.totalBikes) + " Total\n"
+                          + " [USER BASE]      " + to_string(bikeStats.activeUsers) + " registered account(s)\n";
+                } else {
+                    int operationalPercent = bikeStats.totalBikes > 0
+                        ? static_cast<int>(((bikeStats.availableCount + bikeStats.inUseCount) * 100.0) / bikeStats.totalBikes + 0.5)
+                        : 0;
+                    info += " [WORK QUEUE]   " + to_string(bikeStats.lowBatteryCount) + " bike(s) need charging | "
+                          + to_string(bikeStats.damagedCount) + " damaged bike(s)\n"
+                          + (bikeStats.activeRepairBikeID > 0
+                              ? (" [MY TICKET]    Ongoing Repair: Bike #" + to_string(bikeStats.activeRepairBikeID)
+                                 + " (" + bikeStats.activeRepairModel + ")\n")
+                              : " [MY TICKET]    No active repair ticket assigned\n")
+                          + " [FLEET STATUS] " + to_string(bikeStats.availableCount) + " / " + to_string(bikeStats.totalBikes)
+                          + " bikes available (" + to_string(operationalPercent) + "% operational)\n";
+                }
             }
         } else {
             mysqlpp::StoreQueryResult activeRentalResult;
-            Util::runQuery(activeRentalResult, "", Query::getActiveRentalForUser, db, currentUserID);
-            if (!activeRentalResult.empty()) {
+            if (!Util::runQuery(activeRentalResult, "Failed to load active rental", Query::getActiveRentalForUser, db, currentUserID)) {
+                info += " [ACTIVE TRIP]  Unable to load rental details right now.\n";
+            } else if (!activeRentalResult.empty()) {
                 const mysqlpp::Row& rental = activeRentalResult[0];
                 activeBikeID = static_cast<int>(rental["BikeID"]);
                 long long elapsedSeconds = static_cast<long long>(rental["ElapsedSeconds"]);
                 info += " [ACTIVE TRIP]  Bike #" + to_string(activeBikeID) + " (" + string(rental["ModelName"]) + ")\n"
                       + " [PICK-UP]      " + string(rental["LocationName"]) + "\n"
-                      + " [ELAPSED]      " + to_string(elapsedSeconds / 60) + " min(s) elapsed | Current Est: RM "
+                      + " [ELAPSED]      " + to_string(elapsedSeconds > 0 ? elapsedSeconds / 60 : 0) + " min(s) elapsed | Current Est: RM "
                       + Util::formatNumber(RentalManagement::calculateCost(
-                            elapsedSeconds, static_cast<double>(rental["HourlyRate"]), currentRole).totalPayable) + "\n";
+                            elapsedSeconds, static_cast<double>(rental["HourlyRate"]),
+                            static_cast<double>(rental["DiscountPercent"])).totalPayable) + "\n";
             } else {
                 UserRentalSummary userStats;
-                Util::runQuery(userStats, "Failed to load rental summary", Query::getUserRentalSummary, db, currentUserID);
-                info += " [MY STATS]   Total Rides : " + to_string(userStats.totalCompletedRides) + " trip(s) completed\n";
-                if (userStats.hasLastRide) {
-                    RentalManagement::RentalCost lastCost = RentalManagement::calculateCost(
-                        userStats.lastElapsedSeconds, userStats.lastHourlyRate, currentRole);
-                    info += " [LAST RIDE]  Bike #" + to_string(userStats.lastBikeID) + " (" + userStats.lastModelName
-                          + ") | " + to_string(lastCost.billableMinutes) + " mins | RM "
-                          + Util::formatNumber(lastCost.totalPayable) + "\n";
+                if (!Util::runQuery(userStats, "Failed to load rental summary", Query::getUserRentalSummary, db, currentUserID)) {
+                    info += " [MY STATS]   Unable to load rental summary right now.\n";
                 } else {
-                    info += " [LAST RIDE]  No past trips yet. Ready for your first ride!\n";
+                    info += " [MY STATS]   Total Rides : " + to_string(userStats.totalCompletedRides) + " trip(s) completed\n";
+                    if (userStats.hasLastRide) {
+                        RentalManagement::RentalCost lastCost = RentalManagement::calculateCost(
+                            userStats.lastElapsedSeconds, userStats.lastHourlyRate, userStats.lastDiscountPercent);
+                        info += " [LAST RIDE]  Bike #" + to_string(userStats.lastBikeID) + " (" + userStats.lastModelName
+                              + ") | " + to_string(lastCost.billableMinutes) + " mins | RM "
+                              + Util::formatNumber(lastCost.totalPayable) + "\n";
+                    } else {
+                        info += " [LAST RIDE]  No past trips yet. Ready for your first ride!\n";
+                    }
+                    info += " [CAMPUS]     " + to_string(userStats.availableBikes) + " bike(s) available across "
+                          + to_string(userStats.totalLocations) + " location(s)\n";
                 }
-                info += " [CAMPUS]     " + to_string(userStats.availableBikes) + " bike(s) available across "
-                      + to_string(userStats.totalLocations) + " location(s)\n";
             }
         }
 
@@ -157,20 +200,21 @@ void UI::run(Database& db) {
         };
 
         switch (Util::selectMenu("Campus E-Bike Rental System", items, 64, info)) {
-            case 1: UserManagement::editUser(db, currentUserID, 0, &currentUserName); break;
-            case 2: RentalManagement(db, currentUserID, currentRole).handleRental(activeBikeID > 0); break;
+            case 1: UserManagement::editUser(db, currentUserID); break;
+            case 2: RentalManagement(db, currentUserID, currentRole).handleRental(); break;
             case 3: RentalManagement(db, currentUserID, currentRole).viewRentals(); break;
             case 4: BikeManagement(db, currentUserID, currentRole).menu(); break;
-            case 5: UserManagement::menu(db, currentUserID, &currentUserName); break;
+            case 5: UserManagement::menu(db, currentUserID); break;
             case 6: RentalManagement(db, currentUserID, currentRole).viewRentals(true); break;
-            case 7: Report::viewDashboard(db); break;
-            case 8: Settings::manageSettings(); break;
+            case 7: Report::viewDashboard(db, currentUserID); break;
+            case 8: Settings::manageSettings(db, currentUserID, Query::getActiveDiscount, Query::updateStudentDiscount, Query::getDiscountHistory, Query::isSessionValid); break;
             case 9:
-                Util::clearPageState();
-                currentUserID = -1;
-                currentRole = '\0';
-                currentUserName.clear();
+                resetSession(currentUserID, currentRole, currentUserName);
                 break;
         }
+    }
+    } catch (const Util::ExitSignal&) {
+        cout << "\n";
+        return;
     }
 }
