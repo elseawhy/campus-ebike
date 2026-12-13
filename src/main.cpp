@@ -11,5 +11,5 @@ int main() {
         return 1;
     }
 
-    UI(db).run();
+    UI::run(db);
 }

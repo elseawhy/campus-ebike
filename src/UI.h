@@ -5,11 +5,10 @@
 
 class UI {
 public:
-    UI(Database& db) : db(db) {}
-    void run();
+    static void run(Database& db);
 
 private:
-    Database& db;
+    UI() = delete;
 };
 
 #endif
