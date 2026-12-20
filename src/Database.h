@@ -15,14 +15,13 @@ public:
     mysqlpp::Connection& getConnection() { return conn; }
 
     template <typename... Args>
-    mysqlpp::SimpleResult execute(const std::string& sql, const Args&... args) {
-        return run<false>(sql, args...);
-    }
+    mysqlpp::SimpleResult execute(const std::string& sql, const Args&... args) { return run<false>(sql, args...); }
 
     template <typename... Args>
-    mysqlpp::StoreQueryResult store(const std::string& sql, const Args&... args) {
-        return run<true>(sql, args...);
-    }
+    mysqlpp::StoreQueryResult store(const std::string& sql, const Args&... args) { return run<true>(sql, args...); }
+
+    template <typename... Args>
+    mysqlpp::StoreQueryResult operator()(const std::string& sql, const Args&... args) { return run<true>(sql, args...); }
 
 private:
     mysqlpp::Connection conn;

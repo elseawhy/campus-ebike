@@ -10,20 +10,9 @@ static void promptDefault(const string& label, string& target, size_t maxLength)
     while (true) {
         string input = Util::readLine(label + " [" + target + "]: ");
         if (input.empty()) return;
-        if (!Settings::isValidDbText(input, maxLength)) {
-            cout << "[ERROR] " << label << " must use printable ASCII without spaces (max " << maxLength << " chars).\n";
-            continue;
-        }
-        target = input;
-        return;
+        if (Settings::isValidDbText(input, maxLength)) { target = input; return; }
+        cout << "[ERROR] " << label << " must use printable ASCII without spaces (max " << maxLength << " chars).\n";
     }
-}
-
-static bool missingRentalColumn(Database& db, const char* column) {
-    return db.store(
-        "SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() "
-        "AND TABLE_NAME = 'RENTAL' AND COLUMN_NAME = %0q LIMIT 1;",
-        column).empty();
 }
 
 int Database::init() {
@@ -39,8 +28,7 @@ int Database::init() {
             while (true) {
                 string portInput = Util::readLine("Database Port [" + to_string(Settings::dbPort) + "]: ");
                 if (portInput.empty()) break;
-                int parsedPort = 0;
-                if (Util::parseNumber(portInput, parsedPort) && parsedPort >= 1 && parsedPort <= 65535) {
+                if (int parsedPort = 0; Util::parseNumber(portInput, parsedPort) && parsedPort >= 1 && parsedPort <= 65535) {
                     Settings::dbPort = parsedPort;
                     break;
                 }
@@ -59,10 +47,7 @@ int Database::init() {
                      static_cast<unsigned int>(Settings::dbPort));
 
         string escapedDbName;
-        for (char character : Settings::dbName) {
-            if (character == '`') escapedDbName += '`';
-            escapedDbName += character;
-        }
+        for (char character : Settings::dbName) { if (character == '`') escapedDbName += '`'; escapedDbName += character; }
         execute("CREATE DATABASE IF NOT EXISTS `" + escapedDbName + "` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;");
         conn.select_db(Settings::dbName.c_str());
 
@@ -152,48 +137,46 @@ int Database::init() {
         };
         for (const char* schema : tableSchemas) execute(string(schema) + " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
 
-        if (missingRentalColumn(*this, "IsStolen")) {
-            execute("ALTER TABLE RENTAL ADD COLUMN IsStolen TINYINT(1) NOT NULL DEFAULT 0;");
-            execute("UPDATE RENTAL r JOIN BIKE b ON r.BikeID = b.BikeID "
-                    "LEFT JOIN RENTAL newer ON newer.BikeID = r.BikeID "
-                    "AND (newer.StartTime > r.StartTime OR (newer.StartTime = r.StartTime AND newer.RentalID > r.RentalID)) "
-                    "SET r.IsStolen = 1 "
-                    "WHERE b.State = 'S' AND r.EndTime IS NOT NULL AND newer.RentalID IS NULL "
-                    "AND (b.DeletionDate IS NULL OR ABS(TIMESTAMPDIFF(SECOND, r.EndTime, b.DeletionDate)) <= 5);");
-        }
-
         if (store("SELECT 1 FROM DISCOUNT_HISTORY WHERE EndDate IS NULL LIMIT 1;").empty()) {
-            Settings::discount = Util::roundTwoDecimals(Settings::discount);
-            execute("INSERT INTO DISCOUNT_HISTORY (DiscountPercent, StartDate, EndDate) VALUES (%0, NOW(), NULL);",
-                    Settings::discount);
-        } else {
-            Settings::discount = Query::getActiveDiscount(*this);
+            execute("INSERT INTO DISCOUNT_HISTORY (DiscountPercent, StartDate, EndDate) VALUES (%0, NOW(), NULL);", Settings::discount);
+        } else Settings::discount = Query::getActiveDiscount(*this);
+
+        struct RentalMigration { const char* column; const char* alterSql; const char* backfillSql; };
+        const RentalMigration migrations[] = {
+            { "IsStolen",
+              "ALTER TABLE RENTAL ADD COLUMN IsStolen TINYINT(1) NOT NULL DEFAULT 0;",
+              "UPDATE RENTAL r JOIN BIKE b ON r.BikeID = b.BikeID "
+              "LEFT JOIN RENTAL newer ON newer.BikeID = r.BikeID "
+              "AND (newer.StartTime > r.StartTime OR (newer.StartTime = r.StartTime AND newer.RentalID > r.RentalID)) "
+              "SET r.IsStolen = 1 "
+              "WHERE b.State = 'S' AND r.EndTime IS NOT NULL AND newer.RentalID IS NULL "
+              "AND (b.DeletionDate IS NULL OR ABS(TIMESTAMPDIFF(SECOND, r.EndTime, b.DeletionDate)) <= 5);" },
+            { "DiscountID",
+              "ALTER TABLE RENTAL ADD COLUMN DiscountID INT DEFAULT NULL AFTER BikeID, "
+              "ADD INDEX index_rental_discount (DiscountID), "
+              "ADD CONSTRAINT fk_rental_discount FOREIGN KEY (DiscountID) REFERENCES DISCOUNT_HISTORY (DiscountID);",
+              "UPDATE RENTAL r JOIN USER u ON r.UserID = u.UserID "
+              "SET r.DiscountID = (SELECT dh.DiscountID FROM DISCOUNT_HISTORY dh "
+              "WHERE dh.EndDate IS NULL ORDER BY dh.StartDate DESC, dh.DiscountID DESC LIMIT 1) "
+              "WHERE u.Role = 'S';" },
+            { "RateID",
+              "ALTER TABLE RENTAL ADD COLUMN RateID INT DEFAULT NULL AFTER DiscountID, "
+              "ADD INDEX index_rental_rate (RateID), "
+              "ADD CONSTRAINT fk_rental_rate FOREIGN KEY (RateID) REFERENCES RATE_HISTORY (RateID);",
+              "UPDATE RENTAL r JOIN BIKE b ON r.BikeID = b.BikeID "
+              "SET r.RateID = COALESCE("
+              "(SELECT rh.RateID FROM RATE_HISTORY rh WHERE rh.ModelID = b.ModelID AND rh.StartDate <= r.StartTime ORDER BY rh.StartDate DESC, rh.RateID DESC LIMIT 1), "
+              "(SELECT rh.RateID FROM RATE_HISTORY rh WHERE rh.ModelID = b.ModelID AND rh.EndDate IS NULL ORDER BY rh.StartDate DESC, rh.RateID DESC LIMIT 1));" }
+        };
+        for (const RentalMigration& migration : migrations) {
+            if (store("SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() "
+                      "AND TABLE_NAME = 'RENTAL' AND COLUMN_NAME = %0q LIMIT 1;", migration.column).empty()) {
+                execute(migration.alterSql);
+                execute(migration.backfillSql);
+            }
         }
 
-        if (missingRentalColumn(*this, "DiscountID")) {
-            execute("ALTER TABLE RENTAL ADD COLUMN DiscountID INT DEFAULT NULL AFTER BikeID, "
-                    "ADD INDEX index_rental_discount (DiscountID), "
-                    "ADD CONSTRAINT fk_rental_discount FOREIGN KEY (DiscountID) REFERENCES DISCOUNT_HISTORY (DiscountID);");
-            execute("UPDATE RENTAL r JOIN USER u ON r.UserID = u.UserID "
-                    "SET r.DiscountID = (SELECT dh.DiscountID FROM DISCOUNT_HISTORY dh "
-                    "WHERE dh.EndDate IS NULL ORDER BY dh.StartDate DESC, dh.DiscountID DESC LIMIT 1) "
-                    "WHERE u.Role = 'S';");
-        }
-
-        if (missingRentalColumn(*this, "RateID")) {
-            execute("ALTER TABLE RENTAL ADD COLUMN RateID INT DEFAULT NULL AFTER DiscountID, "
-                    "ADD INDEX index_rental_rate (RateID), "
-                    "ADD CONSTRAINT fk_rental_rate FOREIGN KEY (RateID) REFERENCES RATE_HISTORY (RateID);");
-            execute("UPDATE RENTAL r JOIN BIKE b ON r.BikeID = b.BikeID "
-                    "SET r.RateID = COALESCE("
-                    "(SELECT rh.RateID FROM RATE_HISTORY rh WHERE rh.ModelID = b.ModelID AND rh.StartDate <= r.StartTime ORDER BY rh.StartDate DESC, rh.RateID DESC LIMIT 1), "
-                    "(SELECT rh.RateID FROM RATE_HISTORY rh WHERE rh.ModelID = b.ModelID AND rh.EndDate IS NULL ORDER BY rh.StartDate DESC, rh.RateID DESC LIMIT 1));");
-        }
-
-        if (isFirstSetup && !Settings::save()) {
-            cerr << "[ERROR] Could not save settings.ini to disk.\n";
-            return -1;
-        }
+        if (isFirstSetup && !Settings::save()) { cerr << "[ERROR] Could not save settings.ini to disk.\n"; return -1; }
 
         if (store("SELECT 1 FROM USER LIMIT 1;").empty()) {
             isFirstSetup = true;
