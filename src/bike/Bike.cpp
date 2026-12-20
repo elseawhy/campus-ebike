@@ -19,16 +19,6 @@ string BikeManagement::getStateDisplayName(char state) {
     }
 }
 
-static bool showBlockedBikeState(int bikeID, char state, bool hasOpenRepair = false) {
-    if (state != 'I' && state != 'R' && !hasOpenRepair) return false;
-    Util::showMessage("[ERROR] Bike #" + to_string(bikeID) + (state == 'I'
-        ? " is currently In Use ('I').\nPlease end or mark it stolen from Rental Management first."
-        : (state == 'R'
-            ? " is currently Under Repair ('R').\nPlease cancel or complete the active repair ticket first."
-            : " has an open repair ticket.\nPlease cancel or complete the active repair ticket first.")));
-    return true;
-}
-
 static bool disposeBikePrompt(Database& db, int bikeID, int currentUserID) {
     string reason = Util::promptReasonConfirm(
         "Dispose Bike #" + to_string(bikeID),
@@ -83,12 +73,10 @@ static bool addBikesPrompt(Database& db, int currentUserID, char currentRole) {
     if (!Util::runQuery(firstID, "Failed to insert bikes", Query::insertBikes, db, modelPage.id, locationID, quantity)) {
         return false;
     }
-    if (firstID == -2) {
-        Util::showMessage("[ERROR] Selected location no longer exists.");
-        return false;
-    }
     if (firstID <= 0) {
-        Util::showMessage("[ERROR] Location no longer has enough free docking slots for " + to_string(quantity) + " bike(s).");
+        Util::showMessage(firstID == -2
+            ? "[ERROR] Selected location no longer exists."
+            : ("[ERROR] Location no longer has enough free docking slots for " + to_string(quantity) + " bike(s)."));
         return false;
     }
     Util::showCard("Bikes Successfully Added",
@@ -197,12 +185,10 @@ static bool inspectBike(Database& db, int selectedID, bool isAdmin, int currentU
                                   + " as " + BikeManagement::getStateDisplayName(recoveredState) + "? (y/n): ") &&
                     Util::verifySession(Query::isSessionValid, db, currentUserID, requiredRole) &&
                     Util::runQuery(recovered, "Recovery failed", Query::recoverBike, db, selectedID, stationID, recoveredState)) {
-                    if (recovered == -2) {
-                        Util::showMessage("[ERROR] Selected dock location no longer exists. Please choose another location.");
-                        continue;
-                    }
                     if (recovered < 0) {
-                        Util::showMessage("[ERROR] Selected dock location is now full. Please choose another location.");
+                        Util::showMessage(recovered == -2
+                            ? "[ERROR] Selected dock location no longer exists. Please choose another location."
+                            : "[ERROR] Selected dock location is now full. Please choose another location.");
                         continue;
                     }
                     Util::showMessage(recovered > 0
@@ -237,8 +223,6 @@ static bool inspectBike(Database& db, int selectedID, bool isAdmin, int currentU
 
         if (currentState == 'R' || hasOpenRepair) {
             int repairID = hasOpenRepair ? static_cast<int>(repairResult[0]["RepairID"]) : 0;
-            int assignedUserID = hasOpenRepair ? static_cast<int>(repairResult[0]["UserID"]) : 0;
-
             string repairHeader = "  Model:            " + modelName + "\n"
                                 + "  Current Location: " + string(row["LocationName"]) + "\n"
                                 + "  Current State:    " + BikeManagement::getStateDisplayName(currentState) + " (" + currentState + ")\n";
@@ -259,35 +243,34 @@ static bool inspectBike(Database& db, int selectedID, bool isAdmin, int currentU
             repairHeader += formatStolenHistory(stolenHistory, "  ");
 
             const Util::MenuItem repairItems[] = {
-                { (isAdmin || assignedUserID == currentUserID)
+                { (isAdmin || (hasOpenRepair && static_cast<int>(repairResult[0]["UserID"]) == currentUserID))
                     ? (currentState == 'R' ? "Cancel Repair (Return to Damaged)" : "Cancel Open Repair Ticket")
                     : "", 1 },
                 { "Return to Bike List", 2 }
             };
 
-            int repairAction = Util::selectMenu(
-                (currentState == 'R' ? "Bike Under Repair #" : "Bike With Open Repair #") + to_string(selectedID),
-                repairItems, 64, repairHeader);
-            if (repairAction == 2) return listNeedsRefresh;
+            if (Util::selectMenu(
+                    (currentState == 'R' ? "Bike Under Repair #" : "Bike With Open Repair #") + to_string(selectedID),
+                    repairItems, 64, repairHeader) != 1) {
+                return listNeedsRefresh;
+            }
             if (!Util::verifySession(Query::isSessionValid, db, currentUserID, requiredRole)) return listNeedsRefresh;
-            if (repairAction == 1 && (isAdmin || assignedUserID == currentUserID)) {
-                Util::printHeader("Cancel Repair Confirmation", 55, '-');
-                cout << "Bike    : #" << selectedID << " (" << modelName << ")\n"
-                     << "Location: " << row["LocationName"] << "\n";
-                if (hasOpenRepair) cout << "Ticket  : #" << repairID << " (" << repairResult[0]["StaffName"] << ")\n";
-                Util::printDivider(55);
-                bool cancelled = false;
-                if (Util::confirm("Cancel repair for Bike #" + to_string(selectedID)
-                                  + (currentState == 'R' ? " and return it to Damaged ('D')" : "") + "? (y/n): ") &&
-                    Util::verifySession(Query::isSessionValid, db, currentUserID, requiredRole) &&
-                    Util::runQuery(cancelled, "Failed to cancel repair", Query::cancelRepair, db, repairID, selectedID)) {
-                    Util::showMessage(cancelled
-                        ? (currentState == 'R'
-                            ? ("[SUCCESS] Repair cancelled. Bike #" + to_string(selectedID) + " is now Damaged ('D').")
-                            : ("[SUCCESS] Open repair ticket cancelled for Bike #" + to_string(selectedID) + "."))
-                        : "[ERROR] Repair ticket or bike state changed externally.");
-                    needsRefresh = listNeedsRefresh = true;
-                }
+            Util::printHeader("Cancel Repair Confirmation", 55, '-');
+            cout << "Bike    : #" << selectedID << " (" << modelName << ")\n"
+                 << "Location: " << row["LocationName"] << "\n";
+            if (hasOpenRepair) cout << "Ticket  : #" << repairID << " (" << repairResult[0]["StaffName"] << ")\n";
+            Util::printDivider(55);
+            bool cancelled = false;
+            if (Util::confirm("Cancel repair for Bike #" + to_string(selectedID)
+                              + (currentState == 'R' ? " and return it to Damaged ('D')" : "") + "? (y/n): ") &&
+                Util::verifySession(Query::isSessionValid, db, currentUserID, requiredRole) &&
+                Util::runQuery(cancelled, "Failed to cancel repair", Query::cancelRepair, db, repairID, selectedID)) {
+                Util::showMessage(cancelled
+                    ? (currentState == 'R'
+                        ? ("[SUCCESS] Repair cancelled. Bike #" + to_string(selectedID) + " is now Damaged ('D').")
+                        : ("[SUCCESS] Open repair ticket cancelled for Bike #" + to_string(selectedID) + "."))
+                    : "[ERROR] Repair ticket or bike state changed externally.");
+                needsRefresh = listNeedsRefresh = true;
             }
             continue;
         }
@@ -367,25 +350,6 @@ void BikeManagement::menu() {
         BikeDashboardStats stats;
         if (!Util::runQuery(stats, "Failed to load fleet stats", Query::getBikeDashboardStats, db, false, currentUserID, true, true, false)) return;
 
-        string info = " Total Inventory: " + to_string(stats.totalBikes) + " Bikes across "
-                    + to_string(stats.totalLocations) + " Locations (" + to_string(stats.totalCapacity) + " Docking Slots)\n"
-                    + string(75, '-') + "\n"
-                    + "  [READY TO RIDE]           [BIKE HEALTH]             [MAINTENANCE]\n"
-                    + "  " + formatFleetCell("Available", stats.availableCount)
-                    + formatFleetCell("Low Battery", stats.lowBatteryCount)
-                    + formatFleetCell("Damaged", stats.damagedCount, 20) + "\n"
-                    + "  " + formatFleetCell("In Use", stats.inUseCount)
-                    + formatFleetCell("Charging", stats.chargingCount)
-                    + formatFleetCell("Under Repair", stats.repairCount, 20) + "\n"
-                    + string(54, ' ') + formatFleetCell("Stolen", stats.stolenCount, 20) + "\n";
-
-        if (stats.activeRepairBikeID > 0) {
-            info += string(75, '-') + "\n Notice: You have an ongoing repair ticket for Bike #"
-                  + to_string(stats.activeRepairBikeID) + "!\n";
-        } else if (stats.totalBikes + stats.stolenCount + stats.disposedCount == 0) {
-            info += string(75, '-') + "\n Notice: No bikes currently in the system. Select 'Manage Bikes' and press [A] to add bikes.\n";
-        }
-
         bool isAdmin = (currentRole == 'A');
         const Util::MenuItem items[] = {
             { "Manage Bikes", 1 },
@@ -396,7 +360,23 @@ void BikeManagement::menu() {
             { "Return to Main Menu", 6 }
         };
 
-        int choice = Util::selectMenu("Bike Management", items, 75, info);
+        int choice = Util::selectMenu("Bike Management", items, 75,
+            " Total Inventory: " + to_string(stats.totalBikes) + " Bikes across "
+            + to_string(stats.totalLocations) + " Locations (" + to_string(stats.totalCapacity) + " Docking Slots)\n"
+            + string(75, '-') + "\n"
+            + "  [READY TO RIDE]           [BIKE HEALTH]             [MAINTENANCE]\n"
+            + "  " + formatFleetCell("Available", stats.availableCount)
+            + formatFleetCell("Low Battery", stats.lowBatteryCount)
+            + formatFleetCell("Damaged", stats.damagedCount, 20) + "\n"
+            + "  " + formatFleetCell("In Use", stats.inUseCount)
+            + formatFleetCell("Charging", stats.chargingCount)
+            + formatFleetCell("Under Repair", stats.repairCount, 20) + "\n"
+            + string(54, ' ') + formatFleetCell("Stolen", stats.stolenCount, 20) + "\n"
+            + (stats.activeRepairBikeID > 0
+                ? (string(75, '-') + "\n Notice: You have an ongoing repair ticket for Bike #" + to_string(stats.activeRepairBikeID) + "!\n")
+                : (stats.totalBikes + stats.stolenCount + stats.disposedCount == 0
+                    ? (string(75, '-') + "\n Notice: No bikes currently in the system. Select 'Manage Bikes' and press [A] to add bikes.\n")
+                    : "")));
         if (choice == 6) return;
         if (!Util::verifySession(Query::isSessionValid, db, currentUserID, currentRole)) return;
 
@@ -416,7 +396,6 @@ void BikeManagement::menu() {
                         if (addBikesPrompt(db, currentUserID, currentRole)) listNeedsRefresh = true;
                     } else if (page.id > 0 && page.rowIndex >= 0) {
                         if (page.action == Util::PAGE_DELETE) {
-                            char cachedState = bikeList[page.rowIndex]["RawState"].at(0);
                             mysqlpp::StoreQueryResult bikeResult;
                             if (!Util::fetchResult(bikeResult, "[ERROR] Bike ID #" + to_string(page.id) + " no longer exists.",
                                                    Query::getBikeDetails, db, page.id)) {
@@ -424,15 +403,22 @@ void BikeManagement::menu() {
                                 continue;
                             }
                             char liveState = bikeResult[0]["State"].at(0);
-                            if (liveState != cachedState) listNeedsRefresh = true;
+                            if (liveState != bikeList[page.rowIndex]["RawState"].at(0)) listNeedsRefresh = true;
                             bool hasOpenRepair = false;
                             if (liveState != 'X' && liveState != 'I' && liveState != 'R') {
-                                mysqlpp::StoreQueryResult openRepair;
-                                if (!Util::runQuery(openRepair, "Failed to check repair ticket", Query::getActiveRepairForBike, db, page.id)) continue;
-                                hasOpenRepair = !openRepair.empty();
+                                if (!Util::runQuery(bikeResult, "Failed to check repair ticket", Query::getActiveRepairForBike, db, page.id)) continue;
+                                hasOpenRepair = !bikeResult.empty();
                             }
-                            if (liveState == 'X') Util::showMessage("[INFO] Bike #" + to_string(page.id) + " is already disposed (X).");
-                            else if (!showBlockedBikeState(page.id, liveState, hasOpenRepair) && disposeBikePrompt(db, page.id, currentUserID)) listNeedsRefresh = true;
+                            if (liveState == 'X') {
+                                Util::showMessage("[INFO] Bike #" + to_string(page.id) + " is already disposed (X).");
+                            } else if (liveState == 'I' || liveState == 'R' || hasOpenRepair) {
+                                Util::showMessage("[ERROR] Bike #" + to_string(page.id) + (liveState == 'I'
+                                    ? " is currently In Use ('I').\nPlease end or mark it stolen from Rental Management first."
+                                    : string(liveState == 'R' ? " is currently Under Repair ('R')" : " has an open repair ticket")
+                                      + ".\nPlease cancel or complete the active repair ticket first."));
+                            } else if (disposeBikePrompt(db, page.id, currentUserID)) {
+                                listNeedsRefresh = true;
+                            }
                         } else if (inspectBike(db, page.id, isAdmin, currentUserID, bikeList[page.rowIndex]["RawState"].at(0))) {
                             listNeedsRefresh = true;
                         }
