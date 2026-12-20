@@ -2,7 +2,6 @@
 #define BIKE_MANAGEMENT_H
 
 #include "Database.h"
-#include <string>
 
 class BikeManagement {
 public:
@@ -13,6 +12,7 @@ public:
     static int selectLocation(Database& db, std::string& locationName, const std::string& header,
                               bool requireFreeSlot = false, int* availableSlots = nullptr);
     static std::string getStateDisplayName(char state);
+    static std::string locationSlotError(int status, const char* label = "location");
 
 private:
     Database& db;
