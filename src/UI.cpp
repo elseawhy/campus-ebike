@@ -13,23 +13,21 @@ using namespace std;
 static void showDeactivatedCard(const string& reason, const string& date) {
     Util::showCard("Account Deactivated",
         "[ERROR] This account has been deactivated.\n"
-        "Reason : " + (reason.empty() ? "No reason provided" : reason) + "\n"
+        "Reason : " + reason + "\n"
         "Date   : " + date + "\n\n",
         55);
 }
 
-static void resetSession(int& currentUserID, char& currentRole, string& currentUserName) {
+static void resetSession(int& currentUserID, char& currentRole) {
     Util::clearPageState();
     currentUserID = -1;
     currentRole = '\0';
-    currentUserName.clear();
 }
 
 void UI::run(Database& db) {
     try {
     int currentUserID = -1;
     char currentRole = '\0'; // 'S', 'N', 'E', 'A'
-    string currentUserName;
     const string authOptions[] = { "Login", "Register", "Exit" };
     const string welcomeBanner =
         R"(   ______                                ______   ____  _ __)" "\n"
@@ -72,15 +70,12 @@ void UI::run(Database& db) {
                         if (!result.empty()) {
                             const mysqlpp::Row& row = result[0];
                             if (!row["DeletionDate"].is_null()) {
-                                showDeactivatedCard(
-                                    row["DeletionReason"].is_null() ? "" : string(row["DeletionReason"]),
-                                    string(row["DeletionDate"]));
+                                showDeactivatedCard(string(row["DeletionReason"]), string(row["DeletionDate"]));
                                 break;
                             }
 
-                            currentUserID   = row["UserID"];
-                            currentUserName = string(row["Name"]);
-                            currentRole     = row["Role"].at(0);
+                            currentUserID = row["UserID"];
+                            currentRole   = row["Role"].at(0);
                             break;
                         }
 
@@ -99,16 +94,13 @@ void UI::run(Database& db) {
 
         mysqlpp::StoreQueryResult sessionResult;
         if (!Util::runQuery(sessionResult, "Failed to verify session", Query::getSessionUser, db, currentUserID)) {
-            resetSession(currentUserID, currentRole, currentUserName);
+            resetSession(currentUserID, currentRole);
             continue;
         }
         if (sessionResult.empty() || !sessionResult[0]["DeletionDate"].is_null()) {
-            if (!sessionResult.empty()) {
-                showDeactivatedCard(string(sessionResult[0]["DeletionReason"]), string(sessionResult[0]["DeletionDate"]));
-            } else {
-                Util::showMessage("[ERROR] Your account no longer exists. Logging out.");
-            }
-            resetSession(currentUserID, currentRole, currentUserName);
+            if (!sessionResult.empty()) showDeactivatedCard(string(sessionResult[0]["DeletionReason"]), string(sessionResult[0]["DeletionDate"]));
+            else Util::showMessage("[ERROR] Your account no longer exists. Logging out.");
+            resetSession(currentUserID, currentRole);
             continue;
         }
         char updatedRole = sessionResult[0]["Role"].at(0);
@@ -116,14 +108,13 @@ void UI::run(Database& db) {
             Util::showMessage("[NOTICE] Your account role was updated to "
                 + UserManagement::getRoleDisplayName(updatedRole) + ".");
         }
-        currentUserName = string(sessionResult[0]["Name"]);
         currentRole = updatedRole;
 
         bool isAdmin = (currentRole == 'A');
         bool isStaffOrAdmin = (currentRole == 'E' || isAdmin);
         int activeBikeID = 0;
 
-        string info = Util::pad("  Logged in as: " + Util::truncateUtf8(currentUserName, 35), 53) + "   __o\n"
+        string info = Util::pad("  Logged in as: " + Util::truncateUtf8(string(sessionResult[0]["Name"]), 35), 53) + "   __o\n"
                     + Util::pad("  Role:         " + UserManagement::getRoleDisplayName(currentRole), 53) + " _ \\<,_\n"
                     + string(52, '-') + " (_)/ (_) --\n";
         if (isStaffOrAdmin) {
@@ -139,9 +130,6 @@ void UI::run(Database& db) {
                           + " Need Attention | " + to_string(bikeStats.totalBikes) + " Total\n"
                           + " [USER BASE]      " + to_string(bikeStats.activeUsers) + " registered account(s)\n";
                 } else {
-                    int operationalPercent = bikeStats.totalBikes > 0
-                        ? static_cast<int>(((bikeStats.availableCount + bikeStats.inUseCount) * 100.0) / bikeStats.totalBikes + 0.5)
-                        : 0;
                     info += " [WORK QUEUE]   " + to_string(bikeStats.lowBatteryCount) + " bike(s) need charging | "
                           + to_string(bikeStats.damagedCount) + " damaged bike(s)\n"
                           + (bikeStats.activeRepairBikeID > 0
@@ -149,15 +137,16 @@ void UI::run(Database& db) {
                                  + " (" + bikeStats.activeRepairModel + ")\n")
                               : " [MY TICKET]    No active repair ticket assigned\n")
                           + " [FLEET STATUS] " + to_string(bikeStats.availableCount) + " / " + to_string(bikeStats.totalBikes)
-                          + " bikes available (" + to_string(operationalPercent) + "% operational)\n";
+                          + " bikes available (" + to_string(bikeStats.totalBikes > 0
+                              ? static_cast<int>(((bikeStats.availableCount + bikeStats.inUseCount) * 100.0) / bikeStats.totalBikes + 0.5)
+                              : 0) + "% operational)\n";
                 }
             }
         } else {
-            mysqlpp::StoreQueryResult activeRentalResult;
-            if (!Util::runQuery(activeRentalResult, "Failed to load active rental", Query::getActiveRentalForUser, db, currentUserID)) {
+            if (!Util::runQuery(sessionResult, "Failed to load active rental", Query::getActiveRentalForUser, db, currentUserID)) {
                 info += " [ACTIVE TRIP]  Unable to load rental details right now.\n";
-            } else if (!activeRentalResult.empty()) {
-                const mysqlpp::Row& rental = activeRentalResult[0];
+            } else if (!sessionResult.empty()) {
+                const mysqlpp::Row& rental = sessionResult[0];
                 activeBikeID = static_cast<int>(rental["BikeID"]);
                 long long elapsedSeconds = static_cast<long long>(rental["ElapsedSeconds"]);
                 info += " [ACTIVE TRIP]  Bike #" + to_string(activeBikeID) + " (" + string(rental["ModelName"]) + ")\n"
@@ -208,9 +197,7 @@ void UI::run(Database& db) {
             case 6: RentalManagement(db, currentUserID, currentRole).viewRentals(true); break;
             case 7: Report::viewDashboard(db, currentUserID); break;
             case 8: Settings::manageSettings(db, currentUserID, Query::getActiveDiscount, Query::updateStudentDiscount, Query::getDiscountHistory, Query::isSessionValid); break;
-            case 9:
-                resetSession(currentUserID, currentRole, currentUserName);
-                break;
+            case 9: resetSession(currentUserID, currentRole); break;
         }
     }
     } catch (const Util::ExitSignal&) {
