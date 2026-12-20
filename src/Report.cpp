@@ -4,29 +4,13 @@
 
 using namespace std;
 
-static constexpr const char* COLOR_RESET  = "\033[0m";
-static constexpr const char* COLOR_BOLD   = "\033[1m";
-static constexpr const char* COLOR_DIM    = "\033[90m";
-static constexpr const char* COLOR_GREEN  = "\033[92m";
-static constexpr const char* COLOR_RED    = "\033[91m";
-static constexpr const char* COLOR_YELLOW = "\033[93m";
-static constexpr const char* COLOR_ORANGE = "\033[38;5;208m";
-static constexpr const char* COLOR_CYAN   = "\033[96m";
+static constexpr const char *COLOR_RESET = "\033[0m", *COLOR_BOLD = "\033[1m", *COLOR_DIM = "\033[90m",
+                            *COLOR_GREEN = "\033[92m", *COLOR_RED = "\033[91m", *COLOR_YELLOW = "\033[93m",
+                            *COLOR_ORANGE = "\033[38;5;208m", *COLOR_CYAN = "\033[96m";
 
-struct StackedSegment {
-    const char* label;
-    int count;
-    const char* color;
-    const char* symbol;
-};
+struct StackedSegment { const char* label; int count; const char* color; const char* symbol; };
 
-static int percentOf(int part, int total) {
-    return (total > 0) ? static_cast<int>((part * 100.0) / total + 0.5) : 0;
-}
-
-static string colorText(const char* color, const string& text) {
-    return string(color) + text + COLOR_RESET;
-}
+static string colorText(const char* color, const string& text) { return string(color) + text + COLOR_RESET; }
 
 static string repeatSymbol(const char* symbol, int count) {
     string output;
@@ -42,8 +26,7 @@ static string renderBarCell(double value, double rowStep, int rowNumber, const c
 
 static string renderStackedSection(const string& headerLine, const StackedSegment segments[],
                                    int segmentCount, int totalCount) {
-    static constexpr int BAR_WIDTH = 74;
-    static constexpr int columnWidths[4] = { 18, 18, 18, 16 };
+    static constexpr int BAR_WIDTH = 74, columnWidths[4] = { 18, 18, 18, 16 };
     string section = headerLine + "\n    [";
     if (totalCount <= 0) {
         section += colorText(COLOR_DIM, repeatSymbol("░", BAR_WIDTH));
@@ -53,23 +36,20 @@ static string renderStackedSection(const string& headerLine, const StackedSegmen
         for (int index = 0; index < segmentCount; ++index) {
             if (segments[index].count <= 0) continue;
             widths[index] = static_cast<int>((segments[index].count * static_cast<double>(BAR_WIDTH)) / totalCount + 0.5);
-            if (widths[index] < 1) widths[index] = 1;
-            usedWidth += widths[index];
+            usedWidth += (widths[index] = widths[index] < 1 ? 1 : widths[index]);
         }
         while (usedWidth != BAR_WIDTH) {
-            int chosen = -1;
-            int bestMetric = -1;
-            bool shrink = (usedWidth > BAR_WIDTH);
+            int chosen = -1, bestMetric = -1, delta = (usedWidth > BAR_WIDTH) ? -1 : 1;
             for (int index = 0; index < segmentCount; ++index) {
-                int metric = shrink ? widths[index] : segments[index].count;
-                if ((shrink ? (widths[index] > 1) : (segments[index].count > 0)) && metric > bestMetric) {
+                int metric = (delta < 0) ? widths[index] : segments[index].count;
+                if (((delta < 0) ? (widths[index] > 1) : (segments[index].count > 0)) && metric > bestMetric) {
                     chosen = index;
                     bestMetric = metric;
                 }
             }
             if (chosen < 0) break;
-            widths[chosen] += shrink ? -1 : 1;
-            usedWidth += shrink ? -1 : 1;
+            widths[chosen] += delta;
+            usedWidth += delta;
         }
         for (int index = 0; index < segmentCount; ++index) {
             if (widths[index] > 0) section += colorText(segments[index].color, repeatSymbol(segments[index].symbol, widths[index]));
@@ -81,7 +61,7 @@ static string renderStackedSection(const string& headerLine, const StackedSegmen
         section += (index % 4 == 0 ? "    " : " ")
                  + colorText(segments[index].color, segments[index].symbol) + " "
                  + Util::pad(string(segments[index].label) + ": " + to_string(segments[index].count)
-                             + (totalCount > 0 ? (" (" + to_string(percentOf(segments[index].count, totalCount)) + "%)") : ""),
+                             + (totalCount > 0 ? (" (" + to_string(Util::percentOf(segments[index].count, totalCount)) + "%)") : ""),
                              columnWidths[index % 4]);
         if (index % 4 == 3 || index + 1 == segmentCount) section += "\n";
     }
@@ -97,11 +77,7 @@ void Report::viewDashboard(Database& db, int currentUserID) {
         ReportData data;
         if (!Util::runQuery(data, "Failed to generate report", Query::generateReport, db, currentPeriod)) return;
 
-        string marginText = "N/A";
-        if (data.grossRevenue > 0.0001) {
-            double margin = (data.netProfit / data.grossRevenue) * 100.0;
-            marginText = (margin >= 0.05 ? "+" : "") + Util::formatNumber(margin, 1) + "%";
-        }
+        double margin = (data.grossRevenue > 0.0001) ? (data.netProfit / data.grossRevenue) * 100.0 : 0.0;
         bool isLoss = (data.netProfit <= -0.005);
 
         string body =
@@ -117,11 +93,10 @@ void Report::viewDashboard(Database& db, int currentUserID) {
             + colorText(isLoss ? COLOR_RED : COLOR_GREEN,
                         string(isLoss ? "-RM " : "RM ")
                         + Util::formatNumber(data.netProfit < 0.0 ? -data.netProfit : data.netProfit)
-                        + " (" + marginText + ")") + "\n\n";
+                        + " (" + (data.grossRevenue > 0.0001 ? ((margin >= 0.05 ? "+" : "") + Util::formatNumber(margin, 1) + "%") : "N/A") + ")") + "\n\n";
 
         // Time-series vertical axis graph (Revenue vs. Maintenance)
-        static constexpr int CHART_ROWS = 6;
-        static constexpr int SLOT_WIDTH = 9;
+        static constexpr int CHART_ROWS = 6, SLOT_WIDTH = 9;
         double maxAmount = 0.0;
         for (int index = 0; index < data.trendCount; ++index) {
             if (data.trend[index].revenue > maxAmount) maxAmount = data.trend[index].revenue;
@@ -129,13 +104,13 @@ void Report::viewDashboard(Database& db, int currentUserID) {
         }
         double rowStep = 10.0;
         if (maxAmount > 0.0) {
-            double rawStep = maxAmount / CHART_ROWS;
+            rowStep = maxAmount / CHART_ROWS;
             double magnitude = 1.0;
-            while (rawStep > magnitude * 10.0) magnitude *= 10.0;
-            while (rawStep < magnitude && magnitude > 0.1) magnitude /= 10.0;
-            rowStep = (rawStep <= magnitude) ? magnitude
-                    : ((rawStep <= magnitude * 2.0) ? magnitude * 2.0
-                       : ((rawStep <= magnitude * 5.0) ? magnitude * 5.0 : magnitude * 10.0));
+            while (rowStep > magnitude * 10.0) magnitude *= 10.0;
+            while (rowStep < magnitude && magnitude > 0.1) magnitude /= 10.0;
+            rowStep = (rowStep <= magnitude) ? magnitude
+                    : ((rowStep <= magnitude * 2.0) ? magnitude * 2.0
+                       : ((rowStep <= magnitude * 5.0) ? magnitude * 5.0 : magnitude * 10.0));
         }
 
         body += "  " + colorText(COLOR_BOLD, "FINANCIAL TREND") + " (" + data.trendSubtitle + ")   "
@@ -157,14 +132,10 @@ void Report::viewDashboard(Database& db, int currentUserID) {
         body += "  " + colorText(COLOR_DIM, "RM " + Util::pad("0", 6, true) + " └" + repeatSymbol("────┴────", data.trendCount) + "─>") + "\n             ";
         for (int index = 0; index < data.trendCount; ++index) {
             string label = Util::truncateUtf8(data.trend[index].label, SLOT_WIDTH);
-            int padding = SLOT_WIDTH - static_cast<int>(Util::utf8Length(label));
+            int padding = SLOT_WIDTH - Util::utf8Length(label);
             body += string(static_cast<size_t>(padding / 2), ' ') + label + string(static_cast<size_t>(padding - padding / 2), ' ');
         }
-        body += "\n";
-        if (maxAmount <= 0.0) {
-            body += "             " + colorText(COLOR_DIM, "(No completed rentals or repairs recorded in this window)") + "\n";
-        }
-        body += "\n";
+        body += "\n" + (maxAmount <= 0.0 ? ("             " + colorText(COLOR_DIM, "(No completed rentals or repairs recorded in this window)") + "\n") : "") + "\n";
 
         // Top 5 bike models horizontal ranked bar chart
         body += "  " + colorText(COLOR_BOLD, "TOP BIKE MODELS") + " (By Trips in Period)\n";
@@ -178,7 +149,6 @@ void Report::viewDashboard(Database& db, int currentUserID) {
                 const ReportData::ModelTripStat& model = data.popularModels[index];
                 int filled = static_cast<int>((model.trips * static_cast<double>(MAX_BAR_WIDTH)) / maxTrips + 0.5);
                 if (model.trips > 0 && filled < 1) filled = 1;
-                if (filled > MAX_BAR_WIDTH) filled = MAX_BAR_WIDTH;
                 body += "    " + colorText(rankColors[index], to_string(index + 1) + ".") + " "
                       + Util::pad(Util::truncateUtf8(model.modelName, 19), 20) + " "
                       + colorText(rankColors[index], repeatSymbol("█", filled))
@@ -190,8 +160,7 @@ void Report::viewDashboard(Database& db, int currentUserID) {
         body += "\n";
 
         // Fleet health & user demographics stacked bars
-        int dockedBikes = fleet.availableCount + fleet.lowBatteryCount + fleet.chargingCount + fleet.damagedCount + fleet.repairCount;
-        int dockUsagePercent = percentOf(dockedBikes, fleet.totalCapacity);
+        int dockedBikes = fleet.totalBikes - fleet.inUseCount, dockUsagePercent = Util::percentOf(dockedBikes, fleet.totalCapacity);
         const StackedSegment fleetSegments[8] = {
             { "Avail",    fleet.availableCount,  COLOR_GREEN,  "█" }, { "In Use",  fleet.inUseCount,      COLOR_CYAN,   "█" },
             { "Low Bat",  fleet.lowBatteryCount, COLOR_YELLOW, "█" }, { "Charge",  fleet.chargingCount,   COLOR_ORANGE, "█" },
@@ -213,9 +182,8 @@ void Report::viewDashboard(Database& db, int currentUserID) {
             "  " + colorText(COLOR_BOLD, "USER DEMOGRAPHICS") + " (" + to_string(fleet.activeUsers) + " active users)",
             userSegments, 4, fleet.activeUsers);
 
-        const string options[] = { "All-Time", "Today", "7 Days", "30 Days", "Back" };
-        int choice = Util::selectMenu("System Analytics & Reports", options, 86, body, true);
-        if (choice == 5) return;
-        currentPeriod = static_cast<ReportPeriod>(choice);
+        static const string options[] = { "All-Time", "Today", "7 Days", "30 Days", "Back" };
+        if (int choice = Util::selectMenu("System Analytics & Reports", options, 86, body, true); choice == 5) return;
+        else currentPeriod = static_cast<ReportPeriod>(choice);
     }
 }

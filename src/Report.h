@@ -6,9 +6,6 @@
 class Report {
 public:
     static void viewDashboard(Database& db, int currentUserID);
-
-private:
-    Report() = delete;
 };
 
 #endif // REPORT_H
