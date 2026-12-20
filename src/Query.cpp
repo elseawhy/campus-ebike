@@ -10,12 +10,7 @@ static const char* stateCaseSql =
     "WHEN 'C' THEN 'Charging' WHEN 'D' THEN 'Damaged' WHEN 'R' THEN 'Under Repair' "
     "WHEN 'S' THEN 'Stolen' WHEN 'X' THEN 'Disposed' ELSE b.State END";
 
-static const char* passwordMatchSql =
-    "Password = CONCAT(SUBSTRING_INDEX(Password, ':', 1), ':', SHA2(CONCAT(SUBSTRING_INDEX(Password, ':', 1), %1q), 256))";
-
-static string saltedHashSql(const string& placeholder) {
-    return "(SELECT CONCAT(salt, ':', SHA2(CONCAT(salt, " + placeholder + "), 256)) FROM (SELECT LOWER(SUBSTRING(SHA2(CONCAT(UUID(), RAND(), CONNECTION_ID()), 256), 1, 32)) AS salt) t)";
-}
+static string saltedHashSql(const string& placeholder) { return "(SELECT CONCAT(salt, ':', SHA2(CONCAT(salt, " + placeholder + "), 256)) FROM (SELECT LOWER(SUBSTRING(SHA2(CONCAT(UUID(), RAND(), CONNECTION_ID()), 256), 1, 32)) AS salt) t)"; }
 
 static const char* effectiveRateSql =
     "COALESCE(rh_snap.HourlyRate, "
@@ -28,11 +23,7 @@ static const char* effectiveRateSql =
     "0.00)";
 
 static const char* payBasisPointsSql = "(10000 - ROUND(COALESCE(dh.DiscountPercent, 0.00) * 100))";
-
-static string billableMinutesSql(const char* secondsExpr) {
-    return string("GREATEST(1, (") + secondsExpr + " + 59) DIV 60)";
-}
-
+static string billableMinutesSql(const char* secondsExpr) { return string("GREATEST(1, (") + secondsExpr + " + 59) DIV 60)"; }
 static string billedAmountSql(const string& minutesExpr, const char* rateExpr, const char* basisPointsExpr) {
     return "(((" + minutesExpr + ") * ROUND((" + rateExpr + ") * 100) * (" + basisPointsExpr + ") + 300000) DIV 600000) / 100";
 }
@@ -43,19 +34,18 @@ static const char* rentalPricingJoinSql =
     "LEFT JOIN RATE_HISTORY rh_snap ON r.RateID = rh_snap.RateID "
     "LEFT JOIN DISCOUNT_HISTORY dh ON r.DiscountID = dh.DiscountID ";
 
-static int rowInt(const mysqlpp::Row& row, const char* column) {
-    return static_cast<int>(row[column]);
-}
+static int rowInt(const mysqlpp::Row& row, const char* column) { return static_cast<int>(row[column]); }
 
 static int lockLocationCounts(Database& db, int locationID, int& outParked) {
-    mysqlpp::StoreQueryResult locationResult = db.store(
+    mysqlpp::StoreQueryResult result = db.store(
         "SELECT Capacity FROM LOCATION WHERE LocationID = %0 FOR UPDATE;", locationID);
-    if (locationResult.empty()) return -1;
-    mysqlpp::StoreQueryResult countResult = db.store(
+    if (result.empty()) return -1;
+    int capacity = rowInt(result[0], "Capacity");
+    result = db.store(
         "SELECT COUNT(*) AS ParkedBikes FROM BIKE WHERE LocationID = %0 AND State NOT IN ('I', 'S', 'X') FOR UPDATE;",
         locationID);
-    outParked = countResult.empty() ? 0 : rowInt(countResult[0], "ParkedBikes");
-    return rowInt(locationResult[0], "Capacity");
+    outParked = result.empty() ? 0 : rowInt(result[0], "ParkedBikes");
+    return capacity;
 }
 
 static int checkLocationFreeSlots(Database& db, int locationID, int requiredSlots) {
@@ -66,20 +56,21 @@ static int checkLocationFreeSlots(Database& db, int locationID, int requiredSlot
 
 // --- User Queries ---
 
-mysqlpp::StoreQueryResult Query::authenticate(Database& db, const string& username, const string& password) {
-    return db.store(
-        string("SELECT UserID, Name, Role, DATE_FORMAT(DeletionDate, '%%Y-%%m-%%d %%H:%%i') AS DeletionDate, "
-               "COALESCE(DeletionReason, 'No reason provided') AS DeletionReason FROM USER WHERE Username = %0q AND ")
-        + passwordMatchSql + ";",
-        username, password);
+mysqlpp::StoreQueryResult Query::getUserAuth(Database& db, int userID, const string& username, const string& password) {
+    string sql = "SELECT UserID, Name, Role, DATE_FORMAT(DeletionDate, '%%Y-%%m-%%d %%H:%%i') AS DeletionDate, "
+                 "COALESCE(DeletionReason, 'No reason provided') AS DeletionReason FROM USER WHERE ";
+    const char* passMatch = " AND Password = CONCAT(SUBSTRING_INDEX(Password, ':', 1), ':', SHA2(CONCAT(SUBSTRING_INDEX(Password, ':', 1), %1q), 256));";
+    if (userID <= 0) return db.store(sql + "Username = %0q" + passMatch, username, password);
+    if (password.empty()) return db.store(sql + "UserID = %0;", userID);
+    return db.store(sql + "UserID = %0 AND DeletionDate IS NULL" + passMatch, userID, password);
 }
 
-void Query::createUser(Database& db, const string& name, const string& email, const string& username,
+bool Query::createUser(Database& db, const string& name, const string& email, const string& username,
                        const string& phone, const string& password, char role) {
-    db.execute(
+    return db.execute(
         "INSERT INTO USER (Name, Email, Username, PhoneNumber, Password, Role) "
         "VALUES (%0q, %1q, %2q, %3q, " + saltedHashSql("%4q") + ", %5q);",
-        name, email, username, phone, password, role);
+        name, email, username, phone, password, role).rows() > 0;
 }
 
 bool Query::updateUserPassword(Database& db, int userID, const string& password) {
@@ -103,94 +94,51 @@ bool Query::updateUserRole(Database& db, int userID, char newRole, int& outRelea
     outReleasedRepairs = 0;
     if (newRole == 'S') return false;
     mysqlpp::Transaction transaction(db.getConnection());
-    if (!canModifyPrivilegedRole(db, userID, newRole, true)) return false;
-    if (db.execute(
-            "UPDATE USER SET Role = %0q WHERE UserID = %1 AND DeletionDate IS NULL AND Role != 'S';",
-            newRole, userID).rows() == 0) {
-        return false;
-    }
+    if (!canModifyPrivilegedRole(db, userID, newRole, true) ||
+        db.execute("UPDATE USER SET Role = %0q WHERE UserID = %1 AND DeletionDate IS NULL AND Role != 'S';", newRole, userID).rows() == 0) return false;
     if (newRole == 'N') {
-        db.execute(
-            "UPDATE BIKE b JOIN REPAIR r ON b.BikeID = r.BikeID "
-            "SET b.State = 'D' "
-            "WHERE r.UserID = %0 AND r.DateFixed IS NULL AND b.State = 'R';",
-            userID);
-        outReleasedRepairs = static_cast<int>(db.execute(
-            "DELETE FROM REPAIR WHERE UserID = %0 AND DateFixed IS NULL;",
-            userID).rows());
+        db.execute("UPDATE BIKE b JOIN REPAIR r ON b.BikeID = r.BikeID SET b.State = 'D' "
+                   "WHERE r.UserID = %0 AND r.DateFixed IS NULL AND b.State = 'R';", userID);
+        outReleasedRepairs = static_cast<int>(db.execute("DELETE FROM REPAIR WHERE UserID = %0 AND DateFixed IS NULL;", userID).rows());
     }
     transaction.commit();
     return true;
+}
+
+static bool deactivateUserInTx(Database& db, int userID, const string& reason, bool allowPrivileged = true) {
+    return canModifyPrivilegedRole(db, userID, '\0') &&
+        db.execute(
+            string("UPDATE USER SET DeletionReason = %0q, DeletionDate = NOW() "
+                   "WHERE UserID = %1 AND DeletionDate IS NULL "
+                   "AND NOT EXISTS (SELECT 1 FROM RENTAL WHERE UserID = %1 AND EndTime IS NULL) "
+                   "AND NOT EXISTS (SELECT 1 FROM REPAIR WHERE UserID = %1 AND DateFixed IS NULL)")
+            + (allowPrivileged ? ";" : " AND Role NOT IN ('E', 'A');"),
+            reason, userID).rows() > 0;
 }
 
 bool Query::deleteUser(Database& db, int userID, const string& reason) {
     mysqlpp::Transaction transaction(db.getConnection());
-    if (!canModifyPrivilegedRole(db, userID, '\0')) return false;
-    if (db.execute(
-            "UPDATE USER SET DeletionReason = %0q, DeletionDate = NOW() "
-            "WHERE UserID = %1 AND DeletionDate IS NULL "
-            "AND NOT EXISTS (SELECT 1 FROM RENTAL WHERE UserID = %1 AND EndTime IS NULL) "
-            "AND NOT EXISTS (SELECT 1 FROM REPAIR WHERE UserID = %1 AND DateFixed IS NULL);",
-            reason, userID).rows() == 0) {
-        return false;
-    }
+    if (!deactivateUserInTx(db, userID, reason)) return false;
     transaction.commit();
     return true;
-}
-
-bool Query::isSessionValid(Database& db, int userID, char requiredRole) {
-    return !db.store(
-        string("SELECT 1 FROM USER WHERE UserID = %0 AND DeletionDate IS NULL")
-        + (requiredRole == 'A' ? " AND Role = 'A';"
-           : (requiredRole == 'E' ? " AND Role IN ('E', 'A');" : ";")),
-        userID).empty();
-}
-
-bool Query::verifyPassword(Database& db, int userID, const string& password) {
-    return !db.store(string("SELECT UserID FROM USER WHERE UserID = %0 AND DeletionDate IS NULL AND ") + passwordMatchSql + ";", userID, password).empty();
 }
 
 // --- Model & Pricing Queries ---
 
-int Query::addModelWithRate(Database& db, const string& modelName, double hourlyRate) {
+bool Query::updatePricingHistory(Database& db, int modelID, double newValue) {
     mysqlpp::Transaction transaction(db.getConnection());
-    int newModelID = static_cast<int>(db.execute("INSERT INTO MODEL (ModelName) VALUES (%0q);", modelName).insert_id());
-    db.execute("INSERT INTO RATE_HISTORY (ModelID, HourlyRate, StartDate, EndDate) VALUES (%0, %1, NOW(), NULL);",
-               newModelID, hourlyRate);
-    transaction.commit();
-    return newModelID;
-}
-
-static string currentServerTimestamp(Database& db) {
-    return string(db.store("SELECT NOW() AS CurrentTime;")[0]["CurrentTime"]);
-}
-
-bool Query::updateHourlyRate(Database& db, int modelID, double newRate) {
-    mysqlpp::Transaction transaction(db.getConnection());
-    if (db.store("SELECT ModelID FROM MODEL WHERE ModelID = %0 FOR UPDATE;", modelID).empty()) return false;
-    string changeTime = currentServerTimestamp(db);
-    db.execute("UPDATE RATE_HISTORY SET EndDate = %0q WHERE ModelID = %1 AND EndDate IS NULL;",
-               changeTime, modelID);
-    db.execute("INSERT INTO RATE_HISTORY (ModelID, HourlyRate, StartDate, EndDate) VALUES (%0, %1, %2q, NULL);",
-               modelID, newRate, changeTime);
+    if (modelID > 0 && db.store("SELECT ModelID FROM MODEL WHERE ModelID = %0 FOR UPDATE;", modelID).empty()) return false;
+    if (modelID <= 0) db.store("SELECT DiscountID FROM DISCOUNT_HISTORY WHERE EndDate IS NULL FOR UPDATE;");
+    string changeTime = string(db.store("SELECT NOW() AS CurrentTime;")[0]["CurrentTime"]);
+    if (modelID > 0) {
+        db.execute("UPDATE RATE_HISTORY SET EndDate = %0q WHERE ModelID = %1 AND EndDate IS NULL;", changeTime, modelID);
+        db.execute("INSERT INTO RATE_HISTORY (ModelID, HourlyRate, StartDate, EndDate) VALUES (%0, %1, %2q, NULL);", modelID, newValue, changeTime);
+    } else {
+        db.execute("UPDATE DISCOUNT_HISTORY SET EndDate = %0q WHERE EndDate IS NULL;", changeTime);
+        db.execute("INSERT INTO DISCOUNT_HISTORY (DiscountPercent, StartDate, EndDate) VALUES (%0, %1q, NULL);", newValue, changeTime);
+    }
     transaction.commit();
     return true;
-}
-
-double Query::getActiveDiscount(Database& db) {
-    mysqlpp::StoreQueryResult result = db.store(
-        "SELECT DiscountPercent FROM DISCOUNT_HISTORY WHERE EndDate IS NULL ORDER BY StartDate DESC, DiscountID DESC LIMIT 1;");
-    return result.empty() ? 0.0 : static_cast<double>(result[0]["DiscountPercent"]);
-}
-
-void Query::updateStudentDiscount(Database& db, double newDiscount) {
-    mysqlpp::Transaction transaction(db.getConnection());
-    db.store("SELECT DiscountID FROM DISCOUNT_HISTORY WHERE EndDate IS NULL FOR UPDATE;");
-    string changeTime = currentServerTimestamp(db);
-    db.execute("UPDATE DISCOUNT_HISTORY SET EndDate = %0q WHERE EndDate IS NULL;", changeTime);
-    db.execute("INSERT INTO DISCOUNT_HISTORY (DiscountPercent, StartDate, EndDate) VALUES (%0, %1q, NULL);",
-               newDiscount, changeTime);
-    transaction.commit();
 }
 
 // --- Bike Fleet & Location Queries ---
@@ -198,11 +146,9 @@ void Query::updateStudentDiscount(Database& db, double newDiscount) {
 BikeDashboardStats Query::getBikeDashboardStats(Database& db, bool includeUsers, int userID,
                                                  bool includeRepair, bool includeLocations, bool includeRental) {
     BikeDashboardStats stats;
-    bool fetchRental = (userID > 0 && includeRental);
-    bool fetchRepair = (userID > 0 && includeRepair);
     string sql = string("SELECT b.*") + (includeLocations ? ", l.*" : "") + (includeUsers ? ", u.*" : "")
-               + (fetchRental ? (", (SELECT BikeID FROM RENTAL WHERE UserID = " + to_string(userID) + " AND EndTime IS NULL ORDER BY StartTime DESC, RentalID DESC LIMIT 1) AS activeRentalBikeID") : "")
-               + (fetchRepair ? ", rep.activeRepairBikeID, rep.activeRepairModel" : "")
+               + (includeRental ? (", (SELECT BikeID FROM RENTAL WHERE UserID = " + to_string(userID) + " AND EndTime IS NULL ORDER BY StartTime DESC, RentalID DESC LIMIT 1) AS activeRentalBikeID") : "")
+               + (includeRepair ? ", rep.activeRepairBikeID, rep.activeRepairModel" : "")
                + " FROM (SELECT "
                  "COUNT(State = 'A' OR NULL) AS availableCount, "
                  "COUNT(State = 'I' OR NULL) AS inUseCount, "
@@ -219,7 +165,7 @@ BikeDashboardStats Query::getBikeDashboardStats(Database& db, bool includeUsers,
                "COUNT(Role = 'E' OR NULL) AS staffCount, "
                "COUNT(Role = 'A' OR NULL) AS adminCount FROM USER WHERE DeletionDate IS NULL) u";
     }
-    if (fetchRepair) {
+    if (includeRepair) {
         sql += " LEFT JOIN (SELECT r.BikeID AS activeRepairBikeID, m.ModelName AS activeRepairModel "
                "FROM REPAIR r JOIN BIKE bk ON r.BikeID = bk.BikeID JOIN MODEL m ON bk.ModelID = m.ModelID "
                "WHERE r.UserID = " + to_string(userID) + " AND r.DateFixed IS NULL ORDER BY r.DateReported DESC, r.RepairID DESC LIMIT 1) rep ON 1 = 1";
@@ -244,8 +190,8 @@ BikeDashboardStats Query::getBikeDashboardStats(Database& db, bool includeUsers,
         stats.staffCount   = rowInt(row, "staffCount");   stats.adminCount      = rowInt(row, "adminCount");
         stats.activeUsers  = stats.studentCount + stats.nonStudentCount + stats.staffCount + stats.adminCount;
     }
-    if (fetchRental && !row["activeRentalBikeID"].is_null()) stats.activeRentalBikeID = rowInt(row, "activeRentalBikeID");
-    if (fetchRepair && !row["activeRepairBikeID"].is_null()) {
+    if (includeRental && !row["activeRentalBikeID"].is_null()) stats.activeRentalBikeID = rowInt(row, "activeRentalBikeID");
+    if (includeRepair && !row["activeRepairBikeID"].is_null()) {
         stats.activeRepairBikeID = rowInt(row, "activeRepairBikeID");
         stats.activeRepairModel  = string(row["activeRepairModel"]);
     }
@@ -265,12 +211,11 @@ int Query::updateLocationCapacity(Database& db, int locationID, int newCapacity)
 int Query::insertBikes(Database& db, int modelID, int locationID, int quantity) {
     if (quantity <= 0) return 0;
     mysqlpp::Transaction transaction(db.getConnection());
-    int slotStatus = checkLocationFreeSlots(db, locationID, quantity);
-    if (slotStatus < 0) return slotStatus;
+    int firstID = checkLocationFreeSlots(db, locationID, quantity);
+    if (firstID < 0) return firstID;
 
     string row = "(" + to_string(modelID) + ", " + to_string(locationID) + ", 'A')";
     static constexpr int BATCH_SIZE = 500;
-    int firstID = 0;
     for (int offset = 0; offset < quantity; offset += BATCH_SIZE) {
         int chunkCount = (quantity - offset < BATCH_SIZE) ? (quantity - offset) : BATCH_SIZE;
         string sql = "INSERT INTO BIKE (ModelID, LocationID, State) VALUES ";
@@ -279,36 +224,23 @@ int Query::insertBikes(Database& db, int modelID, int locationID, int quantity) 
             if (index > 0) sql += ", ";
             sql += row;
         }
-        int chunkFirstID = static_cast<int>(db.execute(sql + ";").insert_id());
-        if (offset == 0) firstID = chunkFirstID;
+        if (int insertedID = static_cast<int>(db.execute(sql + ";").insert_id()); offset == 0) firstID = insertedID;
     }
     transaction.commit();
     return firstID;
 }
 
-int Query::relocateBike(Database& db, int bikeID, int locationID) {
+int Query::moveBikeToLocation(Database& db, int bikeID, int locationID, char recoveredState) {
     mysqlpp::Transaction transaction(db.getConnection());
-    int slotStatus = checkLocationFreeSlots(db, locationID, 1);
-    if (slotStatus < 0) return slotStatus;
-    if (db.execute(
-            "UPDATE BIKE SET LocationID = %0 WHERE BikeID = %1 AND LocationID != %0 "
-            "AND State NOT IN ('I', 'R', 'S', 'X') "
-            "AND NOT EXISTS (SELECT 1 FROM REPAIR WHERE BikeID = %1 AND DateFixed IS NULL);",
-            locationID, bikeID).rows() == 0) {
-        return 0;
-    }
-    transaction.commit();
-    return 1;
-}
-
-int Query::recoverBike(Database& db, int bikeID, int locationID, char newState) {
-    mysqlpp::Transaction transaction(db.getConnection());
-    int slotStatus = checkLocationFreeSlots(db, locationID, 1);
-    if (slotStatus < 0) return slotStatus;
-    if (db.execute(
-            "UPDATE BIKE SET State = %0q, LocationID = %1, DeletionReason = NULL, DeletionDate = NULL "
-            "WHERE BikeID = %2 AND State = 'S';",
-            newState, locationID, bikeID).rows() == 0) {
+    if (int slotStatus = checkLocationFreeSlots(db, locationID, 1); slotStatus < 0) return slotStatus;
+    if (((recoveredState != '\0')
+            ? db.execute("UPDATE BIKE SET State = %0q, LocationID = %1, DeletionReason = NULL, DeletionDate = NULL "
+                         "WHERE BikeID = %2 AND State = 'S';",
+                         recoveredState, locationID, bikeID)
+            : db.execute("UPDATE BIKE SET LocationID = %0 WHERE BikeID = %1 AND LocationID != %0 "
+                         "AND State NOT IN ('I', 'R', 'S', 'X') "
+                         "AND NOT EXISTS (SELECT 1 FROM REPAIR WHERE BikeID = %1 AND DateFixed IS NULL);",
+                         locationID, bikeID)).rows() == 0) {
         return 0;
     }
     transaction.commit();
@@ -345,95 +277,27 @@ mysqlpp::StoreQueryResult Query::getAllBikes(Database& db, bool includeDisposed)
 
 // --- Repair Queries ---
 
-bool Query::cancelRepair(Database& db, int repairID, int bikeID) {
+bool Query::finishRepair(Database& db, int repairID, int bikeID, bool isComplete) {
     mysqlpp::Transaction transaction(db.getConnection());
-    if (repairID > 0) {
-        if (db.execute(
-                "DELETE FROM REPAIR WHERE RepairID = %0 AND BikeID = %1 AND DateFixed IS NULL;",
-                repairID, bikeID).rows() == 0) {
-            return false;
-        }
+    if (isComplete) {
+        if (db.execute("UPDATE REPAIR SET DateFixed = NOW() WHERE RepairID = %0 AND BikeID = %1 AND DateFixed IS NULL AND RepairCost IS NOT NULL;", repairID, bikeID).rows() == 0 ||
+            db.execute("UPDATE BIKE SET State = 'A' WHERE BikeID = %0 AND State IN ('R', 'D');", bikeID).rows() == 0) return false;
+    } else if (repairID > 0) {
+        if (db.execute("DELETE FROM REPAIR WHERE RepairID = %0 AND BikeID = %1 AND DateFixed IS NULL;", repairID, bikeID).rows() == 0) return false;
         db.execute("UPDATE BIKE SET State = 'D' WHERE BikeID = %0 AND State = 'R';", bikeID);
-    } else if (db.execute(
-            "UPDATE BIKE SET State = 'D' WHERE BikeID = %0 AND State = 'R' "
-            "AND NOT EXISTS (SELECT 1 FROM REPAIR WHERE BikeID = %0 AND DateFixed IS NULL);",
-            bikeID).rows() == 0) {
-        return false;
-    }
+    } else if (db.execute("UPDATE BIKE SET State = 'D' WHERE BikeID = %0 AND State = 'R' AND NOT EXISTS (SELECT 1 FROM REPAIR WHERE BikeID = %0 AND DateFixed IS NULL);", bikeID).rows() == 0) return false;
     transaction.commit();
     return true;
-}
-
-bool Query::completeRepair(Database& db, int repairID, int bikeID) {
-    mysqlpp::Transaction transaction(db.getConnection());
-    if (db.execute(
-            "UPDATE REPAIR SET DateFixed = NOW() "
-            "WHERE RepairID = %0 AND BikeID = %1 AND DateFixed IS NULL AND RepairCost IS NOT NULL;",
-            repairID, bikeID).rows() == 0 ||
-        db.execute(
-            "UPDATE BIKE SET State = 'A' WHERE BikeID = %0 AND State IN ('R', 'D');",
-            bikeID).rows() == 0) {
-        return false;
-    }
-    transaction.commit();
-    return true;
-}
-
-int Query::startRepair(Database& db, int staffID, int bikeID, int existingRepairID, const string& description) {
-    mysqlpp::Transaction transaction(db.getConnection());
-    if (db.store(
-            "SELECT UserID FROM USER WHERE UserID = %0 AND DeletionDate IS NULL AND Role IN ('E', 'A') FOR UPDATE;",
-            staffID).empty()) {
-        return -1;
-    }
-    if (db.execute(
-            string("UPDATE BIKE SET State = 'R' WHERE BikeID = %0 AND State = 'D' "
-                   "AND NOT EXISTS (SELECT 1 FROM REPAIR WHERE UserID = %1 AND DateFixed IS NULL)")
-            + (existingRepairID <= 0 ? " AND NOT EXISTS (SELECT 1 FROM REPAIR WHERE BikeID = %0 AND DateFixed IS NULL);" : ";"),
-            bikeID, staffID).rows() == 0) {
-        return 0;
-    }
-    if (existingRepairID > 0) {
-        if (db.execute(
-                "UPDATE REPAIR SET UserID = %0 WHERE RepairID = %1 AND BikeID = %2 AND DateFixed IS NULL;",
-                staffID, existingRepairID, bikeID).rows() == 0) {
-            return 0;
-        }
-    } else {
-        db.execute(
-            "INSERT INTO REPAIR (UserID, BikeID, Description, DateReported) VALUES (%0, %1, %2q, NOW());",
-            staffID, bikeID, description.empty() ? "Damaged bike undergoing maintenance." : description);
-    }
-    transaction.commit();
-    return 1;
 }
 
 // --- Rental & Report Queries ---
 
-mysqlpp::StoreQueryResult Query::getActiveRentalForUser(Database& db, int userID) {
-    return db.store(
-        string("SELECT r.RentalID, r.BikeID, r.DiscountID, r.StartTime, "
-               "TIMESTAMPDIFF(SECOND, r.StartTime, NOW()) AS ElapsedSeconds, "
-               "m.ModelName, l.LocationName, ") + effectiveRateSql + " AS HourlyRate, "
-               "COALESCE(dh.DiscountPercent, 0.00) AS DiscountPercent "
-        + rentalPricingJoinSql
-        + "JOIN LOCATION l ON b.LocationID = l.LocationID "
-          "WHERE r.UserID = %0 AND r.EndTime IS NULL ORDER BY r.StartTime DESC, r.RentalID DESC LIMIT 1;",
-        userID);
-}
-
 int Query::createRental(Database& db, int userID, int bikeID) {
     mysqlpp::Transaction transaction(db.getConnection());
-    mysqlpp::StoreQueryResult userResult = db.store(
-        "SELECT Role FROM USER WHERE UserID = %0 AND DeletionDate IS NULL FOR UPDATE;", userID);
+    mysqlpp::StoreQueryResult userResult = db.store("SELECT Role FROM USER WHERE UserID = %0 AND DeletionDate IS NULL FOR UPDATE;", userID);
     if (userResult.empty()) return -1;
-
-    if (db.execute(
-            "UPDATE BIKE SET State = 'I' WHERE BikeID = %0 AND State = 'A' "
-            "AND NOT EXISTS (SELECT 1 FROM RENTAL WHERE UserID = %1 AND EndTime IS NULL);",
-            bikeID, userID).rows() == 0) {
-        return 0;
-    }
+    if (db.execute("UPDATE BIKE SET State = 'I' WHERE BikeID = %0 AND State = 'A' "
+                   "AND NOT EXISTS (SELECT 1 FROM RENTAL WHERE UserID = %1 AND EndTime IS NULL);", bikeID, userID).rows() == 0) return 0;
     int newRentalID = static_cast<int>(db.execute(
         "INSERT INTO RENTAL (UserID, BikeID, DiscountID, RateID, StartTime) VALUES (%0, %1, "
         + string(userResult[0]["Role"].at(0) == 'S'
@@ -448,8 +312,7 @@ int Query::createRental(Database& db, int userID, int bikeID) {
 
 int Query::returnBike(Database& db, int rentalID, int bikeID, int dropOffStationID, long long* outElapsedSeconds) {
     mysqlpp::Transaction transaction(db.getConnection());
-    int slotStatus = checkLocationFreeSlots(db, dropOffStationID, 1);
-    if (slotStatus < 0) return slotStatus;
+    if (int slotStatus = checkLocationFreeSlots(db, dropOffStationID, 1); slotStatus < 0) return slotStatus;
     if (db.execute(
             "UPDATE RENTAL SET EndTime = NOW() WHERE RentalID = %0 AND BikeID = %1 AND EndTime IS NULL;",
             rentalID, bikeID).rows() == 0 ||
@@ -479,17 +342,10 @@ int Query::markBikeStolen(Database& db, int rentalID, int bikeID, int offenderUs
             rentalID, bikeID, minSeconds).rows() == 0) {
         return 0;
     }
-    bool banned = false;
-    if (banUser && canModifyPrivilegedRole(db, offenderUserID, '\0')) {
-        banned = db.execute(
-            string("UPDATE USER SET DeletionReason = %0q, DeletionDate = NOW() "
-                   "WHERE UserID = %1 AND DeletionDate IS NULL "
-                   "AND NOT EXISTS (SELECT 1 FROM RENTAL WHERE UserID = %1 AND EndTime IS NULL) "
-                   "AND NOT EXISTS (SELECT 1 FROM REPAIR WHERE UserID = %1 AND DateFixed IS NULL)")
-            + (allowBanPrivileged ? ";" : " AND Role NOT IN ('E', 'A');"),
-            "Banned for stealing Bike #" + to_string(bikeID) + " (Rental #" + to_string(rentalID) + ")",
-            offenderUserID).rows() > 0;
-    }
+    bool banned = banUser && deactivateUserInTx(
+        db, offenderUserID,
+        "Banned for stealing Bike #" + to_string(bikeID) + " (Rental #" + to_string(rentalID) + ")",
+        allowBanPrivileged);
     transaction.commit();
     return banned ? 2 : 1;
 }
@@ -521,20 +377,20 @@ mysqlpp::StoreQueryResult Query::getRentalHistory(Database& db, int userID) {
     return db.store(sql, userID);
 }
 
-mysqlpp::StoreQueryResult Query::getRentalDetails(Database& db, int rentalID) {
+mysqlpp::StoreQueryResult Query::getRentalDetails(Database& db, int targetID, bool byUser) {
     return db.store(
-        string("SELECT r.UserID AS RawUserID, u.Name AS RiderName, u.Username AS Rider, u.Role AS RiderRole, "
+        string("SELECT r.RentalID, r.UserID AS RawUserID, u.Name AS RiderName, u.Username AS Rider, u.Role AS RiderRole, "
                "r.BikeID AS RawBikeID, m.ModelName AS RawModelName, l.LocationName AS CurrentLocation, "
-               "r.DiscountID, COALESCE(dh.DiscountPercent, 0.00) AS DiscountPercent, r.IsStolen, "
+               "r.DiscountID, COALESCE(dh.DiscountPercent, 0.00) AS DiscountPercent, r.IsStolen, r.StartTime, "
                "DATE_FORMAT(r.StartTime, '%%Y-%%m-%%d %%H:%%i:%%s') AS FullStartTime, "
                "DATE_FORMAT(r.EndTime, '%%Y-%%m-%%d %%H:%%i:%%s') AS FullEndTime, "
                "TIMESTAMPDIFF(SECOND, r.StartTime, COALESCE(r.EndTime, NOW())) AS ElapsedSeconds, ")
-        + effectiveRateSql + " AS HourlyRate, "
-        "(SELECT COUNT(*) FROM REPAIR WHERE UserID = r.UserID AND DateFixed IS NULL) AS RiderOpenRepairs "
-        + rentalPricingJoinSql
-        + "JOIN LOCATION l ON b.LocationID = l.LocationID "
-          "WHERE r.RentalID = %0;",
-        rentalID);
+        + effectiveRateSql + " AS HourlyRate"
+        + (byUser ? " " : ", (SELECT COUNT(*) FROM REPAIR WHERE UserID = r.UserID AND DateFixed IS NULL) AS RiderOpenRepairs ")
+        + rentalPricingJoinSql + "JOIN LOCATION l ON b.LocationID = l.LocationID WHERE "
+        + (byUser ? "r.UserID = %0 AND r.EndTime IS NULL ORDER BY r.StartTime DESC, r.RentalID DESC LIMIT 1;"
+                  : "r.RentalID = %0;"),
+        targetID);
 }
 
 UserRentalSummary Query::getUserRentalSummary(Database& db, int userID) {
@@ -572,22 +428,23 @@ UserRentalSummary Query::getUserRentalSummary(Database& db, int userID) {
 }
 
 ReportData Query::generateReport(Database& db, ReportPeriod period) {
-    struct PeriodSpec { const char* label; const char* cutoffSql; const char* trendSubtitle; int trendCount; };
+    struct PeriodSpec { const char *label, *cutoffSql, *trendSubtitle; int trendCount; const char *bucketPrefix, *bucketSuffix; };
     static const PeriodSpec specs[] = {
-        { "All-Time",     "",                                     "6-Month Financial Trend",  6 },
-        { "Today",        "CURDATE()",                            "Today (4-Hour Intervals)", 6 },
-        { "Past 7 Days",  "DATE_SUB(CURDATE(), INTERVAL 6 DAY)",  "Past 7 Days (Daily)",      7 },
-        { "Past 30 Days", "DATE_SUB(CURDATE(), INTERVAL 29 DAY)", "Past 30 Days (Weekly)",    5 }
+        { "All-Time",     "",                                     "6-Month Financial Trend",  6, "",                            "))" },
+        { "Today",        "CURDATE()",                            "Today (4-Hour Intervals)", 6, "LEAST(5, HOUR(",              ") DIV 4)" },
+        { "Past 7 Days",  "DATE_SUB(CURDATE(), INTERVAL 6 DAY)",  "Past 7 Days (Daily)",      7, "6 - DATEDIFF(CURDATE(), DATE(", "))" },
+        { "Past 30 Days", "DATE_SUB(CURDATE(), INTERVAL 29 DAY)", "Past 30 Days (Weekly)",    5, "4 - (DATEDIFF(CURDATE(), DATE(", ")) DIV 7)" }
     };
 
     int periodIndex = static_cast<int>(period) - 1;
     if (periodIndex < 0 || periodIndex > 3) periodIndex = 0;
+    const PeriodSpec& spec = specs[periodIndex];
 
     ReportData data;
-    data.periodLabel = specs[periodIndex].label;
-    data.trendSubtitle = specs[periodIndex].trendSubtitle;
-    data.trendCount = specs[periodIndex].trendCount;
-    string cutoff = specs[periodIndex].cutoffSql;
+    data.periodLabel = spec.label;
+    data.trendSubtitle = spec.trendSubtitle;
+    data.trendCount = spec.trendCount;
+    string cutoff = spec.cutoffSql;
     string repairFixedCondition = "rep.DateFixed IS NOT NULL" + (cutoff.empty() ? "" : (" AND rep.DateFixed >= " + cutoff));
     string rentalPricingCore =
         billableMinutesSql("TIMESTAMPDIFF(SECOND, r.StartTime, r.EndTime)") + " AS BillableMinutes, "
@@ -602,14 +459,14 @@ ReportData Query::generateReport(Database& db, ReportPeriod period) {
         "FROM (SELECT m.ModelID, m.ModelName, " + rentalPricingCore +
         ") trips GROUP BY ModelID, ModelName ORDER BY Trips DESC, Revenue DESC;");
 
-    for (size_t index = 0; index < queryResult.size(); ++index) {
-        int trips = rowInt(queryResult[index], "Trips");
-        double revenue = static_cast<double>(queryResult[index]["Revenue"]);
+    for (const mysqlpp::Row& row : queryResult) {
+        int trips = rowInt(row, "Trips");
+        double revenue = static_cast<double>(row["Revenue"]);
         data.completedTrips += trips;
-        data.totalTripMinutes += static_cast<long long>(queryResult[index]["TotalMinutes"]);
+        data.totalTripMinutes += static_cast<long long>(row["TotalMinutes"]);
         data.grossRevenue += revenue;
         if (data.popularModelCount < 5) {
-            data.popularModels[data.popularModelCount++] = { string(queryResult[index]["ModelName"]), trips, revenue };
+            data.popularModels[data.popularModelCount++] = { string(row["ModelName"]), trips, revenue };
         }
     }
 
@@ -627,66 +484,54 @@ ReportData Query::generateReport(Database& db, ReportPeriod period) {
         data.generatedAt = string(queryResult[0]["GeneratedAt"]);
     }
 
-    string rentalBucketExpr;
-    string repairBucketExpr;
-    if (periodIndex == 0) {
-        string monthSql = "SELECT ";
-        for (int index = 0; index < 6; ++index) {
-            monthSql += "DATE_FORMAT(DATE_SUB(anchor, INTERVAL " + to_string(5 - index) + " MONTH), '%b %y'), ";
+    string bucketPrefix = spec.bucketPrefix;
+    if (periodIndex == 0 || periodIndex == 2) {
+        string labelSql = "SELECT ";
+        for (int index = 0; index < data.trendCount; ++index) {
+            if (index > 0) labelSql += ", ";
+            labelSql += (periodIndex == 0)
+                ? ("DATE_FORMAT(DATE_SUB(anchor, INTERVAL " + to_string(5 - index) + " MONTH), '%b %y')")
+                : ("DATE_FORMAT(DATE_SUB(CURDATE(), INTERVAL " + to_string(6 - index) + " DAY), '%d/%m')");
         }
-        monthSql += "EXTRACT(YEAR_MONTH FROM anchor) AS AnchorYearMonth FROM ("
-                    "SELECT STR_TO_DATE(DATE_FORMAT(COALESCE(MAX(ActivityDate), CURDATE()), '%Y-%m-01'), '%Y-%m-%d') AS anchor FROM ("
-                    "SELECT MAX(EndTime) AS ActivityDate FROM RENTAL WHERE EndTime IS NOT NULL AND IsStolen = 0 "
-                    "UNION ALL SELECT MAX(DateFixed) AS ActivityDate FROM REPAIR WHERE DateFixed IS NOT NULL"
-                    ") activity) bounds;";
-        queryResult = db.store(monthSql);
-        string anchorYearMonth = "EXTRACT(YEAR_MONTH FROM CURDATE())";
+        if (periodIndex == 0) {
+            labelSql += ", EXTRACT(YEAR_MONTH FROM anchor) AS AnchorYearMonth FROM ("
+                        "SELECT STR_TO_DATE(DATE_FORMAT(COALESCE(MAX(ActivityDate), CURDATE()), '%Y-%m-01'), '%Y-%m-%d') AS anchor FROM ("
+                        "SELECT MAX(EndTime) AS ActivityDate FROM RENTAL WHERE EndTime IS NOT NULL AND IsStolen = 0 "
+                        "UNION ALL SELECT MAX(DateFixed) AS ActivityDate FROM REPAIR WHERE DateFixed IS NOT NULL"
+                        ") activity) bounds";
+        }
+        queryResult = db.store(labelSql + ";");
         if (!queryResult.empty()) {
-            for (int index = 0; index < 6; ++index) data.trend[index].label = string(queryResult[0][index]);
-            anchorYearMonth = string(queryResult[0]["AnchorYearMonth"]);
+            for (int index = 0; index < data.trendCount; ++index) data.trend[index].label = string(queryResult[0][index]);
         }
-        rentalBucketExpr = "5 - PERIOD_DIFF(" + anchorYearMonth + ", EXTRACT(YEAR_MONTH FROM rt.EndTime))";
-        repairBucketExpr = "5 - PERIOD_DIFF(" + anchorYearMonth + ", EXTRACT(YEAR_MONTH FROM rep.DateFixed))";
-    } else if (periodIndex == 1) {
-        static const char* hourLabels[6] = { "00-04", "04-08", "08-12", "12-16", "16-20", "20-24" };
-        for (int index = 0; index < 6; ++index) data.trend[index].label = hourLabels[index];
-        rentalBucketExpr = "LEAST(5, HOUR(rt.EndTime) DIV 4)";
-        repairBucketExpr = "LEAST(5, HOUR(rep.DateFixed) DIV 4)";
-    } else if (periodIndex == 2) {
-        string daySql = "SELECT ";
-        for (int index = 0; index < 7; ++index) {
-            if (index > 0) daySql += ", ";
-            daySql += "DATE_FORMAT(DATE_SUB(CURDATE(), INTERVAL " + to_string(6 - index) + " DAY), '%d/%m')";
+        if (periodIndex == 0) {
+            bucketPrefix = "5 - PERIOD_DIFF("
+                         + (queryResult.empty() ? string("EXTRACT(YEAR_MONTH FROM CURDATE())") : string(queryResult[0]["AnchorYearMonth"]))
+                         + ", EXTRACT(YEAR_MONTH FROM ";
         }
-        queryResult = db.store(daySql + ";");
-        if (!queryResult.empty()) {
-            for (int index = 0; index < 7; ++index) data.trend[index].label = string(queryResult[0][index]);
-        }
-        rentalBucketExpr = "6 - DATEDIFF(CURDATE(), DATE(rt.EndTime))";
-        repairBucketExpr = "6 - DATEDIFF(CURDATE(), DATE(rep.DateFixed))";
     } else {
+        static const char* hourLabels[6] = { "00-04", "04-08", "08-12", "12-16", "16-20", "20-24" };
         static const char* weekLabels[5] = { "Wk 1", "Wk 2", "Wk 3", "Wk 4", "Wk 5" };
-        for (int index = 0; index < 5; ++index) data.trend[index].label = weekLabels[index];
-        rentalBucketExpr = "4 - (DATEDIFF(CURDATE(), DATE(rt.EndTime)) DIV 7)";
-        repairBucketExpr = "4 - (DATEDIFF(CURDATE(), DATE(rep.DateFixed)) DIV 7)";
+        const char* const* labels = (periodIndex == 1) ? hourLabels : weekLabels;
+        for (int index = 0; index < data.trendCount; ++index) data.trend[index].label = labels[index];
     }
 
     queryResult = db.store(
         "SELECT BucketIndex, SUM(Rev) AS Revenue, SUM(Cost) AS RepairCost FROM ("
-        "SELECT " + rentalBucketExpr + " AS BucketIndex, "
+        "SELECT " + bucketPrefix + "rt.EndTime" + spec.bucketSuffix + " AS BucketIndex, "
         + billedAmountSql("BillableMinutes", "EffectiveRate", "PayBasisPoints") + " AS Rev, 0.00 AS Cost "
         "FROM (SELECT r.EndTime, " + rentalPricingCore + ") rt "
         "UNION ALL "
-        "SELECT " + repairBucketExpr + " AS BucketIndex, 0.00 AS Rev, COALESCE(rep.RepairCost, 0.00) AS Cost "
+        "SELECT " + bucketPrefix + "rep.DateFixed" + spec.bucketSuffix + " AS BucketIndex, 0.00 AS Rev, COALESCE(rep.RepairCost, 0.00) AS Cost "
         "FROM REPAIR rep WHERE " + repairFixedCondition +
         ") trendData "
         "WHERE BucketIndex >= 0 AND BucketIndex < " + to_string(data.trendCount) + " "
         "GROUP BY BucketIndex ORDER BY BucketIndex ASC;");
-    for (size_t index = 0; index < queryResult.size(); ++index) {
-        int bucket = rowInt(queryResult[index], "BucketIndex");
+    for (const mysqlpp::Row& row : queryResult) {
+        int bucket = rowInt(row, "BucketIndex");
         if (bucket >= 0 && bucket < data.trendCount) {
-            data.trend[bucket].revenue = static_cast<double>(queryResult[index]["Revenue"]);
-            data.trend[bucket].repairCost = static_cast<double>(queryResult[index]["RepairCost"]);
+            data.trend[bucket].revenue = static_cast<double>(row["Revenue"]);
+            data.trend[bucket].repairCost = static_cast<double>(row["RepairCost"]);
         }
     }
     transaction.commit();

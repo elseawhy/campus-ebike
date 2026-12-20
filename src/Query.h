@@ -2,71 +2,37 @@
 #define QUERY_H
 
 #include "Database.h"
-#include <string>
 
 enum class ReportPeriod { ALL_TIME = 1, TODAY, PAST_7_DAYS, PAST_30_DAYS };
 
 struct BikeDashboardStats {
-    int totalBikes = 0;
-    int availableCount = 0;
-    int inUseCount = 0;
-    int lowBatteryCount = 0;
-    int chargingCount = 0;
-    int damagedCount = 0;
-    int repairCount = 0;
-    int stolenCount = 0;
-    int disposedCount = 0;
-    int totalLocations = 0;
-    int totalCapacity = 0;
-    int activeUsers = 0;
-    int studentCount = 0;
-    int nonStudentCount = 0;
-    int staffCount = 0;
-    int adminCount = 0;
-    int activeRentalBikeID = 0;
-    int activeRepairBikeID = 0;
+    int totalBikes = 0, availableCount = 0, inUseCount = 0, lowBatteryCount = 0;
+    int chargingCount = 0, damagedCount = 0, repairCount = 0, stolenCount = 0, disposedCount = 0;
+    int totalLocations = 0, totalCapacity = 0;
+    int activeUsers = 0, studentCount = 0, nonStudentCount = 0, staffCount = 0, adminCount = 0;
+    int activeRentalBikeID = 0, activeRepairBikeID = 0;
     std::string activeRepairModel;
 };
 
 struct ReportData {
-    struct ModelTripStat {
-        std::string modelName;
-        int trips = 0;
-        double revenue = 0.0;
-    };
+    struct ModelTripStat { std::string modelName; int trips = 0; double revenue = 0.0; };
+    struct TrendBucket { std::string label; double revenue = 0.0, repairCost = 0.0; };
 
-    struct TrendBucket {
-        std::string label;
-        double revenue = 0.0;
-        double repairCost = 0.0;
-    };
-
-    std::string periodLabel = "All-Time";
-    std::string trendSubtitle = "Last 6 Months";
-    std::string generatedAt = "N/A";
-    double grossRevenue = 0.0;
-    int completedTrips = 0;
+    std::string periodLabel, trendSubtitle, generatedAt = "N/A";
+    double grossRevenue = 0.0, repairCosts = 0.0, netProfit = 0.0;
+    int completedTrips = 0, completedRepairs = 0, ongoingRepairs = 0;
     long long totalTripMinutes = 0;
-    double repairCosts = 0.0;
-    int completedRepairs = 0;
-    int ongoingRepairs = 0;
-    double netProfit = 0.0;
     ModelTripStat popularModels[5];
-    int popularModelCount = 0;
     TrendBucket trend[7];
-    int trendCount = 0;
+    int popularModelCount = 0, trendCount = 0;
 };
 
 struct UserRentalSummary {
-    int totalCompletedRides = 0;
-    int availableBikes = 0;
-    int totalLocations = 0;
+    int totalCompletedRides = 0, availableBikes = 0, totalLocations = 0, lastBikeID = 0;
     bool hasLastRide = false;
-    int lastBikeID = 0;
     std::string lastModelName;
     long long lastElapsedSeconds = 0;
-    double lastHourlyRate = 0.0;
-    double lastDiscountPercent = 0.0;
+    double lastHourlyRate = 0.0, lastDiscountPercent = 0.0;
 };
 
 class Query {
@@ -74,16 +40,16 @@ public:
     // Generic single-table helpers
     static bool recordExists(Database& db, const char* table, const char* column,
                              const std::string& value, int excludeID = 0) {
-        std::string sql = std::string("SELECT 1 FROM ") + table + " WHERE " + column + " = %0q";
-        if (excludeID > 0) sql += std::string(" AND ") + table + "ID != " + std::to_string(excludeID);
-        return !db.store(sql + " LIMIT 1;", value).empty();
+        return !db.store(
+            std::string("SELECT 1 FROM ") + table + " WHERE " + column + " = %0q"
+            + (excludeID > 0 ? (std::string(" AND ") + table + "ID != " + std::to_string(excludeID)) : "")
+            + " LIMIT 1;", value).empty();
     }
 
     static bool updateField(Database& db, const char* table, int id,
-                            const char* column, const std::string& value, bool requireActive = false) {
+                            const char* column, const mysqlpp::SQLTypeAdapter& value, const char* extraWhere = "") {
         return db.execute(
-            std::string("UPDATE ") + table + " SET " + column + " = %0q WHERE " + table + "ID = %1"
-            + (requireActive ? " AND DeletionDate IS NULL;" : ";"),
+            std::string("UPDATE ") + table + " SET " + column + " = %0q WHERE " + table + "ID = %1" + extraWhere + ";",
             value, id).rows() > 0;
     }
 
@@ -95,23 +61,13 @@ public:
     }
 
     // User queries
-    static mysqlpp::StoreQueryResult authenticate(Database& db, const std::string& username, const std::string& password);
-    static mysqlpp::StoreQueryResult getSessionUser(Database& db, int userID) {
-        return db.store(
-            "SELECT Name, Role, DATE_FORMAT(DeletionDate, '%%Y-%%m-%%d %%H:%%i') AS DeletionDate, "
-            "COALESCE(DeletionReason, 'No reason provided') AS DeletionReason "
-            "FROM USER WHERE UserID = %0;",
-            userID);
-    }
-    static bool isSessionValid(Database& db, int userID, char requiredRole = '\0');
-    static mysqlpp::StoreQueryResult getAllUsers(Database& db) {
-        return db.store(
-            "SELECT u.UserID AS 'User ID', "
-            "CASE u.Role WHEN 'S' THEN 'Student' WHEN 'N' THEN 'Non-Student' WHEN 'E' THEN 'Staff' WHEN 'A' THEN 'Admin' ELSE u.Role END AS 'Role', "
-            "u.Username AS 'Username', u.Name AS 'Full Name', u.Email AS 'Email Address', "
-            "CASE WHEN u.DeletionDate IS NULL THEN 'Active' ELSE 'Deleted' END AS 'Status', "
-            "(u.DeletionDate IS NOT NULL) AS IsDeleted "
-            "FROM USER u ORDER BY (u.DeletionDate IS NOT NULL) ASC, u.DeletionDate DESC, u.UserID ASC;");
+    static mysqlpp::StoreQueryResult getUserAuth(Database& db, int userID, const std::string& username = "", const std::string& password = "");
+    static bool isSessionValid(Database& db, int userID, char requiredRole = '\0') {
+        return !db.store(
+            std::string("SELECT 1 FROM USER WHERE UserID = %0 AND DeletionDate IS NULL")
+            + (requiredRole == 'A' ? " AND Role = 'A';"
+               : (requiredRole == 'E' ? " AND Role IN ('E', 'A');" : ";")),
+            userID).empty();
     }
     static mysqlpp::StoreQueryResult getUserDetails(Database& db, int userID) {
         return db.store(
@@ -124,12 +80,11 @@ public:
             "FROM USER u WHERE u.UserID = %0;",
             userID);
     }
-    static void createUser(Database& db, const std::string& name, const std::string& email,
+    static bool createUser(Database& db, const std::string& name, const std::string& email,
                            const std::string& username, const std::string& phone,
                            const std::string& password, char role);
     static bool updateUserPassword(Database& db, int userID, const std::string& password);
     static bool updateUserRole(Database& db, int userID, char newRole, int& outReleasedRepairs);
-    static bool verifyPassword(Database& db, int userID, const std::string& password);
     static bool deleteUser(Database& db, int userID, const std::string& reason);
 
     // Model & pricing queries
@@ -143,26 +98,21 @@ public:
             "FROM MODEL m LEFT JOIN RATE_HISTORY r ON m.ModelID = r.ModelID AND r.EndDate IS NULL "
             "ORDER BY m.ModelID ASC;");
     }
-    static int addModelWithRate(Database& db, const std::string& modelName, double hourlyRate);
-    static bool updateHourlyRate(Database& db, int modelID, double newRate);
-    static mysqlpp::StoreQueryResult getRateHistory(Database& db, int modelID) {
-        return db.store(
-            "SELECT RateID AS 'Rate ID', "
-            "CONCAT('RM ', FORMAT(HourlyRate, 2)) AS 'Rate (RM/hr)', "
-            "COALESCE(DATE_FORMAT(StartDate, '%%Y-%%m-%%d %%H:%%i:%%s'), 'N/A') AS 'Start Date', "
-            "COALESCE(DATE_FORMAT(EndDate, '%%Y-%%m-%%d %%H:%%i:%%s'), 'Active Now') AS 'End Date' "
-            "FROM RATE_HISTORY WHERE ModelID = %0 ORDER BY StartDate DESC, RateID DESC;",
-            modelID);
+    static double getActiveDiscount(Database& db) {
+        mysqlpp::StoreQueryResult result = db.store(
+            "SELECT DiscountPercent FROM DISCOUNT_HISTORY WHERE EndDate IS NULL ORDER BY StartDate DESC, DiscountID DESC LIMIT 1;");
+        return result.empty() ? 0.0 : static_cast<double>(result[0]["DiscountPercent"]);
     }
-    static double getActiveDiscount(Database& db);
-    static void updateStudentDiscount(Database& db, double newDiscount);
-    static mysqlpp::StoreQueryResult getDiscountHistory(Database& db) {
+    static bool updatePricingHistory(Database& db, int modelID, double newValue);
+    static mysqlpp::StoreQueryResult getPricingHistory(Database& db, int modelID = 0) {
         return db.store(
-            "SELECT DiscountID AS 'Discount ID', "
-            "CONCAT(FORMAT(DiscountPercent, 2), '%') AS 'Discount (%)', "
-            "COALESCE(DATE_FORMAT(StartDate, '%Y-%m-%d %H:%i:%s'), 'N/A') AS 'Start Date', "
-            "COALESCE(DATE_FORMAT(EndDate, '%Y-%m-%d %H:%i:%s'), 'Active Now') AS 'End Date' "
-            "FROM DISCOUNT_HISTORY ORDER BY StartDate DESC, DiscountID DESC;");
+            std::string("SELECT ")
+            + (modelID > 0 ? "RateID AS 'Rate ID', CONCAT('RM ', FORMAT(HourlyRate, 2)) AS 'Rate (RM/hr)'"
+                           : "DiscountID AS 'Discount ID', CONCAT(FORMAT(DiscountPercent, 2), '%') AS 'Discount (%)'")
+            + ", COALESCE(DATE_FORMAT(StartDate, '%Y-%m-%d %H:%i:%s'), 'N/A') AS 'Start Date', "
+              "COALESCE(DATE_FORMAT(EndDate, '%Y-%m-%d %H:%i:%s'), 'Active Now') AS 'End Date' FROM "
+            + (modelID > 0 ? ("RATE_HISTORY WHERE ModelID = " + std::to_string(modelID) + " ORDER BY StartDate DESC, RateID DESC;")
+                           : "DISCOUNT_HISTORY ORDER BY StartDate DESC, DiscountID DESC;"));
     }
 
     // Bike fleet & location queries
@@ -201,81 +151,35 @@ public:
             "JOIN LOCATION l ON b.LocationID = l.LocationID WHERE b.BikeID = %0;",
             bikeID);
     }
-    static mysqlpp::StoreQueryResult getBikeStolenHistory(Database& db, int bikeID) {
+    static bool updateBikeState(Database& db, int bikeID, char newState, const std::string& reason = "") {
+        std::string sql = std::string("UPDATE BIKE SET State = %0q")
+            + (newState == 'X' ? ", DeletionReason = %2q, DeletionDate = NOW()"
+                               : (newState == 'S' ? ", DeletionReason = NULL, DeletionDate = NOW()" : ""))
+            + " WHERE BikeID = %1 AND State NOT IN ("
+            + (newState == 'X' ? "'I', 'R', 'X'" : "'I', 'R', 'S', 'X'")
+            + ") AND NOT EXISTS (SELECT 1 FROM REPAIR WHERE BikeID = %1 AND DateFixed IS NULL);";
+        return (newState == 'X' ? db.execute(sql, newState, bikeID, reason)
+                                : db.execute(sql, newState, bikeID)).rows() > 0;
+    }
+    static int moveBikeToLocation(Database& db, int bikeID, int locationID, char recoveredState = '\0');
+    static mysqlpp::StoreQueryResult getMaintenanceStations(Database& db, bool forRepair) {
         return db.store(
-            "SELECT COALESCE(DATE_FORMAT(r.EndTime, '%%Y-%%m-%%d %%H:%%i'), 'N/A') AS StolenDate, "
-            "u.Name AS RiderName, u.Username AS RiderUsername "
-            "FROM RENTAL r JOIN USER u ON r.UserID = u.UserID "
-            "WHERE r.BikeID = %0 AND r.IsStolen = 1 "
-            "ORDER BY r.EndTime DESC, r.RentalID DESC;",
-            bikeID);
-    }
-    static bool updateBikeState(Database& db, int bikeID, char newState) {
-        return db.execute(
-            std::string("UPDATE BIKE SET State = %0q")
-            + (newState == 'S' ? ", DeletionReason = NULL, DeletionDate = NOW()" : "")
-            + " WHERE BikeID = %1 AND State NOT IN ('I', 'R', 'S', 'X') "
-              "AND NOT EXISTS (SELECT 1 FROM REPAIR WHERE BikeID = %1 AND DateFixed IS NULL);",
-            newState, bikeID).rows() > 0;
-    }
-    static int relocateBike(Database& db, int bikeID, int locationID);
-    static bool deleteBike(Database& db, int bikeID, const std::string& reason) {
-        return db.execute(
-            "UPDATE BIKE SET State = 'X', DeletionReason = %0q, DeletionDate = NOW() "
-            "WHERE BikeID = %1 AND State NOT IN ('I', 'R', 'X') "
-            "AND NOT EXISTS (SELECT 1 FROM REPAIR WHERE BikeID = %1 AND DateFixed IS NULL);",
-            reason, bikeID).rows() > 0;
-    }
-    static int recoverBike(Database& db, int bikeID, int locationID, char newState);
-    static mysqlpp::StoreQueryResult getChargingStations(Database& db) {
-        return db.store(
-            "SELECT l.LocationID AS 'Location ID', l.LocationName AS 'Location Name', "
-            "COUNT(b.State = 'L' OR NULL) AS 'Low Battery', COUNT(b.State = 'C' OR NULL) AS 'Charging' "
-            "FROM LOCATION l LEFT JOIN BIKE b ON l.LocationID = b.LocationID "
-            "GROUP BY l.LocationID, l.LocationName "
-            "ORDER BY (COUNT(b.State IN ('L', 'C') OR NULL) > 0) DESC, l.LocationID ASC;");
-    }
-    static mysqlpp::StoreQueryResult getStationChargingBikes(Database& db, int stationID) {
-        return db.store(
-            "SELECT b.BikeID AS 'Bike ID', m.ModelName AS 'Model Name', "
-            "CASE b.State WHEN 'L' THEN 'Low Battery -> Plug In' WHEN 'C' THEN 'Charging    -> Unplug' END AS 'Status', "
-            "b.State AS RawState "
-            "FROM BIKE b JOIN MODEL m ON b.ModelID = m.ModelID "
-            "WHERE b.LocationID = %0 AND b.State IN ('L', 'C') "
-            "ORDER BY CASE b.State WHEN 'L' THEN 0 ELSE 1 END, b.BikeID ASC;",
-            stationID);
+            std::string("SELECT l.LocationID AS 'Location ID', l.LocationName AS 'Location Name', ")
+            + (forRepair ? "COUNT(b.State = 'D' OR NULL) AS 'Damaged', COUNT(b.State = 'R' OR NULL) AS 'Under Repair'"
+                         : "COUNT(b.State = 'L' OR NULL) AS 'Low Battery', COUNT(b.State = 'C' OR NULL) AS 'Charging'")
+            + " FROM LOCATION l LEFT JOIN BIKE b ON l.LocationID = b.LocationID GROUP BY l.LocationID, l.LocationName ORDER BY "
+            + (forRepair ? "(COUNT(b.State = 'D' OR NULL) > 0) DESC, (COUNT(b.State = 'R' OR NULL) > 0) DESC"
+                         : "(COUNT(b.State IN ('L', 'C') OR NULL) > 0) DESC")
+            + ", l.LocationID ASC;");
     }
     static int batchUpdateBikeState(Database& db, int stationID, char oldState, char newState, int bikeID) {
-        std::string sql = "UPDATE BIKE SET State = %0q WHERE LocationID = %1 AND State = %2q";
-        if (bikeID > 0) sql += " AND BikeID = " + std::to_string(bikeID);
-        return static_cast<int>(db.execute(sql + ";", newState, stationID, oldState).rows());
+        return static_cast<int>(db.execute(
+            std::string("UPDATE BIKE SET State = %0q WHERE LocationID = %1 AND State = %2q")
+            + (bikeID > 0 ? (" AND BikeID = " + std::to_string(bikeID) + ";") : ";"),
+            newState, stationID, oldState).rows());
     }
 
     // Repair queries
-    static mysqlpp::StoreQueryResult getActiveRepairForStaff(Database& db, int staffID) {
-        return db.store(
-            "SELECT r.RepairID, r.BikeID, m.ModelName, l.LocationName, b.State, "
-            "r.DateReported, r.Description, r.RepairCost "
-            "FROM REPAIR r JOIN BIKE b ON r.BikeID = b.BikeID "
-            "JOIN MODEL m ON b.ModelID = m.ModelID "
-            "JOIN LOCATION l ON b.LocationID = l.LocationID "
-            "WHERE r.UserID = %0 AND r.DateFixed IS NULL "
-            "ORDER BY r.DateReported DESC, r.RepairID DESC LIMIT 1;",
-            staffID);
-    }
-    static mysqlpp::StoreQueryResult getDamagedStations(Database& db) {
-        return db.store(
-            "SELECT l.LocationID AS 'Location ID', l.LocationName AS 'Location Name', "
-            "COUNT(b.State = 'D' OR NULL) AS 'Damaged', COUNT(b.State = 'R' OR NULL) AS 'Under Repair' "
-            "FROM LOCATION l LEFT JOIN BIKE b ON l.LocationID = b.LocationID "
-            "GROUP BY l.LocationID, l.LocationName "
-            "ORDER BY (COUNT(b.State = 'D' OR NULL) > 0) DESC, (COUNT(b.State = 'R' OR NULL) > 0) DESC, l.LocationID ASC;");
-    }
-    static bool updateRepairCost(Database& db, int repairID, double repairCost) {
-        return db.execute(
-            "UPDATE REPAIR SET RepairCost = %0 WHERE RepairID = %1 AND DateFixed IS NULL;",
-            repairCost, repairID).rows() > 0;
-    }
     static mysqlpp::StoreQueryResult getActiveRepairForBike(Database& db, int bikeID) {
         return db.store(
             "SELECT r.RepairID, r.UserID, u.Name AS StaffName, u.Username AS StaffUsername, "
@@ -286,30 +190,15 @@ public:
             "ORDER BY r.DateReported DESC, r.RepairID DESC LIMIT 1;",
             bikeID);
     }
-    static bool cancelRepair(Database& db, int repairID, int bikeID);
-    static bool completeRepair(Database& db, int repairID, int bikeID);
-    static mysqlpp::StoreQueryResult getDamagedBikesByStation(Database& db, int stationID) {
-        return db.store(
-            "SELECT b.BikeID AS 'Bike ID', m.ModelName AS 'Model Name', "
-            "COALESCE(r.Description, 'Awaiting inspection') AS 'Reported Issue', "
-            "COALESCE(r.RepairID, 0) AS RawRepairID "
-            "FROM BIKE b JOIN MODEL m ON b.ModelID = m.ModelID "
-            "LEFT JOIN REPAIR r ON r.RepairID = (SELECT r2.RepairID FROM REPAIR r2 "
-            "WHERE r2.BikeID = b.BikeID AND r2.DateFixed IS NULL "
-            "ORDER BY r2.DateReported DESC, r2.RepairID DESC LIMIT 1) "
-            "WHERE b.LocationID = %0 AND b.State = 'D' ORDER BY b.BikeID ASC;",
-            stationID);
-    }
-    static int startRepair(Database& db, int staffID, int bikeID, int existingRepairID, const std::string& description);
+    static bool finishRepair(Database& db, int repairID, int bikeID, bool isComplete = false);
 
     // Rental & report queries
-    static mysqlpp::StoreQueryResult getActiveRentalForUser(Database& db, int userID);
     static int createRental(Database& db, int userID, int bikeID);
     static int returnBike(Database& db, int rentalID, int bikeID, int dropOffStationID, long long* outElapsedSeconds = nullptr);
     static int markBikeStolen(Database& db, int rentalID, int bikeID, int offenderUserID,
                               bool banUser, bool allowBanPrivileged, long long minSeconds);
     static mysqlpp::StoreQueryResult getRentalHistory(Database& db, int userID);
-    static mysqlpp::StoreQueryResult getRentalDetails(Database& db, int rentalID);
+    static mysqlpp::StoreQueryResult getRentalDetails(Database& db, int targetID, bool byUser = false);
     static UserRentalSummary getUserRentalSummary(Database& db, int userID);
     static ReportData generateReport(Database& db, ReportPeriod period);
 };
