@@ -35,7 +35,14 @@ struct ReportData {
         double revenue = 0.0;
     };
 
+    struct TrendBucket {
+        std::string label;
+        double revenue = 0.0;
+        double repairCost = 0.0;
+    };
+
     std::string periodLabel = "All-Time";
+    std::string trendSubtitle = "Last 6 Months";
     std::string generatedAt = "N/A";
     double grossRevenue = 0.0;
     int completedTrips = 0;
@@ -46,6 +53,8 @@ struct ReportData {
     double netProfit = 0.0;
     ModelTripStat popularModels[5];
     int popularModelCount = 0;
+    TrendBucket trend[7];
+    int trendCount = 0;
 };
 
 struct UserRentalSummary {
@@ -71,8 +80,11 @@ public:
     }
 
     static bool updateField(Database& db, const char* table, int id,
-                            const char* column, const std::string& value) {
-        return db.execute(std::string("UPDATE ") + table + " SET " + column + " = %0q WHERE " + table + "ID = %1;", value, id).rows() > 0;
+                            const char* column, const std::string& value, bool requireActive = false) {
+        return db.execute(
+            std::string("UPDATE ") + table + " SET " + column + " = %0q WHERE " + table + "ID = %1"
+            + (requireActive ? " AND DeletionDate IS NULL;" : ";"),
+            value, id).rows() > 0;
     }
 
     static bool deleteCatalogEntity(Database& db, const char* table, int entityID) {
@@ -101,26 +113,21 @@ public:
             "(u.DeletionDate IS NOT NULL) AS IsDeleted "
             "FROM USER u ORDER BY (u.DeletionDate IS NOT NULL) ASC, u.DeletionDate DESC, u.UserID ASC;");
     }
-    static mysqlpp::StoreQueryResult getUserDetails(Database& db, int userID, bool includeDependencies) {
-        std::string sql = "SELECT u.UserID, u.Name, u.Email, u.Username, u.PhoneNumber, u.Role, "
-                          "(u.DeletionDate IS NOT NULL) AS IsDeleted, "
-                          "COALESCE(DATE_FORMAT(u.DeletionDate, '%%Y-%%m-%%d %%H:%%i'), 'N/A') AS DeletionDate, "
-                          "COALESCE(u.DeletionReason, 'N/A') AS DeletionReason";
-        if (includeDependencies) {
-            sql += ", (SELECT COUNT(*) FROM RENTAL WHERE UserID = u.UserID AND EndTime IS NULL) AS ActiveRentals"
-                   ", (SELECT COUNT(*) FROM REPAIR WHERE UserID = u.UserID AND DateFixed IS NULL) AS ActiveRepairs";
-        }
-        return db.store(sql + " FROM USER u WHERE u.UserID = %0;", userID);
+    static mysqlpp::StoreQueryResult getUserDetails(Database& db, int userID) {
+        return db.store(
+            "SELECT u.UserID, u.Name, u.Email, u.Username, u.PhoneNumber, u.Role, "
+            "(u.DeletionDate IS NOT NULL) AS IsDeleted, "
+            "COALESCE(DATE_FORMAT(u.DeletionDate, '%%Y-%%m-%%d %%H:%%i'), 'N/A') AS DeletionDate, "
+            "COALESCE(u.DeletionReason, 'N/A') AS DeletionReason, "
+            "(SELECT COUNT(*) FROM RENTAL WHERE UserID = u.UserID AND EndTime IS NULL) AS ActiveRentals, "
+            "(SELECT COUNT(*) FROM REPAIR WHERE UserID = u.UserID AND DateFixed IS NULL) AS ActiveRepairs "
+            "FROM USER u WHERE u.UserID = %0;",
+            userID);
     }
     static void createUser(Database& db, const std::string& name, const std::string& email,
                            const std::string& username, const std::string& phone,
                            const std::string& password, char role);
     static bool updateUserPassword(Database& db, int userID, const std::string& password);
-    static bool updateUserField(Database& db, int userID, const char* column, const std::string& value) {
-        return db.execute(
-            std::string("UPDATE USER SET ") + column + " = %0q WHERE UserID = %1 AND DeletionDate IS NULL;",
-            value, userID).rows() > 0;
-    }
     static bool updateUserRole(Database& db, int userID, char newRole, int& outReleasedRepairs);
     static bool verifyPassword(Database& db, int userID, const std::string& password);
     static bool deleteUser(Database& db, int userID, const std::string& reason);
@@ -159,9 +166,8 @@ public:
     }
 
     // Bike fleet & location queries
-    static BikeDashboardStats getBikeDashboardStats(Database& db, bool includeUsers = false,
-                                                    int userID = 0, bool includeRepair = true,
-                                                    bool includeLocations = true, bool includeRental = true);
+    static BikeDashboardStats getBikeDashboardStats(Database& db, bool includeUsers, int userID,
+                                                    bool includeRepair, bool includeLocations, bool includeRental);
     static mysqlpp::StoreQueryResult getStationsWithCounts(Database& db) {
         return db.store(R"(
             SELECT LocationID AS 'Location ID', LocationName AS 'Location Name',
