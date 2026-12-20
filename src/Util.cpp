@@ -59,11 +59,7 @@ public:
     bool isActive() const { return active; }
     void enable() {
         if (!hasSavedTerm || active) return;
-        termios rawTerm = originalTerm;
-        rawTerm.c_lflag &= ~(ICANON | ECHO | ISIG);
-        rawTerm.c_cc[VMIN] = 1;
-        rawTerm.c_cc[VTIME] = 0;
-        tcsetattr(STDIN_FILENO, TCSANOW, &rawTerm);
+        applyTerm(1, 0);
         active = true;
     }
     void restore() {
@@ -76,15 +72,9 @@ public:
     void clearPending() { pendingStart = pendingEnd = 0; }
     bool readTimedByte(unsigned char& outByte) {
         if (!hasSavedTerm || !active) return false;
-        termios timedTerm = originalTerm;
-        timedTerm.c_lflag &= ~(ICANON | ECHO | ISIG);
-        timedTerm.c_cc[VMIN] = 0;
-        timedTerm.c_cc[VTIME] = 1;
-        tcsetattr(STDIN_FILENO, TCSANOW, &timedTerm);
+        applyTerm(0, 1);
         ssize_t bytesRead = readRetry(&outByte, 1);
-        timedTerm.c_cc[VMIN] = 1;
-        timedTerm.c_cc[VTIME] = 0;
-        tcsetattr(STDIN_FILENO, TCSANOW, &timedTerm);
+        applyTerm(1, 0);
         return bytesRead == 1;
     }
 
@@ -93,6 +83,14 @@ public:
     ssize_t pendingEnd = 0;
 
 private:
+    void applyTerm(cc_t minBytes, cc_t timeout) {
+        termios mode = originalTerm;
+        mode.c_lflag &= ~(ICANON | ECHO | ISIG);
+        mode.c_cc[VMIN] = minBytes;
+        mode.c_cc[VTIME] = timeout;
+        tcsetattr(STDIN_FILENO, TCSANOW, &mode);
+    }
+
     termios originalTerm{};
     bool hasSavedTerm = false;
     bool active = false;
@@ -121,16 +119,8 @@ static bool parseExact(const string& text, int* outInt, double* outDouble) {
     }
     if (!hasDigit) return false;
     try {
-        size_t parsedLength = 0;
-        if (outInt != nullptr) {
-            int parsed = stoi(text, &parsedLength);
-            if (parsedLength != text.size()) return false;
-            *outInt = parsed;
-        } else {
-            double parsed = stod(text, &parsedLength);
-            if (parsedLength != text.size() || (parsed - parsed) != 0.0) return false;
-            *outDouble = parsed;
-        }
+        if (outInt != nullptr) *outInt = stoi(text);
+        else *outDouble = stod(text);
         return true;
     } catch (...) {
         return false;
@@ -150,17 +140,8 @@ string Util::readPassword(const string& prompt) {
 
     RawModeGuard rawGuard;
     if (!rawGuard.isActive()) {
-        string line;
-        if (!getline(cin, line)) {
-            if (cin.eof()) throw ExitSignal{};
-            cin.clear();
-            cout << "\n";
-            return "";
-        }
-        if (!line.empty() && line.back() == '\r') line.pop_back();
         string sanitized;
-        sanitized.reserve(line.length());
-        for (unsigned char character : line) {
+        for (unsigned char character : readLine("", false)) {
             if (character >= 32 && character <= 126) sanitized.push_back(static_cast<char>(character));
         }
         cout << "\n";
@@ -352,16 +333,15 @@ size_t Util::utf8Length(const string& text) {
 }
 
 static string formatHeader(const string& title, int width, char fillChar) {
-    int neededWidth = utf8DisplayLength(title) + 2;
-    int padding = (width > neededWidth) ? (width - neededWidth) : 0;
+    int padding = (std::max)(0, width - utf8DisplayLength(title) - 2);
     int leftPad = padding / 2;
     return string(leftPad, fillChar) + " " + title + " " + string(padding - leftPad, fillChar) + "\n";
 }
 
 void Util::showCard(const string& title, const string& body, int width) {
     clearScreen();
-    int effectiveWidth = (std::max)(width, utf8DisplayLength(title) + 4);
-    cout << formatHeader(title, effectiveWidth, '=') << body << string(effectiveWidth, '=') << "\n";
+    width = (std::max)(width, utf8DisplayLength(title) + 4);
+    cout << formatHeader(title, width, '=') << body << string(width, '=') << "\n";
     pause();
 }
 
@@ -423,11 +403,9 @@ double Util::roundTwoDecimals(double value) {
 }
 
 void Util::showQueryError(const string& errorContext, const char* message, int errorNumber) {
-    if (errorContext.empty()) return;
-    if (errorNumber == 1062) {
-        showMessage("[ERROR] " + errorContext + ": Duplicate value already exists.", true);
-    } else {
-        showMessage(string("[ERROR] ") + errorContext + ": " + message, true);
+    if (!errorContext.empty()) {
+        showMessage(string("[ERROR] ") + errorContext + ": "
+                    + (errorNumber == 1062 ? "Duplicate value already exists." : message), true);
     }
 }
 
@@ -449,14 +427,13 @@ string Util::promptTextUpdate(const string& header, const string& currentLabel,
 }
 
 string Util::promptReasonConfirm(const string& header, const string& warning,
-                                 const string& reasonPrompt, const string& confirmPrompt,
-                                 int width, size_t maxLength) {
+                                 const string& reasonPrompt, const string& confirmPrompt, int width) {
     printHeader(header, width, '-');
-    if (!warning.empty()) cout << warning << "\n\n";
+    cout << warning << "\n\n";
     string reason = readLine(reasonPrompt);
     if (reason.empty() || reason == "0") return "";
-    if (maxLength > 0 && utf8Length(reason) > maxLength) {
-        showMessage("[ERROR] Reason must be at most " + to_string(maxLength) + " characters.");
+    if (utf8Length(reason) > 255) {
+        showMessage("[ERROR] Reason must be at most 255 characters.");
         return "";
     }
     return confirm(confirmPrompt) ? reason : "";
@@ -464,7 +441,7 @@ string Util::promptReasonConfirm(const string& header, const string& warning,
 
 // --- Interactive Select Menu ---
 
-static void renderMenu(const string& title, const vector<const Util::MenuItem*>& activeItems,
+static void renderMenu(const string& title, const Util::MenuItem* const activeItems[], int optionCount,
                        int width, const string& headerText,
                        int selected, bool horizontal, const char* footerHint = "") {
     if (!title.empty()) width = (std::max)(width, utf8DisplayLength(title) + 4);
@@ -472,7 +449,6 @@ static void renderMenu(const string& title, const vector<const Util::MenuItem*>&
     if (!title.empty()) frame += formatHeader(title, width, '=');
     if (!headerText.empty()) frame += headerText + string(width, title.empty() ? '=' : '-') + "\n";
 
-    int optionCount = static_cast<int>(activeItems.size());
     if (horizontal) {
         string buttonRow;
         for (int index = 0; index < optionCount; ++index) {
@@ -481,8 +457,7 @@ static void renderMenu(const string& title, const vector<const Util::MenuItem*>&
             if (selected < 0) buttonRow += to_string(index + 1) + ". " + label;
             else buttonRow += (index == selected ? "[> " + label + " <]" : " [ " + label + " ] ");
         }
-        int leftPadding = (width > utf8DisplayLength(buttonRow))
-                              ? (width - utf8DisplayLength(buttonRow)) / 2 : 0;
+        int leftPadding = (std::max)(0, width - utf8DisplayLength(buttonRow)) / 2;
         frame += string(leftPadding, ' ') + buttonRow + "\n";
     } else {
         for (int index = 0; index < optionCount; ++index) {
@@ -497,18 +472,17 @@ static void renderMenu(const string& title, const vector<const Util::MenuItem*>&
 
 int Util::selectMenuItems(const string& title, const MenuItem items[], int itemCount,
                           int width, const string& headerText, bool horizontal) {
-    vector<const MenuItem*> activeItems;
-    activeItems.reserve(static_cast<size_t>(std::max(0, itemCount)));
-    for (int index = 0; index < itemCount; ++index) {
-        if (!items[index].label.empty()) activeItems.push_back(&items[index]);
+    const MenuItem* activeItems[16];
+    int optionCount = 0;
+    for (int index = 0; index < itemCount && optionCount < 16; ++index) {
+        if (!items[index].label.empty()) activeItems[optionCount++] = &items[index];
     }
-    if (activeItems.empty()) return 0;
+    if (optionCount == 0) return 0;
 
     RawModeGuard rawGuard;
-    int optionCount = static_cast<int>(activeItems.size());
     if (!rawGuard.isActive()) {
         while (true) {
-            renderMenu(title, activeItems, width, headerText, -1, horizontal);
+            renderMenu(title, activeItems, optionCount, width, headerText, -1, horizontal);
             int choice = -1;
             parseNumber(readLine("Enter your choice: "), choice);
             if (choice >= 1 && choice <= optionCount) {
@@ -522,7 +496,7 @@ int Util::selectMenuItems(const string& title, const MenuItem items[], int itemC
     bool needsRedraw = true;
     while (true) {
         if (needsRedraw) {
-            renderMenu(title, activeItems, width, headerText, selected, horizontal,
+            renderMenu(title, activeItems, optionCount, width, headerText, selected, horizontal,
                        horizontal ? "[Left/Right] Navigate  [Enter] Select\n" : "[Arrows] Navigate  [Enter] Select\n");
             needsRedraw = false;
         }
@@ -707,12 +681,11 @@ Util::PageChoice Util::paginate(const mysqlpp::StoreQueryResult& result, const P
     SavedPageState localState = { config.title, 0, isReadOnly ? -1 : 0, "" };
     SavedPageState* statePtr = &localState;
     if (!isReadOnly && !config.resetOnSelect) {
-        statePtr = nullptr;
         for (SavedPageState& entry : savedPageStates) {
             if (entry.title == config.title) { statePtr = &entry; break; }
         }
-        if (statePtr == nullptr) {
-            savedPageStates.push_back({ config.title, 0, 0, "" });
+        if (statePtr == &localState) {
+            savedPageStates.push_back(localState);
             statePtr = &savedPageStates.back();
         }
     }
@@ -760,18 +733,19 @@ Util::PageChoice Util::paginate(const mysqlpp::StoreQueryResult& result, const P
             else if (isReadOnly && (command == "0" || command.empty())) return finishPaginate(state, PAGE_CANCEL);
             else if (!isReadOnly && command == "a" && config.allowAdd) return finishPaginate(state, PAGE_ADD);
             else if (!isReadOnly && (command == "e" || (command == "d" && config.allowDelete)) && rowsOnPage > 0) {
-                string idInput = readLine("Enter ID (or 0 to cancel): ");
-                if (idInput.empty() || idInput == "0") continue;
+                int action = (command == "d") ? PAGE_DELETE : PAGE_SELECT;
+                command = readLine("Enter ID (or 0 to cancel): ");
+                if (command.empty() || command == "0") continue;
                 int targetID = 0;
-                if (!parseNumber(idInput, targetID) || targetID <= 0) {
+                if (!parseNumber(command, targetID) || targetID <= 0) {
                     showMessage("[ERROR] Invalid ID.");
                     continue;
                 }
-                int matchedRow = -1;
-                for (int index = 0; index < matchCount && matchedRow < 0; ++index) {
-                    if (static_cast<int>(result[matchedRows[index]][0]) == targetID) matchedRow = matchedRows[index];
+                for (int index = 0; index < matchCount; ++index) {
+                    if (static_cast<int>(result[matchedRows[index]][0]) == targetID) {
+                        return finishPaginate(state, action, matchedRows[index], targetID);
+                    }
                 }
-                if (matchedRow >= 0) return finishPaginate(state, command == "d" ? PAGE_DELETE : PAGE_SELECT, matchedRow, targetID);
                 showMessage("[ERROR] ID #" + to_string(targetID) + " does not exist in the current list.");
             } else if (!isReadOnly && command == "0") {
                 return finishPaginate(state, PAGE_CANCEL);

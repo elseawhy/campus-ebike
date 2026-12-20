@@ -92,7 +92,7 @@ public:
                                         bool allowZeroCancel = false, size_t maxLength = 0, char fillChar = '-');
     static std::string promptReasonConfirm(const std::string& header, const std::string& warning,
                                            const std::string& reasonPrompt, const std::string& confirmPrompt,
-                                           int width = 55, size_t maxLength = 255);
+                                           int width = 55);
     static void clearPageState(const std::string& title = "");
     static PageChoice paginate(const mysqlpp::StoreQueryResult& result, const PageConfig& config);
 
@@ -101,13 +101,9 @@ public:
         try {
             std::forward<Func>(func)(std::forward<Args>(args)...);
             return true;
-        } catch (const mysqlpp::BadQuery& exception) {
-            showQueryError(errorContext, exception.what(), exception.errnum());
-            return false;
-        } catch (const mysqlpp::Exception& exception) {
-            showQueryError(errorContext, exception.what(), 0);
-            return false;
-        }
+        } catch (const mysqlpp::BadQuery& exception) { showQueryError(errorContext, exception.what(), exception.errnum()); }
+        catch (const mysqlpp::Exception& exception) { showQueryError(errorContext, exception.what(), 0); }
+        return false;
     }
 
     template <typename ResultType, typename Func, typename... Args>
@@ -115,13 +111,9 @@ public:
         try {
             outResult = std::forward<Func>(func)(std::forward<Args>(args)...);
             return true;
-        } catch (const mysqlpp::BadQuery& exception) {
-            showQueryError(errorContext, exception.what(), exception.errnum());
-            return false;
-        } catch (const mysqlpp::Exception& exception) {
-            showQueryError(errorContext, exception.what(), 0);
-            return false;
-        }
+        } catch (const mysqlpp::BadQuery& exception) { showQueryError(errorContext, exception.what(), exception.errnum()); }
+        catch (const mysqlpp::Exception& exception) { showQueryError(errorContext, exception.what(), 0); }
+        return false;
     }
 
     template <typename Func, typename DbType>
