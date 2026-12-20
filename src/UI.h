@@ -6,9 +6,6 @@
 class UI {
 public:
     static void run(Database& db);
-
-private:
-    UI() = delete;
 };
 
 #endif

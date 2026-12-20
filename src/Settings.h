@@ -3,12 +3,6 @@
 
 #include <string>
 
-class Database;
-
-namespace mysqlpp {
-class StoreQueryResult;
-}
-
 class Settings {
 public:
     // Database credentials
@@ -26,16 +20,6 @@ public:
     static bool load();
     static bool save();
     static bool isValidDbText(const std::string& text, size_t maxLength);
-    static void manageSettings(
-        Database& db,
-        int currentUserID,
-        double (*fetchDiscount)(Database&),
-        void (*saveDiscount)(Database&, double),
-        mysqlpp::StoreQueryResult (*fetchDiscountHistory)(Database&),
-        bool (*verifySession)(Database&, int, char));
-
-private:
-    Settings() = delete;
 };
 
 #endif // SETTINGS_H
