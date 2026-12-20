@@ -13,9 +13,7 @@ public:
 
     struct RentalCost {
         int billableMinutes;
-        double standardFee;
-        double discount;
-        double totalPayable;
+        double standardFee, discount, totalPayable;
     };
 
     static RentalCost calculateCost(long long elapsedSeconds, double hourlyRate, double discountPercent);
