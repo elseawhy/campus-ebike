@@ -13,7 +13,7 @@ static void parseBounded(const string& value, ValueType& target, ValueType minVa
     if (Util::parseNumber(value, parsed) && parsed >= minValue && parsed <= maxValue) target = parsed;
 }
 
-static bool isValidDbText(const string& text, size_t maxLength) {
+bool Settings::isValidDbText(const string& text, size_t maxLength) {
     if (text.empty() || text.length() > maxLength) return false;
     for (unsigned char character : text) {
         if (character <= 32 || character >= 127) return false;
@@ -82,18 +82,12 @@ static void persistSetting(const string& label, ValueType& field, const ValueTyp
         Util::showMessage(successMessage);
         return;
     }
-    if (requiresRestart) {
-        field = previousValue;
-        Util::showMessage(
-            string("[ERROR] Failed to save ") + SETTINGS_FILE + " to disk. " + label + " was not changed.", true);
-    } else {
-        Util::showMessage(
-            string("[ERROR] Updated for this session, but failed to save ") + SETTINGS_FILE + " to disk.", true);
-    }
-}
-
-static bool hasAdminSession(Database& db, int currentUserID, bool (*verifySession)(Database&, int, char)) {
-    return verifySession == nullptr || Util::verifySession(verifySession, db, currentUserID, 'A');
+    if (requiresRestart) field = previousValue;
+    Util::showMessage(
+        requiresRestart
+            ? (string("[ERROR] Failed to save ") + SETTINGS_FILE + " to disk. " + label + " was not changed.")
+            : (string("[ERROR] Updated for this session, but failed to save ") + SETTINGS_FILE + " to disk."),
+        true);
 }
 
 static bool editDbText(Database& db, int currentUserID, bool (*verifySession)(Database&, int, char),
@@ -102,11 +96,11 @@ static bool editDbText(Database& db, int currentUserID, bool (*verifySession)(Da
         "Change " + label, label, field, "Enter new " + label + " (or press Enter to cancel): ",
         false, maxLength);
     if (newValue.empty()) return true;
-    if (!isValidDbText(newValue, maxLength)) {
+    if (!Settings::isValidDbText(newValue, maxLength)) {
         Util::showMessage("[ERROR] " + label + " must use printable ASCII characters without spaces.");
         return true;
     }
-    if (!hasAdminSession(db, currentUserID, verifySession)) return false;
+    if (!Util::verifySession(verifySession, db, currentUserID, 'A')) return false;
     persistSetting(label, field, newValue, true,
                    "[SUCCESS] " + label + " updated! (Restart required to apply)");
     return true;
@@ -127,7 +121,7 @@ static bool editNumericSetting(Database& db, int currentUserID, bool (*verifySes
         return true;
     }
     if (newValue == field) return true;
-    if (!hasAdminSession(db, currentUserID, verifySession)) return false;
+    if (!Util::verifySession(verifySession, db, currentUserID, 'A')) return false;
     persistSetting(label, field, newValue, requiresRestart,
                    "[SUCCESS] " + label + " updated"
                    + (requiresRestart ? "! (Restart required to apply)" : " successfully!"));
@@ -141,11 +135,8 @@ void Settings::manageSettings(Database& db,
                               mysqlpp::StoreQueryResult (*fetchDiscountHistory)(Database&),
                               bool (*verifySession)(Database&, int, char)) {
     while (true) {
-        if (!hasAdminSession(db, currentUserID, verifySession)) return;
-        double liveDiscount = discount;
-        if (Util::runQuery(liveDiscount, "Failed to load student discount", fetchDiscount, db)) {
-            discount = liveDiscount;
-        }
+        if (!Util::verifySession(verifySession, db, currentUserID, 'A')) return;
+        Util::runQuery(discount, "Failed to load student discount", fetchDiscount, db);
         string passwordDisplay = dbPass.empty() ? "(not set)" : "********";
         const string options[] = {
             "Database Host:        " + dbHost,
@@ -161,8 +152,7 @@ void Settings::manageSettings(Database& db,
         };
 
         int choice = Util::selectMenu("System Settings", options, 72);
-        if (choice == 10) return;
-        if (!hasAdminSession(db, currentUserID, verifySession)) return;
+        if (choice == 10 || !Util::verifySession(verifySession, db, currentUserID, 'A')) return;
 
         switch (choice) {
             case 1:
@@ -183,11 +173,11 @@ void Settings::manageSettings(Database& db,
                      << "(Enter new password, type 'CLEAR' to unset, or 0 to cancel)\n";
                 string newPassword = Util::readPassword("Enter new password: ");
                 if (newPassword == "0" || newPassword.empty()) break;
-                if (!hasAdminSession(db, currentUserID, verifySession)) return;
-                string targetPass = (newPassword == "CLEAR") ? "" : newPassword;
-                persistSetting("Database Password", dbPass, targetPass, true,
+                if (!Util::verifySession(verifySession, db, currentUserID, 'A')) return;
+                if (newPassword == "CLEAR") newPassword.clear();
+                persistSetting("Database Password", dbPass, newPassword, true,
                                string("[SUCCESS] Database Password ")
-                               + (targetPass.empty() ? "cleared" : "updated") + "! (Restart required to apply)");
+                               + (newPassword.empty() ? "cleared" : "updated") + "! (Restart required to apply)");
                 break;
             }
             case 6:
@@ -205,7 +195,7 @@ void Settings::manageSettings(Database& db,
                 }
                 newDiscount = Util::roundTwoDecimals(newDiscount);
                 if (newDiscount == discount) break;
-                if (!hasAdminSession(db, currentUserID, verifySession)) return;
+                if (!Util::verifySession(verifySession, db, currentUserID, 'A')) return;
                 if (Util::runQuery("Failed to update student discount", saveDiscount, db, newDiscount)) {
                     discount = newDiscount;
                     Util::showMessage("[SUCCESS] Student Discount updated successfully!");

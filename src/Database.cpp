@@ -10,24 +10,20 @@ static void promptDefault(const string& label, string& target, size_t maxLength)
     while (true) {
         string input = Util::readLine(label + " [" + target + "]: ");
         if (input.empty()) return;
-        if (input.length() > maxLength) {
-            cout << "[ERROR] " << label << " must be at most " << maxLength << " characters.\n";
-            continue;
-        }
-        bool hasInvalidChar = false;
-        for (unsigned char character : input) {
-            if (character <= 32 || character >= 127) {
-                hasInvalidChar = true;
-                break;
-            }
-        }
-        if (hasInvalidChar) {
-            cout << "[ERROR] " << label << " must use printable ASCII characters without spaces.\n";
+        if (!Settings::isValidDbText(input, maxLength)) {
+            cout << "[ERROR] " << label << " must use printable ASCII without spaces (max " << maxLength << " chars).\n";
             continue;
         }
         target = input;
         return;
     }
+}
+
+static bool missingRentalColumn(Database& db, const char* column) {
+    return db.store(
+        "SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() "
+        "AND TABLE_NAME = 'RENTAL' AND COLUMN_NAME = %0q LIMIT 1;",
+        column).empty();
 }
 
 int Database::init() {
@@ -156,8 +152,7 @@ int Database::init() {
         };
         for (const char* schema : tableSchemas) execute(string(schema) + " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
 
-        if (store("SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() "
-                  "AND TABLE_NAME = 'RENTAL' AND COLUMN_NAME = 'IsStolen' LIMIT 1;").empty()) {
+        if (missingRentalColumn(*this, "IsStolen")) {
             execute("ALTER TABLE RENTAL ADD COLUMN IsStolen TINYINT(1) NOT NULL DEFAULT 0;");
             execute("UPDATE RENTAL r JOIN BIKE b ON r.BikeID = b.BikeID "
                     "LEFT JOIN RENTAL newer ON newer.BikeID = r.BikeID "
@@ -168,16 +163,14 @@ int Database::init() {
         }
 
         if (store("SELECT 1 FROM DISCOUNT_HISTORY WHERE EndDate IS NULL LIMIT 1;").empty()) {
-            double initialDiscount = Util::roundTwoDecimals(Settings::discount);
+            Settings::discount = Util::roundTwoDecimals(Settings::discount);
             execute("INSERT INTO DISCOUNT_HISTORY (DiscountPercent, StartDate, EndDate) VALUES (%0, NOW(), NULL);",
-                    initialDiscount);
-            Settings::discount = initialDiscount;
+                    Settings::discount);
         } else {
             Settings::discount = Query::getActiveDiscount(*this);
         }
 
-        if (store("SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() "
-                  "AND TABLE_NAME = 'RENTAL' AND COLUMN_NAME = 'DiscountID' LIMIT 1;").empty()) {
+        if (missingRentalColumn(*this, "DiscountID")) {
             execute("ALTER TABLE RENTAL ADD COLUMN DiscountID INT DEFAULT NULL AFTER BikeID, "
                     "ADD INDEX index_rental_discount (DiscountID), "
                     "ADD CONSTRAINT fk_rental_discount FOREIGN KEY (DiscountID) REFERENCES DISCOUNT_HISTORY (DiscountID);");
@@ -187,8 +180,7 @@ int Database::init() {
                     "WHERE u.Role = 'S';");
         }
 
-        if (store("SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() "
-                  "AND TABLE_NAME = 'RENTAL' AND COLUMN_NAME = 'RateID' LIMIT 1;").empty()) {
+        if (missingRentalColumn(*this, "RateID")) {
             execute("ALTER TABLE RENTAL ADD COLUMN RateID INT DEFAULT NULL AFTER DiscountID, "
                     "ADD INDEX index_rental_rate (RateID), "
                     "ADD CONSTRAINT fk_rental_rate FOREIGN KEY (RateID) REFERENCES RATE_HISTORY (RateID);");

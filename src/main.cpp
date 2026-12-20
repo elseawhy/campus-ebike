@@ -15,9 +15,6 @@ int main() {
 
         UI::run(db);
         return 0;
-    } catch (const mysqlpp::Exception& exception) {
-        cerr << "\n[FATAL] Unexpected database error: " << exception.what() << "\n";
-        return 1;
     } catch (const exception& exception) {
         cerr << "\n[FATAL] Unexpected error: " << exception.what() << "\n";
         return 1;
