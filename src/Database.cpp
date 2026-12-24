@@ -7,9 +7,7 @@
 using namespace std;
 
 static void promptDefault(const string& label, string& target, size_t maxLength) {
-    while (true) {
-        string input = Util::readLine(label + " [" + target + "]: ");
-        if (input.empty()) return;
+    for (string input; !(input = Util::readLine(label + " [" + target + "]: ")).empty(); ) {
         if (Settings::isValidDbText(input, maxLength)) { target = input; return; }
         cout << "[ERROR] " << label << " must use printable ASCII without spaces (max " << maxLength << " chars).\n";
     }
@@ -25,13 +23,8 @@ int Database::init() {
                  << "No configuration found. Please enter database details\n"
                  << "(Press Enter to accept [defaults]):\n\n";
             promptDefault("Database Host", Settings::dbHost, 255);
-            while (true) {
-                string portInput = Util::readLine("Database Port [" + to_string(Settings::dbPort) + "]: ");
-                if (portInput.empty()) break;
-                if (int parsedPort = 0; Util::parseNumber(portInput, parsedPort) && parsedPort >= 1 && parsedPort <= 65535) {
-                    Settings::dbPort = parsedPort;
-                    break;
-                }
+            for (string input; !(input = Util::readLine("Database Port [" + to_string(Settings::dbPort) + "]: ")).empty(); ) {
+                if (int parsedPort = 0; Util::parseNumber(input, parsedPort) && parsedPort >= 1 && parsedPort <= 65535) { Settings::dbPort = parsedPort; break; }
                 cout << "[ERROR] Port must be a number between 1 and 65535.\n";
             }
             promptDefault("Database Name", Settings::dbName, 64);
@@ -137,9 +130,9 @@ int Database::init() {
         };
         for (const char* schema : tableSchemas) execute(string(schema) + " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
 
-        if (store("SELECT 1 FROM DISCOUNT_HISTORY WHERE EndDate IS NULL LIMIT 1;").empty()) {
+        if (mysqlpp::StoreQueryResult discountRow = (*this)("SELECT DiscountPercent FROM DISCOUNT_HISTORY WHERE EndDate IS NULL ORDER BY StartDate DESC, DiscountID DESC LIMIT 1;"); discountRow.empty()) {
             execute("INSERT INTO DISCOUNT_HISTORY (DiscountPercent, StartDate, EndDate) VALUES (%0, NOW(), NULL);", Settings::discount);
-        } else Settings::discount = Query::getActiveDiscount(*this);
+        } else Settings::discount = static_cast<double>(discountRow[0][0]);
 
         struct RentalMigration { const char* column; const char* alterSql; const char* backfillSql; };
         const RentalMigration migrations[] = {
@@ -168,32 +161,22 @@ int Database::init() {
               "(SELECT rh.RateID FROM RATE_HISTORY rh WHERE rh.ModelID = b.ModelID AND rh.StartDate <= r.StartTime ORDER BY rh.StartDate DESC, rh.RateID DESC LIMIT 1), "
               "(SELECT rh.RateID FROM RATE_HISTORY rh WHERE rh.ModelID = b.ModelID AND rh.EndDate IS NULL ORDER BY rh.StartDate DESC, rh.RateID DESC LIMIT 1));" }
         };
-        for (const RentalMigration& migration : migrations) {
-            if (store("SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() "
-                      "AND TABLE_NAME = 'RENTAL' AND COLUMN_NAME = %0q LIMIT 1;", migration.column).empty()) {
+        for (const RentalMigration& migration : migrations)
+            if ((*this)("SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'RENTAL' AND COLUMN_NAME = %0q LIMIT 1;", migration.column).empty()) {
                 execute(migration.alterSql);
                 execute(migration.backfillSql);
             }
-        }
 
         if (isFirstSetup && !Settings::save()) { cerr << "[ERROR] Could not save settings.ini to disk.\n"; return -1; }
 
-        if (store("SELECT 1 FROM USER LIMIT 1;").empty()) {
+        if ((*this)("SELECT 1 FROM USER LIMIT 1;").empty()) {
             isFirstSetup = true;
             cout << "Empty user table detected. Creating initial Admin account...\n";
             Query::createUser(*this, "System Administrator", "admin@utem.edu.my", "admin", "012-3456789", "admin123", 'A');
             cout << "[INFO] Default Admin created (Username: admin, Password: admin123, Role: A)\n";
         }
-        if (isFirstSetup) {
-            cout << "[SUCCESS] Database ready!\n\n";
-            Util::pause();
-        }
-    } catch (const Util::ExitSignal&) {
-        cout << "\n";
-        return 0;
-    } catch (const mysqlpp::Exception& exception) {
-        cerr << "[ERROR] Database initialization failed: " << exception.what() << "\n";
-        return -1;
-    }
+        if (isFirstSetup) { cout << "[SUCCESS] Database ready!\n\n"; Util::pause(); }
+    } catch (const Util::ExitSignal&) { cout << "\n"; return 0; }
+    catch (const mysqlpp::Exception& exception) { cerr << "[ERROR] Database initialization failed: " << exception.what() << "\n"; return -1; }
     return 1;
 }
