@@ -6,14 +6,10 @@ using namespace std;
 
 template <typename ValueType>
 static void parseBounded(const string& value, ValueType& target, ValueType minValue, ValueType maxValue) {
-    ValueType parsed{};
-    if (Util::parseNumber(value, parsed) && parsed >= minValue && parsed <= maxValue) target = parsed;
-}
-
-bool Settings::isValidDbText(const string& text, size_t maxLength) {
-    if (text.empty() || text.length() > maxLength) return false;
-    for (unsigned char character : text) if (character <= 32 || character >= 127) return false;
-    return true;
+    if (ValueType parsed{}; Util::parseNumber(value, parsed) && parsed >= minValue && parsed <= maxValue) {
+        if constexpr (ValueType{1} / ValueType{2} != ValueType{0}) parsed = Util::roundTwoDecimals(parsed);
+        target = parsed;
+    }
 }
 
 bool Settings::load() {
@@ -22,35 +18,29 @@ bool Settings::load() {
 
     for (string line; getline(file, line); ) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
-        string key = Util::trim(line);
         size_t equalsIndex = line.find('=');
-        if (key.empty() || key[0] == '#' || key[0] == ';' || key[0] == '[' || equalsIndex == string::npos) continue;
-
-        key = Util::trim(line.substr(0, equalsIndex));
+        string key = (equalsIndex == string::npos) ? "" : Util::trim(line.substr(0, equalsIndex));
+        if (key.empty() || key[0] == '#' || key[0] == ';' || key[0] == '[') continue;
         line.erase(0, equalsIndex + 1);
         if (!line.empty() && line[0] == ' ') line.erase(0, 1);
-        string value = Util::trim(line);
-
-        if (key == "host" && isValidDbText(value, 255)) dbHost = value;
-        else if (key == "port")         parseBounded(value, dbPort, 1, 65535);
-        else if (key == "database" && isValidDbText(value, 64)) dbName = value;
-        else if (key == "username" && isValidDbText(value, 32)) dbUser = value;
-        else if (key == "password")     dbPass = line;
-        else if (key == "page_size")    parseBounded(value, pageSize, 1, 100);
-        else if (key == "discount")     { parseBounded(value, discount, 0.0, 100.0); discount = Util::roundTwoDecimals(discount); }
-        else if (key == "stolen_hours") parseBounded(value, stolenHours, 1, 168);
+        if (key == "password") dbPass = line;
+        else if (line = Util::trim(line); key == "host" && isValidDbText(line, 255)) dbHost = line;
+        else if (key == "port")         parseBounded(line, dbPort, 1, 65535);
+        else if (key == "database" && isValidDbText(line, 64)) dbName = line;
+        else if (key == "username" && isValidDbText(line, 32)) dbUser = line;
+        else if (key == "page_size")    parseBounded(line, pageSize, 1, 100);
+        else if (key == "discount")     parseBounded(line, discount, 0.0, 100.0);
+        else if (key == "stolen_hours") parseBounded(line, stolenHours, 1, 168);
     }
     return true;
 }
 
 bool Settings::save() {
     ofstream outFile("settings.ini");
-    if (!outFile.is_open()) return false;
-
-    outFile << "# Campus E-Bike Rental System Settings\n\n[database]\n"
-            << "host = " << dbHost << "\nport = " << dbPort << "\ndatabase = " << dbName
-            << "\nusername = " << dbUser << "\npassword = " << dbPass << "\n\n[application]\n"
-            << "# Number of items per page in tabular listings\npage_size = " << pageSize << "\n"
-            << "# Minimum active rental hours before a bike can be marked stolen (1 to 168)\nstolen_hours = " << stolenHours << "\n";
-    return static_cast<bool>(outFile.flush());
+    return outFile.is_open() && static_cast<bool>((outFile
+        << "# Campus E-Bike Rental System Settings\n\n[database]\n"
+        << "host = " << dbHost << "\nport = " << dbPort << "\ndatabase = " << dbName
+        << "\nusername = " << dbUser << "\npassword = " << dbPass << "\n\n[application]\n"
+        << "# Number of items per page in tabular listings\npage_size = " << pageSize << "\n"
+        << "# Minimum active rental hours before a bike can be marked stolen (1 to 168)\nstolen_hours = " << stolenHours << "\n").flush());
 }

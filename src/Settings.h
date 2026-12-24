@@ -11,7 +11,11 @@ public:
 
     static bool load();
     static bool save();
-    static bool isValidDbText(const std::string& text, size_t maxLength);
+    static bool isValidDbText(const std::string& text, size_t maxLength) {
+        if (text.empty() || text.length() > maxLength) return false;
+        for (unsigned char character : text) if (character <= 32 || character >= 127) return false;
+        return true;
+    }
 };
 
 #endif // SETTINGS_H
