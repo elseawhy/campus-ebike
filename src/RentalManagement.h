@@ -5,23 +5,11 @@
 
 class RentalManagement {
 public:
-    RentalManagement(Database& database, int userID, char role)
-        : db(database), currentUserID(userID), currentRole(role) {}
+    struct RentalCost { int billableMinutes; double standardFee, discount, totalPayable; };
 
-    void handleRental();
-    void viewRentals(bool manageAll = false);
-
-    struct RentalCost {
-        int billableMinutes;
-        double standardFee, discount, totalPayable;
-    };
-
+    static void handleRental(Database& db, int currentUserID, char currentRole);
+    static void viewRentals(Database& db, int currentUserID, char currentRole, bool manageAll = false);
     static RentalCost calculateCost(long long elapsedSeconds, double hourlyRate, double discountPercent);
-
-private:
-    Database& db;
-    int currentUserID;
-    char currentRole; // 'S', 'N', 'E', 'A'
 };
 
 #endif // RENTAL_MANAGEMENT_H
