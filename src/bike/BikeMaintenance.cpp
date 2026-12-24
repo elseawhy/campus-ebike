@@ -9,33 +9,35 @@ using namespace std;
 static void applyChargeUpdate(Database& db, int stationID, const char* errorContext,
                               char fromState, char toState, bool& stationsNeedRefresh,
                               bool& bikesNeedRefresh, bool& hasUpdatedAny, int targetBikeID = 0) {
-    int updatedRows = 0;
-    if (!Util::runQuery(updatedRows, errorContext, Query::batchUpdateBikeState, db, stationID, fromState, toState, targetBikeID)) return;
+    mysqlpp::SimpleResult updateResult;
+    if (!Util::runQuery(updateResult, errorContext, Database::Exec{db},
+            string("UPDATE BIKE SET State = %0q WHERE LocationID = %1 AND State = %2q")
+            + (targetBikeID > 0 ? (" AND BikeID = " + to_string(targetBikeID) + ";") : ";"),
+            toState, stationID, fromState)) return;
     stationsNeedRefresh = bikesNeedRefresh = true;
-    if (updatedRows > 0) hasUpdatedAny = true;
+    if (updateResult.rows() > 0) hasUpdatedAny = true;
     else Util::showMessage("[NOTICE] Bike state changed externally; refreshing list.");
 }
 
-void BikeManagement::chargeBike() {
+void BikeManagement::chargeBike(Database& db, int currentUserID, char currentRole) {
     mysqlpp::StoreQueryResult stations;
     bool stationsNeedRefresh = true;
 
     while (true) {
-        if (!Util::verifySession(Query::isSessionValid, db, currentUserID, currentRole)) return;
+        if (!Util::verifySession(db, currentUserID, currentRole)) return;
         Util::PageChoice stationPage = Util::paginate(
             stationsNeedRefresh, stations,
             { "CHARGE BIKE - SELECT LOCATION", "Open Hub", 4,
               "No campus locations currently configured in the system." },
             Query::getMaintenanceStations, db, false);
-        if (stationPage.id <= 0 || stationPage.rowIndex < 0) return;
-        if (!Util::verifySession(Query::isSessionValid, db, currentUserID, currentRole)) return;
+        if (stationPage.id <= 0 || stationPage.rowIndex < 0 || !Util::verifySession(db, currentUserID, currentRole)) return;
 
         string stationName = string(stations[stationPage.rowIndex]["Location Name"]), hubTitle = "CHARGING HUB: " + stationName;
         mysqlpp::StoreQueryResult bikes;
         bool bikesNeedRefresh = true, hasUpdatedAny = false;
 
         while (true) {
-            if (!Util::verifySession(Query::isSessionValid, db, currentUserID, currentRole)) return;
+            if (!Util::verifySession(db, currentUserID, currentRole)) return;
             if (bikesNeedRefresh) {
                 if (!Util::runQuery(bikes, "Failed to load charging bikes", db,
                         "SELECT b.BikeID AS 'Bike ID', m.ModelName AS 'Model Name', "
@@ -58,7 +60,7 @@ void BikeManagement::chargeBike() {
             Util::PageChoice bikePage = Util::paginate(
                 bikes, { hubTitle, "Toggle", 3, "", true, false, "Batch" });
             if (bikePage.action == Util::PAGE_CANCEL) break;
-            if (!Util::verifySession(Query::isSessionValid, db, currentUserID, currentRole)) return;
+            if (!Util::verifySession(db, currentUserID, currentRole)) return;
 
             if (bikePage.action == Util::PAGE_SELECT && bikePage.id > 0 && bikePage.rowIndex >= 0) {
                 char currentState = bikes[bikePage.rowIndex]["RawState"].at(0);
@@ -68,24 +70,18 @@ void BikeManagement::chargeBike() {
             } else if (bikePage.action == Util::PAGE_ADD) {
                 int lowBatteryCount = 0;
                 for (const mysqlpp::Row& bike : bikes) if (bike["RawState"].at(0) == 'L') ++lowBatteryCount;
-                int chargingCount = static_cast<int>(bikes.size()) - lowBatteryCount;
-
-                int menuWidth = 70;
+                int chargingCount = static_cast<int>(bikes.size()) - lowBatteryCount, menuWidth = 70;
                 string previewBody = Util::formatTablePreview(bikes, 3, menuWidth, "bike");
                 const string batchOptions[] = { "Plug In All (" + to_string(lowBatteryCount) + ")", "Unplug All (" + to_string(chargingCount) + ")", "Cancel" };
 
                 int batchChoice = Util::selectMenu(hubTitle, batchOptions, menuWidth, previewBody, true);
                 if (batchChoice == 3) continue;
-                if (!Util::verifySession(Query::isSessionValid, db, currentUserID, currentRole)) return;
+                if (!Util::verifySession(db, currentUserID, currentRole)) return;
                 bool isPlugIn = (batchChoice == 1);
-                if ((isPlugIn ? lowBatteryCount : chargingCount) == 0) {
-                    Util::showMessage(string("[NOTICE] No ") + (isPlugIn ? "low-battery" : "charging")
-                                      + " bikes currently at " + stationName + ".");
-                } else {
-                    applyChargeUpdate(db, stationPage.id, isPlugIn ? "Failed to plug in bikes" : "Failed to unplug bikes",
-                                      isPlugIn ? 'L' : 'C', isPlugIn ? 'C' : 'A',
-                                      stationsNeedRefresh, bikesNeedRefresh, hasUpdatedAny);
-                }
+                if ((isPlugIn ? lowBatteryCount : chargingCount) == 0)
+                    Util::showMessage(string("[NOTICE] No ") + (isPlugIn ? "low-battery" : "charging") + " bikes currently at " + stationName + ".");
+                else applyChargeUpdate(db, stationPage.id, isPlugIn ? "Failed to plug in bikes" : "Failed to unplug bikes",
+                                       isPlugIn ? 'L' : 'C', isPlugIn ? 'C' : 'A', stationsNeedRefresh, bikesNeedRefresh, hasUpdatedAny);
             }
         }
     }
@@ -95,38 +91,28 @@ void BikeManagement::chargeBike() {
 
 static int startRepair(Database& db, int staffID, int bikeID, int existingRepairID, const string& description) {
     mysqlpp::Transaction transaction(db.getConnection());
-    if (db.store("SELECT UserID FROM USER WHERE UserID = %0 AND DeletionDate IS NULL AND Role IN ('E', 'A') FOR UPDATE;", staffID).empty()) return -1;
+    if (db("SELECT UserID FROM USER WHERE UserID = %0 AND DeletionDate IS NULL AND Role IN ('E', 'A') FOR UPDATE;", staffID).empty()) return -1;
     if (db.execute(
             string("UPDATE BIKE SET State = 'R' WHERE BikeID = %0 AND State = 'D' "
                    "AND NOT EXISTS (SELECT 1 FROM REPAIR WHERE UserID = %1 AND DateFixed IS NULL)")
             + (existingRepairID <= 0 ? " AND NOT EXISTS (SELECT 1 FROM REPAIR WHERE BikeID = %0 AND DateFixed IS NULL);" : ";"),
             bikeID, staffID).rows() == 0) return 0;
     if (existingRepairID > 0) {
-        if (db.execute("UPDATE REPAIR SET UserID = %0 WHERE RepairID = %1 AND BikeID = %2 AND DateFixed IS NULL;",
-                       staffID, existingRepairID, bikeID).rows() == 0) return 0;
-    } else {
-        db.execute("INSERT INTO REPAIR (UserID, BikeID, Description, DateReported) VALUES (%0, %1, %2q, NOW());",
-                   staffID, bikeID, description.empty() ? "Damaged bike undergoing maintenance." : description);
-    }
+        if (db.execute("UPDATE REPAIR SET UserID = %0 WHERE RepairID = %1 AND BikeID = %2 AND DateFixed IS NULL;", staffID, existingRepairID, bikeID).rows() == 0) return 0;
+    } else db.execute("INSERT INTO REPAIR (UserID, BikeID, Description, DateReported) VALUES (%0, %1, %2q, NOW());",
+                      staffID, bikeID, description.empty() ? "Damaged bike undergoing maintenance." : description);
     transaction.commit();
     return 1;
 }
 
-void BikeManagement::repairBike() {
+void BikeManagement::repairBike(Database& db, int currentUserID, char currentRole) {
     mysqlpp::StoreQueryResult activeRepair;
     bool needsRefresh = true;
 
     while (true) {
-        if (!Util::verifySession(Query::isSessionValid, db, currentUserID, currentRole)) return;
+        if (!Util::verifySession(db, currentUserID, currentRole)) return;
         if (needsRefresh) {
-            if (!Util::runQuery(activeRepair, "Failed to query ongoing repair", db,
-                    "SELECT r.RepairID, r.BikeID, m.ModelName, l.LocationName, b.State, "
-                    "r.DateReported, r.Description, r.RepairCost "
-                    "FROM REPAIR r JOIN BIKE b ON r.BikeID = b.BikeID "
-                    "JOIN MODEL m ON b.ModelID = m.ModelID JOIN LOCATION l ON b.LocationID = l.LocationID "
-                    "WHERE r.UserID = %0 AND r.DateFixed IS NULL "
-                    "ORDER BY r.DateReported DESC, r.RepairID DESC LIMIT 1;",
-                    currentUserID)) return;
+            if (!Util::runQuery(activeRepair, "Failed to query ongoing repair", Query::getActiveRepair, db, currentUserID, true)) return;
             needsRefresh = false;
         }
 
@@ -146,8 +132,7 @@ void BikeManagement::repairBike() {
                 "Date Reported    : " + string(ticket["DateReported"]) + "\n"
                 "Issue Description: " + string(ticket["Description"]) + "\n"
                 "Repair Cost      : " + (hasRepairCost ? ("RM " + Util::formatNumber(repairCost)) : "Not entered yet") + "\n");
-            if (repairChoice == 4) return;
-            if (!Util::verifySession(Query::isSessionValid, db, currentUserID, currentRole)) return;
+            if (repairChoice == 4 || !Util::verifySession(db, currentUserID, currentRole)) return;
 
             bool succeeded = false;
             if (repairChoice == 1) {
@@ -157,7 +142,7 @@ void BikeManagement::repairBike() {
                 if (!Util::promptNumber("Enter repair cost in RM (0 - 9999.99, or negative to cancel): ",
                                         inputCost, 0.0, 9999.99, "Repair cost must be between RM 0.00 and RM 9999.99.", true) ||
                     (hasRepairCost && inputCost == repairCost)) continue;
-                if (!Util::verifySession(Query::isSessionValid, db, currentUserID, currentRole)) return;
+                if (!Util::verifySession(db, currentUserID, currentRole)) return;
                 if (Util::runQuery(succeeded, "Failed to update cost", Query::updateField,
                                    db, "REPAIR", repairID, "RepairCost", inputCost, " AND DateFixed IS NULL")) {
                     Util::showMessage(succeeded
@@ -168,10 +153,7 @@ void BikeManagement::repairBike() {
                 }
             } else {
                 bool isFinish = (repairChoice == 2);
-                if (isFinish && !hasRepairCost) {
-                    Util::showMessage("[ERROR] You must enter the repair cost before finishing the repair!");
-                    continue;
-                }
+                if (isFinish && !hasRepairCost) { Util::showMessage("[ERROR] You must enter the repair cost before finishing the repair!"); continue; }
                 if (Util::confirm(isFinish ? "Finish Repair Confirmation" : "Cancel Repair Confirmation",
                         "Bike ID     : #" + to_string(bikeID) + " (" + modelName + ")\n"
                         "Location    : " + locationName + "\n"
@@ -179,7 +161,7 @@ void BikeManagement::repairBike() {
                         isFinish
                             ? ("Are you sure you want to finish this repair and mark Bike #" + to_string(bikeID) + " as Available? (y/n): ")
                             : ("Cancel this repair and return Bike #" + to_string(bikeID) + " to Damaged ('D')? (y/n): ")) &&
-                    Util::verifySession(Query::isSessionValid, db, currentUserID, currentRole) &&
+                    Util::verifySession(db, currentUserID, currentRole) &&
                     Util::runQuery(succeeded, isFinish ? "Failed to finish repair" : "Failed to cancel repair",
                                    Query::finishRepair, db, repairID, bikeID, isFinish)) {
                     Util::showMessage(succeeded
@@ -200,14 +182,12 @@ void BikeManagement::repairBike() {
             { "REPAIR BIKE - SELECT LOCATION", "Open Station", 4,
               "No campus locations currently configured in the system.", false, false, "Add", true },
             Query::getMaintenanceStations, db, true);
-        if (stationPage.id <= 0 || stationPage.rowIndex < 0) return;
-        if (!Util::verifySession(Query::isSessionValid, db, currentUserID, currentRole)) return;
+        if (stationPage.id <= 0 || stationPage.rowIndex < 0 || !Util::verifySession(db, currentUserID, currentRole)) return;
 
-        string stationName = string(activeRepair[stationPage.rowIndex]["Location Name"]);
+        string stationName = string(activeRepair[stationPage.rowIndex]["Location Name"]), listTitle = "DAMAGED BIKES - " + stationName;
         bool bikesNeedRefresh = true;
-        string listTitle = "DAMAGED BIKES - " + stationName;
         while (true) {
-            if (!Util::verifySession(Query::isSessionValid, db, currentUserID, currentRole)) return;
+            if (!Util::verifySession(db, currentUserID, currentRole)) return;
             Util::PageChoice bikePage = Util::paginate(
                 bikesNeedRefresh, activeRepair,
                 { listTitle, "Start Repair on Bike", 3,
@@ -223,7 +203,7 @@ void BikeManagement::repairBike() {
                 "WHERE b.LocationID = %0 AND b.State = 'D' ORDER BY b.BikeID ASC;",
                 stationPage.id);
             if (bikePage.id <= 0 || bikePage.rowIndex < 0) { needsRefresh = true; break; }
-            if (!Util::verifySession(Query::isSessionValid, db, currentUserID, currentRole)) return;
+            if (!Util::verifySession(db, currentUserID, currentRole)) return;
 
             int existingRepairID = static_cast<int>(activeRepair[bikePage.rowIndex]["RawRepairID"]);
             if (!Util::confirm("Start Bike Repair",
@@ -237,16 +217,12 @@ void BikeManagement::repairBike() {
             if (existingRepairID <= 0) {
                 description = Util::readLine("Enter reported issue (Enter for default, or 0 to cancel): ");
                 if (description == "0") continue;
-                if (Util::utf8Length(description) > 255) {
-                    Util::showMessage("[ERROR] Reported issue must be at most 255 characters.");
-                    continue;
-                }
+                if (Util::utf8Length(description) > 255) { Util::showMessage("[ERROR] Reported issue must be at most 255 characters."); continue; }
             }
 
-            if (!Util::verifySession(Query::isSessionValid, db, currentUserID, currentRole)) return;
-            int startStatus = 0;
-            if (Util::runQuery(startStatus, "Failed to start repair", startRepair,
-                               db, currentUserID, bikePage.id, existingRepairID, description)) {
+            if (!Util::verifySession(db, currentUserID, currentRole)) return;
+            if (int startStatus = 0; Util::runQuery(startStatus, "Failed to start repair", startRepair,
+                                                    db, currentUserID, bikePage.id, existingRepairID, description)) {
                 if (startStatus < 0) return;
                 if (startStatus == 0) {
                     Util::showMessage("[ERROR] Bike #" + to_string(bikePage.id) + " is no longer available for repair.");
