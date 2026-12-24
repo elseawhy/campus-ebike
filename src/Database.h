@@ -6,28 +6,18 @@
 
 class Database {
 public:
-    Database() = default;
-    Database(const Database&) = delete;
-    Database& operator=(const Database&) = delete;
+    mysqlpp::Connection conn;
 
     int init();
 
-    mysqlpp::Connection& getConnection() { return conn; }
-
-    struct Exec {
-        Database& db;
-        template <typename... Args>
-        mysqlpp::SimpleResult operator()(const std::string& sql, const Args&... args) const { return db.execute(sql, args...); }
-    };
-
     template <typename... Args>
-    mysqlpp::SimpleResult execute(const std::string& sql, const Args&... args) { return run<false>(sql, args...); }
-
+    mysqlpp::SimpleResult execute(const std::string& sql, const Args&... args) {
+        return run<false>(sql, args...);
+    }
     template <typename... Args>
-    mysqlpp::StoreQueryResult operator()(const std::string& sql, const Args&... args) { return run<true>(sql, args...); }
-
-private:
-    mysqlpp::Connection conn;
+    mysqlpp::StoreQueryResult operator()(const std::string& sql, const Args&... args) {
+        return run<true>(sql, args...);
+    }
 
     template <bool isStore, typename... Args>
     auto run(const std::string& sql, const Args&... args) {
@@ -37,8 +27,7 @@ private:
             mysqlpp::SQLQueryParms parameters;
             (parameters << ... << args);
             if constexpr (isStore) return query.store(parameters); else return query.execute(parameters);
-        } else if constexpr (isStore) return query.store();
-        else return query.execute();
+        } else if constexpr (isStore) return query.store(); else return query.execute();
     }
 };
 
