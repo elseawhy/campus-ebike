@@ -28,8 +28,7 @@ static bool disposeBikePrompt(Database& db, int bikeID, int currentUserID) {
         "WARNING: Disposing a bike will permanently remove it from active service (X).",
         "Enter reason for disposal (or 0 to cancel): ",
         "Are you sure you want to permanently dispose Bike #" + to_string(bikeID) + "? (y/n): ");
-    if (reason.empty()) return false;
-    if (!Util::verifySession(Query::isSessionValid, db, currentUserID, 'A')) return false;
+    if (reason.empty() || !Util::verifySession(db, currentUserID, 'A')) return false;
 
     bool disposed = false;
     if (!Util::runQuery(disposed, "Disposal failed", Query::updateBikeState, db, bikeID, 'X', reason)) return false;
@@ -44,20 +43,18 @@ static string formatStolenHistory(const mysqlpp::StoreQueryResult& stolenHistory
     if (stolenHistory.empty()) return "";
     string text = indent + "Stolen History (" + to_string(stolenHistory.size()) + "):\n";
     size_t shownCount = (stolenHistory.size() < 5) ? stolenHistory.size() : 5;
-    for (size_t index = 0; index < shownCount; ++index) {
-        text += indent + "  - " + string(stolenHistory[index]["StolenDate"]) + " | "
-              + string(stolenHistory[index]["RiderName"])
+    for (size_t index = 0; index < shownCount; ++index)
+        text += indent + "  - " + string(stolenHistory[index]["StolenDate"]) + " | " + string(stolenHistory[index]["RiderName"])
               + " (" + string(stolenHistory[index]["RiderUsername"]) + ")\n";
-    }
     if (stolenHistory.size() > shownCount) text += indent + "  ... and " + to_string(stolenHistory.size() - shownCount) + " more incident(s)\n";
     return text;
 }
 
-void BikeManagement::menu() {
+void BikeManagement::menu(Database& db, int currentUserID, char currentRole) {
     while (true) {
-        if (!Util::verifySession(Query::isSessionValid, db, currentUserID, currentRole)) return;
+        if (!Util::verifySession(db, currentUserID, currentRole)) return;
         BikeDashboardStats stats;
-        if (!Util::runQuery(stats, "Failed to load fleet stats", Query::getBikeDashboardStats, db, false, currentUserID, true, true, false)) return;
+        if (!Util::runQuery(stats, "Failed to load fleet stats", Query::getBikeDashboardStats, db, currentUserID)) return;
 
         bool isAdmin = (currentRole == 'A');
         const Util::MenuItem items[] = {
@@ -86,27 +83,26 @@ void BikeManagement::menu() {
                 : (stats.totalBikes + stats.stolenCount + stats.disposedCount == 0
                     ? (string(75, '-') + "\n Notice: No bikes currently in the system. Select 'Manage Bikes' and press [A] to add bikes.\n")
                     : "")));
-        if (choice == 6) return;
-        if (!Util::verifySession(Query::isSessionValid, db, currentUserID, currentRole)) return;
+        if (choice == 6 || !Util::verifySession(db, currentUserID, currentRole)) return;
 
         switch (choice) {
             case 1: {
                 mysqlpp::StoreQueryResult bikeList;
                 bool listNeedsRefresh = true;
                 while (true) {
-                    if (!Util::verifySession(Query::isSessionValid, db, currentUserID, currentRole)) return;
+                    if (!Util::verifySession(db, currentUserID, currentRole)) return;
                     Util::PageChoice page = Util::paginate(
                         listNeedsRefresh, bikeList,
                         { "MANAGE BIKES", "Update", 4, "No bikes in the system. Press [A] to add bikes.", true, isAdmin },
-                        Query::getAllBikes, db, isAdmin);
+                        Query::getBikes, db, 0, isAdmin);
                     if (page.action == Util::PAGE_CANCEL) break;
-                    if (!Util::verifySession(Query::isSessionValid, db, currentUserID, currentRole)) return;
+                    if (!Util::verifySession(db, currentUserID, currentRole)) return;
                     mysqlpp::StoreQueryResult detailResult;
                     if (page.action == Util::PAGE_ADD) {
                         string locationName;
                         int availableSlots = 0, locationID = selectLocation(db, locationName, "Add Bike(s) - Select Location", true, &availableSlots);
                         if (locationID <= 0) continue;
-                        if (!Util::verifySession(Query::isSessionValid, db, currentUserID, currentRole)) return;
+                        if (!Util::verifySession(db, currentUserID, currentRole)) return;
 
                         Util::PageChoice modelPage = Util::paginate(
                             detailResult,
@@ -114,7 +110,7 @@ void BikeManagement::menu() {
                               "No bike models currently in the system.", false, false, "Add", true },
                             Query::getModelsWithRates, db);
                         if (modelPage.id <= 0 || modelPage.rowIndex < 0) continue;
-                        if (!Util::verifySession(Query::isSessionValid, db, currentUserID, currentRole)) return;
+                        if (!Util::verifySession(db, currentUserID, currentRole)) return;
                         string modelName = string(detailResult[modelPage.rowIndex]["Model Name"]);
 
                         Util::printHeader("Add Bike(s) - Quantity", 60, '=',
@@ -126,7 +122,7 @@ void BikeManagement::menu() {
                         if (!Util::promptNumber("Enter amount of bikes to add (1 - " + to_string(availableSlots) + ", or 0 to cancel): ",
                                                 quantity, 1, availableSlots,
                                                 "Quantity must be between 1 and " + to_string(availableSlots) + " slot(s).")) continue;
-                        if (!Util::verifySession(Query::isSessionValid, db, currentUserID, currentRole)) return;
+                        if (!Util::verifySession(db, currentUserID, currentRole)) return;
                         if (!Util::runQuery(firstID, "Failed to insert bikes", Query::insertBikes, db, modelPage.id, locationID, quantity)) continue;
                         if (firstID <= 0) {
                             Util::showMessage(firstID == -2
@@ -151,15 +147,11 @@ void BikeManagement::menu() {
 
                     char cachedState = bikeList[page.rowIndex]["RawState"].at(0);
                     if (page.action == Util::PAGE_DELETE) {
-                        if (!Util::fetchResult(detailResult, "[ERROR] Bike ID #" + to_string(page.id) + " no longer exists.",
-                                               Query::getBikeDetails, db, page.id)) {
-                            listNeedsRefresh = true;
-                            continue;
-                        }
+                        if (!Util::fetchResult(detailResult, "[ERROR] Bike ID #" + to_string(page.id) + " no longer exists.", Query::getBikeDetails, db, page.id)) { listNeedsRefresh = true; continue; }
                         char liveState = detailResult[0]["State"].at(0);
                         if (liveState != cachedState) listNeedsRefresh = true;
                         if (liveState != 'X' && liveState != 'I' && liveState != 'R' &&
-                            !Util::runQuery(detailResult, "Failed to check repair ticket", Query::getActiveRepairForBike, db, page.id)) continue;
+                            !Util::runQuery(detailResult, "Failed to check repair ticket", Query::getActiveRepair, db, page.id, false)) continue;
                         if (liveState == 'X' || liveState == 'I' || liveState == 'R' || !detailResult.empty()) {
                             Util::showMessage(liveState == 'X'
                                 ? ("[INFO] Bike #" + to_string(page.id) + " is already disposed (X).")
@@ -167,22 +159,16 @@ void BikeManagement::menu() {
                                     ? " is currently In Use ('I').\nPlease end or mark it stolen from Rental Management first."
                                     : string(liveState == 'R' ? " is currently Under Repair ('R')" : " has an open repair ticket")
                                       + ".\nPlease cancel or complete the active repair ticket first.")));
-                        } else if (disposeBikePrompt(db, page.id, currentUserID)) {
-                            listNeedsRefresh = true;
-                        }
+                        } else if (disposeBikePrompt(db, page.id, currentUserID)) listNeedsRefresh = true;
                         continue;
                     }
 
                     bool needsRefresh = true;
                     mysqlpp::StoreQueryResult stolenHistory;
                     while (true) {
-                        if (!Util::verifySession(Query::isSessionValid, db, currentUserID, currentRole)) return;
+                        if (!Util::verifySession(db, currentUserID, currentRole)) return;
                         if (needsRefresh) {
-                            if (!Util::fetchResult(detailResult, "[ERROR] Bike ID #" + to_string(page.id) + " no longer exists.",
-                                                   Query::getBikeDetails, db, page.id)) {
-                                listNeedsRefresh = true;
-                                break;
-                            }
+                            if (!Util::fetchResult(detailResult, "[ERROR] Bike ID #" + to_string(page.id) + " no longer exists.", Query::getBikeDetails, db, page.id)) { listNeedsRefresh = true; break; }
                             stolenHistory.clear();
                             Util::runQuery(stolenHistory, "", db,
                                 "SELECT COALESCE(DATE_FORMAT(r.EndTime, '%%Y-%%m-%%d %%H:%%i'), 'N/A') AS StolenDate, "
@@ -194,19 +180,18 @@ void BikeManagement::menu() {
                         }
 
                         const mysqlpp::Row& row = detailResult[0];
-                        string modelName = string(row["ModelName"]);
+                        string modelName = string(row["ModelName"]), locationName = string(row["LocationName"]);
                         char currentState = row["State"].at(0);
                         if (currentState != cachedState) listNeedsRefresh = true;
 
                         if (currentState == 'X') {
                             Util::showCard("Deleted Bike #" + to_string(page.id),
                                 "Model:            " + modelName + "\n"
-                                "Last Location:    " + string(row["LocationName"]) + "\n"
+                                "Last Location:    " + locationName + "\n"
                                 "State:            Disposed (X)\n"
                                 "Deletion Date:    " + string(row["DeletionDate"]) + "\n"
                                 "Deletion Reason:  " + string(row["DeletionReason"]) + "\n"
-                                + formatStolenHistory(stolenHistory, ""),
-                                55);
+                                + formatStolenHistory(stolenHistory, ""), 55);
                             break;
                         }
 
@@ -214,18 +199,17 @@ void BikeManagement::menu() {
                             const Util::MenuItem stolenItems[] = { { "Recover Bike", 1 }, { isAdmin ? "Dispose Bike Permanently" : "", 2 }, { "Return to Bike List", 3 } };
                             int stolenAction = Util::selectMenu("Stolen Bike #" + to_string(page.id), stolenItems, 55,
                                 "  Model:          " + modelName + "\n"
-                                "  Last Location:  " + string(row["LocationName"]) + "\n"
+                                "  Last Location:  " + locationName + "\n"
                                 "  Last User:      " + string(row["LastUser"]) + "\n"
                                 "  Stolen Date:    " + string(row["DeletionDate"]) + "\n"
                                 + formatStolenHistory(stolenHistory, "  "));
                             if (stolenAction == 3) break;
-                            if (!Util::verifySession(Query::isSessionValid, db, currentUserID, currentRole)) return;
+                            if (!Util::verifySession(db, currentUserID, currentRole)) return;
                             if (stolenAction == 1) {
                                 string stationName;
-                                int stationID = selectLocation(
-                                    db, stationName, "Recover Bike #" + to_string(page.id) + " - Select Dock Location", true);
+                                int stationID = selectLocation(db, stationName, "Recover Bike #" + to_string(page.id) + " - Select Dock Location", true), recovered = 0;
                                 if (stationID <= 0) continue;
-                                if (!Util::verifySession(Query::isSessionValid, db, currentUserID, currentRole)) return;
+                                if (!Util::verifySession(db, currentUserID, currentRole)) return;
 
                                 const Util::MenuItem recoveryStates[] = {
                                     { "Available (A)", 'A' }, { "Low Battery (L)", 'L' }, { "Damaged (D)", 'D' }, { "Cancel", 0 }
@@ -234,16 +218,15 @@ void BikeManagement::menu() {
                                     "  Bike: #" + to_string(page.id) + " (" + modelName + ")\n"
                                     "  Dock: " + stationName + "\n"));
                                 if (recoveredState == '\0') continue;
-                                if (!Util::verifySession(Query::isSessionValid, db, currentUserID, currentRole)) return;
+                                if (!Util::verifySession(db, currentUserID, currentRole)) return;
 
-                                int recovered = 0;
                                 if (Util::confirm("Confirm Bike Recovery",
                                         "Bike        : #" + to_string(page.id) + " (" + modelName + ")\n"
                                         "Dock Station: " + stationName + "\n"
                                         "New State   : " + getStateDisplayName(recoveredState) + " (" + recoveredState + ")\n",
                                         "Recover Bike #" + to_string(page.id) + " to " + stationName
                                         + " as " + getStateDisplayName(recoveredState) + "? (y/n): ") &&
-                                    Util::verifySession(Query::isSessionValid, db, currentUserID, currentRole) &&
+                                    Util::verifySession(db, currentUserID, currentRole) &&
                                     Util::runQuery(recovered, "Recovery failed", Query::moveBikeToLocation, db, page.id, stationID, recoveredState)) {
                                     Util::showMessage(recovered > 0
                                         ? ("[SUCCESS] Bike #" + to_string(page.id) + " recovered to " + stationName
@@ -254,30 +237,26 @@ void BikeManagement::menu() {
                                     listNeedsRefresh = true;
                                     break;
                                 }
-                            } else if (stolenAction == 2 && disposeBikePrompt(db, page.id, currentUserID)) {
-                                listNeedsRefresh = true;
-                                break;
-                            }
+                            } else if (stolenAction == 2 && disposeBikePrompt(db, page.id, currentUserID)) { listNeedsRefresh = true; break; }
                             continue;
                         }
 
                         if (currentState == 'I') {
                             Util::showCard("Bike In Use #" + to_string(page.id),
                                 "Model:            " + modelName + "\n"
-                                "Pick-up Location: " + string(row["LocationName"]) + "\n"
+                                "Pick-up Location: " + locationName + "\n"
                                 "Current State:    In Use (I)\n"
                                 "Current Rider:    " + string(row["LastUser"]) + "\n"
                                 + formatStolenHistory(stolenHistory, "")
-                                + "\n[INFO] To force return or mark this bike stolen, use Rental Management.\n",
-                                62);
+                                + "\n[INFO] To force return or mark this bike stolen, use Rental Management.\n", 62);
                             break;
                         }
 
                         mysqlpp::StoreQueryResult repairResult;
-                        if (!Util::runQuery(repairResult, "Failed to load repair ticket", Query::getActiveRepairForBike, db, page.id)) break;
+                        if (!Util::runQuery(repairResult, "Failed to load repair ticket", Query::getActiveRepair, db, page.id, false)) break;
                         int repairID = repairResult.empty() ? 0 : static_cast<int>(repairResult[0]["RepairID"]);
                         string bikeHeader = "  Model:            " + modelName + "\n"
-                                          + "  Current Location: " + string(row["LocationName"]) + "\n"
+                                          + "  Current Location: " + locationName + "\n"
                                           + "  Current State:    " + getStateDisplayName(currentState) + " (" + currentState + ")\n";
 
                         if (currentState == 'R' || repairID > 0) {
@@ -292,9 +271,7 @@ void BikeManagement::menu() {
                                             + (ticket["RepairCost"].is_null()
                                                 ? "Not entered yet"
                                                 : ("RM " + Util::formatNumber(static_cast<double>(ticket["RepairCost"])))) + "\n";
-                            } else {
-                                bikeHeader += "  Assigned Staff:   Unassigned\n";
-                            }
+                            } else bikeHeader += "  Assigned Staff:   Unassigned\n";
                             bikeHeader += formatStolenHistory(stolenHistory, "  ");
 
                             const Util::MenuItem repairItems[] = {
@@ -305,15 +282,14 @@ void BikeManagement::menu() {
 
                             if (Util::selectMenu((currentState == 'R' ? "Bike Under Repair #" : "Bike With Open Repair #") + to_string(page.id),
                                                  repairItems, 64, bikeHeader) != 1) break;
-                            if (!Util::verifySession(Query::isSessionValid, db, currentUserID, currentRole)) return;
-                            bool cancelled = false;
-                            if (Util::confirm("Cancel Repair Confirmation",
+                            if (!Util::verifySession(db, currentUserID, currentRole)) return;
+                            if (bool cancelled = false; Util::confirm("Cancel Repair Confirmation",
                                     "Bike    : #" + to_string(page.id) + " (" + modelName + ")\n"
-                                    "Location: " + string(row["LocationName"]) + "\n"
+                                    "Location: " + locationName + "\n"
                                     + (repairID > 0 ? ("Ticket  : #" + to_string(repairID) + " (" + string(repairResult[0]["StaffName"]) + ")\n") : ""),
                                     "Cancel repair for Bike #" + to_string(page.id)
                                     + (currentState == 'R' ? " and return it to Damaged ('D')" : "") + "? (y/n): ") &&
-                                Util::verifySession(Query::isSessionValid, db, currentUserID, currentRole) &&
+                                Util::verifySession(db, currentUserID, currentRole) &&
                                 Util::runQuery(cancelled, "Failed to cancel repair", Query::finishRepair, db, repairID, page.id, false)) {
                                 Util::showMessage(cancelled
                                     ? (currentState == 'R'
@@ -330,20 +306,18 @@ void BikeManagement::menu() {
                         int action = Util::selectMenu("Selected Bike #" + to_string(page.id), bikeItems, 62,
                             bikeHeader + formatStolenHistory(stolenHistory, "  "));
                         if (action == 4) break;
-                        if (!Util::verifySession(Query::isSessionValid, db, currentUserID, currentRole)) return;
+                        if (!Util::verifySession(db, currentUserID, currentRole)) return;
 
                         if (action == 1) {
                             string newLocationName;
-                            int newLocationID = selectLocation(
-                                db, newLocationName, "Relocate Bike #" + to_string(page.id), true);
+                            int newLocationID = selectLocation(db, newLocationName, "Relocate Bike #" + to_string(page.id), true), relocated = 0;
                             if (newLocationID <= 0) continue;
-                            if (!Util::verifySession(Query::isSessionValid, db, currentUserID, currentRole)) return;
+                            if (!Util::verifySession(db, currentUserID, currentRole)) return;
                             if (newLocationID == static_cast<int>(row["LocationID"])) {
                                 Util::showMessage("[INFO] Bike #" + to_string(page.id) + " is already at " + newLocationName + ".");
                                 needsRefresh = true;
                                 continue;
                             }
-                            int relocated = 0;
                             if (Util::runQuery(relocated, "Location update failed", Query::moveBikeToLocation, db, page.id, newLocationID, '\0')) {
                                 Util::showMessage(relocated > 0
                                     ? ("[SUCCESS] Bike #" + to_string(page.id) + " relocated to " + newLocationName + "!")
@@ -362,13 +336,10 @@ void BikeManagement::menu() {
                             if (newState == '\0' || newState == currentState) continue;
                             if (newState == 'S' && !Util::confirm("Mark Bike Stolen",
                                     "Bike    : #" + to_string(page.id) + " (" + modelName + ")\n"
-                                    "Location: " + string(row["LocationName"]) + "\n",
-                                    "Are you sure you want to mark Bike #" + to_string(page.id) + " as Stolen (S)? (y/n): ")) {
-                                continue;
-                            }
-                            if (!Util::verifySession(Query::isSessionValid, db, currentUserID, currentRole)) return;
-                            bool updated = false;
-                            if (Util::runQuery(updated, "State update failed", Query::updateBikeState, db, page.id, newState, string())) {
+                                    "Location: " + locationName + "\n",
+                                    "Are you sure you want to mark Bike #" + to_string(page.id) + " as Stolen (S)? (y/n): ")) continue;
+                            if (!Util::verifySession(db, currentUserID, currentRole)) return;
+                            if (bool updated = false; Util::runQuery(updated, "State update failed", Query::updateBikeState, db, page.id, newState, string())) {
                                 Util::showMessage(updated
                                     ? ("[SUCCESS] Bike #" + to_string(page.id)
                                        + (newState == 'S' ? " marked as Stolen (S)."
@@ -377,17 +348,14 @@ void BikeManagement::menu() {
                                 needsRefresh = listNeedsRefresh = true;
                                 if (updated && newState == 'S') break;
                             }
-                        } else if (action == 3 && disposeBikePrompt(db, page.id, currentUserID)) {
-                            listNeedsRefresh = true;
-                            break;
-                        }
+                        } else if (action == 3 && disposeBikePrompt(db, page.id, currentUserID)) { listNeedsRefresh = true; break; }
                     }
                 }
                 break;
             }
-            case 2: chargeBike(); break;
-            case 3: repairBike(); break;
-            case 4: case 5: manageCatalog(choice == 5); break;
+            case 2: chargeBike(db, currentUserID, currentRole); break;
+            case 3: repairBike(db, currentUserID, currentRole); break;
+            case 4: case 5: manageCatalog(db, currentUserID, currentRole, choice == 5); break;
         }
     }
 }
