@@ -4,8 +4,6 @@
 
 using namespace std;
 
-static constexpr const char* SETTINGS_FILE = "settings.ini";
-
 template <typename ValueType>
 static void parseBounded(const string& value, ValueType& target, ValueType minValue, ValueType maxValue) {
     ValueType parsed{};
@@ -19,17 +17,14 @@ bool Settings::isValidDbText(const string& text, size_t maxLength) {
 }
 
 bool Settings::load() {
-    ifstream file(SETTINGS_FILE);
+    ifstream file("settings.ini");
     if (!file.is_open()) return false;
 
-    string line;
-    while (getline(file, line)) {
+    for (string line; getline(file, line); ) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
         string key = Util::trim(line);
-        if (key.empty() || key[0] == '#' || key[0] == ';' || key[0] == '[') continue;
-
         size_t equalsIndex = line.find('=');
-        if (equalsIndex == string::npos) continue;
+        if (key.empty() || key[0] == '#' || key[0] == ';' || key[0] == '[' || equalsIndex == string::npos) continue;
 
         key = Util::trim(line.substr(0, equalsIndex));
         line.erase(0, equalsIndex + 1);
@@ -49,20 +44,13 @@ bool Settings::load() {
 }
 
 bool Settings::save() {
-    ofstream outFile(SETTINGS_FILE);
+    ofstream outFile("settings.ini");
     if (!outFile.is_open()) return false;
 
-    outFile << "# Campus E-Bike Rental System Settings\n\n"
-            << "[database]\n"
-            << "host = " << dbHost << "\n"
-            << "port = " << dbPort << "\n"
-            << "database = " << dbName << "\n"
-            << "username = " << dbUser << "\n"
-            << "password = " << dbPass << "\n\n"
-            << "[application]\n"
-            << "# Number of items per page in tabular listings\n"
-            << "page_size = " << pageSize << "\n"
-            << "# Minimum active rental hours before a bike can be marked stolen (1 to 168)\n"
-            << "stolen_hours = " << stolenHours << "\n";
+    outFile << "# Campus E-Bike Rental System Settings\n\n[database]\n"
+            << "host = " << dbHost << "\nport = " << dbPort << "\ndatabase = " << dbName
+            << "\nusername = " << dbUser << "\npassword = " << dbPass << "\n\n[application]\n"
+            << "# Number of items per page in tabular listings\npage_size = " << pageSize << "\n"
+            << "# Minimum active rental hours before a bike can be marked stolen (1 to 168)\nstolen_hours = " << stolenHours << "\n";
     return static_cast<bool>(outFile.flush());
 }
