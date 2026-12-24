@@ -6,9 +6,10 @@ using namespace std;
 
 // --- Shared Catalog Helpers ---
 
-static int addModelWithRate(Database& db, const string& modelName, double hourlyRate) {
+static int addCatalogEntity(Database& db, bool isLocations, const string& name, int capacity, double hourlyRate) {
+    if (isLocations) return static_cast<int>(db.execute("INSERT INTO LOCATION (LocationName, Capacity) VALUES (%0q, %1);", name, capacity).insert_id());
     mysqlpp::Transaction transaction(db.getConnection());
-    int newModelID = static_cast<int>(db.execute("INSERT INTO MODEL (ModelName) VALUES (%0q);", modelName).insert_id());
+    int newModelID = static_cast<int>(db.execute("INSERT INTO MODEL (ModelName) VALUES (%0q);", name).insert_id());
     db.execute("INSERT INTO RATE_HISTORY (ModelID, HourlyRate, StartDate, EndDate) VALUES (%0, %1, NOW(), NULL);", newModelID, hourlyRate);
     transaction.commit();
     return newModelID;
@@ -21,9 +22,8 @@ static const CatalogEntity CATALOG_ENTITIES[2] = { { "Model", "MODEL", "ModelNam
 static int refreshCatalogRow(Database& db, mysqlpp::StoreQueryResult& result, int selectedID,
                              int& rowIndex, bool isLocations) {
     if (!Util::runQuery(result, "Query failed", isLocations ? Query::getStationsWithCounts : Query::getModelsWithRates, db)) return -1;
-    for (int index = 0, count = static_cast<int>(result.size()); index < count; ++index) {
+    for (int index = 0, count = static_cast<int>(result.size()); index < count; ++index)
         if (static_cast<int>(result[index][0]) == selectedID) { rowIndex = index; return 1; }
-    }
     Util::showMessage(string("[ERROR] ") + CATALOG_ENTITIES[isLocations ? 1 : 0].label
                       + " ID #" + to_string(selectedID) + " no longer exists.");
     return 0;
@@ -51,14 +51,11 @@ static bool promptEntityName(Database& db, const string& headerTitle, const Cata
 static bool deleteCatalogItem(Database& db, int currentUserID, mysqlpp::StoreQueryResult& result,
                               int& rowIndex, bool isLocations) {
     const CatalogEntity& entity = CATALOG_ENTITIES[isLocations ? 1 : 0];
-    if (static_cast<int>(result[rowIndex]["TotalBikes"]) > 0) {
-        int status = refreshCatalogRow(db, result, static_cast<int>(result[rowIndex][0]), rowIndex, isLocations);
-        if (status <= 0) return status == 0;
-    }
+    if (static_cast<int>(result[rowIndex]["TotalBikes"]) > 0)
+        if (int status = refreshCatalogRow(db, result, static_cast<int>(result[rowIndex][0]), rowIndex, isLocations); status <= 0) return status == 0;
     const mysqlpp::Row& row = result[rowIndex];
-    int entityID = static_cast<int>(row[0]);
+    int entityID = static_cast<int>(row[0]), totalBikes = static_cast<int>(row["TotalBikes"]);
     string entityName = string(row[1]);
-    int totalBikes = static_cast<int>(row["TotalBikes"]);
     if (totalBikes > 0) {
         int parkedBikes = isLocations ? static_cast<int>(row["Parked Bikes"]) : 0;
         Util::showMessage(isLocations
@@ -75,11 +72,13 @@ static bool deleteCatalogItem(Database& db, int currentUserID, mysqlpp::StoreQue
     if (!Util::confirm(string("Delete ") + entity.label + ": " + entityName,
             isLocations ? "" : "WARNING: Deleting this model will also permanently remove its rate history.\n",
             string("Are you sure you want to delete ") + entity.label + " '" + entityName
-            + "' (ID #" + to_string(entityID) + ")? (y/n): ", 55, '-', false)) return false;
-    if (!Util::verifySession(Query::isSessionValid, db, currentUserID, 'A')) return false;
-    bool deleted = false;
-    if (!Util::runQuery(deleted, "Delete failed", Query::deleteCatalogEntity, db, entity.table, entityID)) return false;
-    Util::showMessage(deleted
+            + "' (ID #" + to_string(entityID) + ")? (y/n): ", 55, '-', false) ||
+        !Util::verifySession(db, currentUserID, 'A')) return false;
+    mysqlpp::SimpleResult deleteResult;
+    if (!Util::runQuery(deleteResult, "Delete failed", Database::Exec{db},
+            string("DELETE FROM ") + entity.table + " WHERE " + entity.table + "ID = %0 "
+            "AND NOT EXISTS (SELECT 1 FROM BIKE WHERE " + entity.table + "ID = %0);", entityID)) return false;
+    Util::showMessage(deleteResult.rows() > 0
         ? (string("[SUCCESS] ") + entity.label + " '" + entityName + "' deleted successfully!")
         : (string("[ERROR] Cannot delete ") + entity.label + " '" + entityName + "' (referenced by existing bikes or already deleted)."));
     return true;
@@ -110,13 +109,13 @@ int BikeManagement::selectLocation(Database& db, string& locationName, const str
     }
 }
 
-void BikeManagement::manageCatalog(bool isLocations) {
+void BikeManagement::manageCatalog(Database& db, int currentUserID, char currentRole, bool isLocations) {
     const CatalogEntity& entity = CATALOG_ENTITIES[isLocations ? 1 : 0];
     bool isAdmin = (currentRole == 'A');
     mysqlpp::StoreQueryResult result;
     bool needsRefresh = true;
     while (true) {
-        if (!Util::verifySession(Query::isSessionValid, db, currentUserID, currentRole)) return;
+        if (!Util::verifySession(db, currentUserID, currentRole)) return;
         Util::PageChoice page = Util::paginate(
             needsRefresh, result,
             { isLocations ? (isAdmin ? "MANAGE LOCATIONS" : "CAMPUS LOCATIONS") : (isAdmin ? "MANAGE MODELS" : "BIKE MODELS"),
@@ -127,49 +126,34 @@ void BikeManagement::manageCatalog(bool isLocations) {
                                      : "No bike models currently in the system."),
               isAdmin, isAdmin },
             isLocations ? Query::getStationsWithCounts : Query::getModelsWithRates, db);
-        if (page.action == Util::PAGE_CANCEL) return;
-        if (!Util::verifySession(Query::isSessionValid, db, currentUserID, currentRole)) return;
+        if (page.action == Util::PAGE_CANCEL || !Util::verifySession(db, currentUserID, currentRole)) return;
         if (page.action == Util::PAGE_ADD) {
             string entityName;
             if (!promptEntityName(db, isLocations ? "Add New Campus Location" : "Add New Bike Model", entity, entityName)) continue;
-            int newEntityID = 0;
-            if (isLocations) {
-                int capacity = 0;
-                if (Util::promptNumber("Enter Docking Capacity (1-10000, or 0 to cancel): ",
-                                       capacity, 1, 10000, "Capacity must be between 1 and 10000.") &&
-                    Util::verifySession(Query::isSessionValid, db, currentUserID, 'A') &&
-                    Util::runQuery(newEntityID, "Failed to add location", Query::addLocation, db, entityName, capacity)) {
-                    Util::showCard("Campus Location Added",
-                        "[SUCCESS] Location '" + entityName + "' (ID #" + to_string(newEntityID) + ") added successfully!\n"
-                        "Docking Bay Capacity: " + to_string(capacity) + " bike(s)\n");
-                    needsRefresh = true;
-                }
-            } else {
-                double hourlyRate = 0.0;
-                if (Util::promptNumber("Enter Initial Hourly Rate in RM (e.g., 3.50, or 0 to cancel): ",
-                                       hourlyRate, 0.01, 999.99, "Hourly rate must be between RM 0.01 and RM 999.99.") &&
-                    Util::verifySession(Query::isSessionValid, db, currentUserID, 'A') &&
-                    Util::runQuery(newEntityID, "Failed to add model", addModelWithRate, db, entityName, hourlyRate)) {
-                    Util::showCard("Bike Model Added",
-                        "[SUCCESS] Bike Model '" + entityName + "' (ID #" + to_string(newEntityID) + ") added successfully!\n"
-                        "Initial Rate: RM " + Util::formatNumber(hourlyRate) + " / hour (Active)\n");
-                    needsRefresh = true;
-                }
+            int capacity = 0, newEntityID = 0;
+            double hourlyRate = 0.0;
+            if ((isLocations
+                    ? Util::promptNumber("Enter Docking Capacity (1-10000, or 0 to cancel): ", capacity, 1, 10000, "Capacity must be between 1 and 10000.")
+                    : Util::promptNumber("Enter Initial Hourly Rate in RM (e.g., 3.50, or 0 to cancel): ", hourlyRate, 0.01, 999.99, "Hourly rate must be between RM 0.01 and RM 999.99.")) &&
+                Util::verifySession(db, currentUserID, 'A') &&
+                Util::runQuery(newEntityID, isLocations ? "Failed to add location" : "Failed to add model",
+                               addCatalogEntity, db, isLocations, entityName, capacity, hourlyRate)) {
+                Util::showCard(isLocations ? "Campus Location Added" : "Bike Model Added",
+                    string("[SUCCESS] ") + (isLocations ? "Location '" : "Bike Model '") + entityName + "' (ID #" + to_string(newEntityID) + ") added successfully!\n"
+                    + (isLocations ? ("Docking Bay Capacity: " + to_string(capacity) + " bike(s)\n")
+                                   : ("Initial Rate: RM " + Util::formatNumber(hourlyRate) + " / hour (Active)\n")));
+                needsRefresh = true;
             }
             continue;
         }
         if (page.id <= 0 || page.rowIndex < 0) continue;
-        if (page.action == Util::PAGE_DELETE) {
-            if (deleteCatalogItem(db, currentUserID, result, page.rowIndex, isLocations)) needsRefresh = true;
-            continue;
-        }
+        if (page.action == Util::PAGE_DELETE) { if (deleteCatalogItem(db, currentUserID, result, page.rowIndex, isLocations)) needsRefresh = true; continue; }
 
         bool itemNeedsRefresh = false;
         while (true) {
-            if (!Util::verifySession(Query::isSessionValid, db, currentUserID, currentRole)) return;
+            if (!Util::verifySession(db, currentUserID, currentRole)) return;
             if (itemNeedsRefresh) {
-                int status = refreshCatalogRow(db, result, page.id, page.rowIndex, isLocations);
-                if (status != 1) { if (status < 0) needsRefresh = true; break; }
+                if (int status = refreshCatalogRow(db, result, page.id, page.rowIndex, isLocations); status != 1) { if (status < 0) needsRefresh = true; break; }
                 itemNeedsRefresh = false;
             }
 
@@ -196,13 +180,13 @@ void BikeManagement::manageCatalog(bool isLocations) {
                        "  Current Rate:   RM " + Util::formatNumber(static_cast<double>(row["HourlyRate"])) + " / hour\n"
                        "  Effective Date: " + (row["StartDate"].is_null() ? "N/A" : string(row["StartDate"])) + "\n"));
             if (choice == 5) break;
-            if (!Util::verifySession(Query::isSessionValid, db, currentUserID, currentRole)) return;
+            if (!Util::verifySession(db, currentUserID, currentRole)) return;
 
             bool updated = false;
             if (choice == 1) {
                 string newName;
                 if (promptEntityName(db, string("Update ") + entity.label + " Name", entity, newName, page.id, entityName) &&
-                    Util::verifySession(Query::isSessionValid, db, currentUserID, 'A') &&
+                    Util::verifySession(db, currentUserID, 'A') &&
                     Util::runQuery(updated, "Update failed", Query::updateField, db, entity.table, page.id, entity.nameColumn, newName, "")) {
                     Util::showMessage(updated
                         ? (string("[SUCCESS] ") + entity.label + " name updated to '" + newName + "'!")
@@ -220,7 +204,7 @@ void BikeManagement::manageCatalog(bool isLocations) {
                                            newCapacity, minCapacity, maxCapacity,
                                            "Capacity must be between " + to_string(minCapacity) + " and " + to_string(maxCapacity) + " bike(s).") &&
                         newCapacity != capacity &&
-                        Util::verifySession(Query::isSessionValid, db, currentUserID, 'A') &&
+                        Util::verifySession(db, currentUserID, 'A') &&
                         Util::runQuery(capacity, "Update failed", Query::updateLocationCapacity, db, page.id, newCapacity)) {
                         Util::showMessage(capacity > 0
                             ? ("[SUCCESS] Capacity updated to " + to_string(newCapacity) + " bikes!")
@@ -236,7 +220,7 @@ void BikeManagement::manageCatalog(bool isLocations) {
                     if (Util::promptNumber("Enter new Hourly Rate in RM (e.g. 6.00, or 0 to cancel): ",
                                            newRate, 0.01, 999.99, "Hourly rate must be between RM 0.01 and RM 999.99.") &&
                         newRate != currentRate &&
-                        Util::verifySession(Query::isSessionValid, db, currentUserID, 'A') &&
+                        Util::verifySession(db, currentUserID, 'A') &&
                         Util::runQuery(updated, "Rate update failed", Query::updatePricingHistory, db, page.id, newRate)) {
                         Util::showMessage(updated
                             ? ("[SUCCESS] Hourly rate updated to RM " + Util::formatNumber(newRate) + " / hour!")
@@ -247,17 +231,10 @@ void BikeManagement::manageCatalog(bool isLocations) {
             } else if (choice == 3) {
                 mysqlpp::StoreQueryResult subList;
                 if (isLocations) {
-                    Util::paginate(subList, { "Bikes at " + entityName, "", 0, "No bikes currently parked at this location." },
-                                   Query::getStationBikes, db, page.id, false);
+                    Util::paginate(subList, { "Bikes at " + entityName, "", 0, "No bikes currently parked at this location." }, Query::getBikes, db, page.id, false);
                     itemNeedsRefresh = true;
-                } else {
-                    Util::paginate(subList, { "Rate History: " + entityName, "", 0, "No rate history found." },
-                                   Query::getPricingHistory, db, page.id);
-                }
-            } else if (choice == 4 && deleteCatalogItem(db, currentUserID, result, page.rowIndex, isLocations)) {
-                needsRefresh = true;
-                break;
-            }
+                } else Util::paginate(subList, { "Rate History: " + entityName, "", 0, "No rate history found." }, Query::getPricingHistory, db, page.id);
+            } else if (choice == 4 && deleteCatalogItem(db, currentUserID, result, page.rowIndex, isLocations)) { needsRefresh = true; break; }
         }
     }
 }
