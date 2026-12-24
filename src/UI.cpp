@@ -21,15 +21,17 @@ static void showDeactivatedCard(const mysqlpp::Row& row) {
 static void resetSession(int& currentUserID, char& currentRole) { Util::clearPageState(); currentUserID = -1; currentRole = '\0'; }
 
 template <typename ValueType>
-static void persistSetting(const string& label, ValueType& field, const ValueType& newValue,
-                           bool requiresRestart, const string& successMessage) {
+static bool persistSetting(Database& db, int currentUserID, const string& label, ValueType& field,
+                           const ValueType& newValue, bool requiresRestart, const string& successMessage) {
+    if (!Util::verifySession(db, currentUserID, 'A')) return false;
     ValueType previousValue = field;
     field = newValue;
-    if (Settings::save()) { Util::showMessage(successMessage); return; }
+    if (Settings::save()) { Util::showMessage(successMessage); return true; }
     if (requiresRestart) field = previousValue;
     Util::showMessage(requiresRestart
         ? ("[ERROR] Failed to save settings.ini to disk. " + label + " was not changed.")
         : "[ERROR] Updated for this session, but failed to save settings.ini to disk.", true);
+    return true;
 }
 
 void UI::run(Database& db) {
@@ -74,10 +76,7 @@ void UI::run(Database& db) {
 
                         if (!queryResult.empty()) {
                             if (!queryResult[0]["DeletionDate"].is_null()) showDeactivatedCard(queryResult[0]);
-                            else {
-                                currentUserID = queryResult[0]["UserID"];
-                                currentRole   = queryResult[0]["Role"].at(0);
-                            }
+                            else { currentUserID = queryResult[0]["UserID"]; currentRole = queryResult[0]["Role"].at(0); }
                             break;
                         }
 
@@ -92,20 +91,15 @@ void UI::run(Database& db) {
             continue;
         }
 
-        if (!Util::runQuery(queryResult, "Failed to verify session", Query::getUserAuth, db, currentUserID, string(), string())) {
-            resetSession(currentUserID, currentRole);
-            continue;
-        }
+        if (!Util::runQuery(queryResult, "Failed to verify session", Query::getUserAuth, db, currentUserID, string(), string())) { resetSession(currentUserID, currentRole); continue; }
         if (queryResult.empty() || !queryResult[0]["DeletionDate"].is_null()) {
             if (!queryResult.empty()) showDeactivatedCard(queryResult[0]);
             else Util::showMessage("[ERROR] Your account no longer exists. Logging out.");
             resetSession(currentUserID, currentRole);
             continue;
         }
-        char updatedRole = queryResult[0]["Role"].at(0);
-        if (updatedRole != currentRole) {
-            Util::showMessage("[NOTICE] Your account role was updated to "
-                + UserManagement::getRoleDisplayName(updatedRole) + ".");
+        if (char updatedRole = queryResult[0]["Role"].at(0); updatedRole != currentRole) {
+            Util::showMessage("[NOTICE] Your account role was updated to " + UserManagement::getRoleDisplayName(updatedRole) + ".");
             currentRole = updatedRole;
         }
 
@@ -116,10 +110,9 @@ void UI::run(Database& db) {
                     + Util::pad("  Role:         " + UserManagement::getRoleDisplayName(currentRole), 53) + " _ \\<,_\n"
                     + string(52, '-') + " (_)/ (_) --\n";
         if (isStaffOrAdmin) {
-            BikeDashboardStats bikeStats;
-            if (!Util::runQuery(bikeStats, "Failed to load dashboard stats", Query::getBikeDashboardStats, db, isAdmin, currentUserID, !isAdmin, false, true)) {
+            if (BikeDashboardStats bikeStats; !Util::runQuery(bikeStats, "Failed to load dashboard stats", Query::getBikeDashboardStats, db, currentUserID))
                 info += " [DASHBOARD]    Unable to load fleet stats right now.\n";
-            } else {
+            else {
                 activeBikeID = bikeStats.activeRentalBikeID;
                 if (isAdmin) {
                     info += " [ACTIVE RENTALS] " + to_string(bikeStats.inUseCount) + " active rental(s) on campus right now\n"
@@ -138,9 +131,8 @@ void UI::run(Database& db) {
                           + " bikes available (" + to_string(Util::percentOf(bikeStats.availableCount + bikeStats.inUseCount, bikeStats.totalBikes)) + "% operational)\n";
                 }
             }
-        } else if (!Util::runQuery(queryResult, "Failed to load active rental", Query::getRentalDetails, db, currentUserID, true)) {
-            info += " [ACTIVE TRIP]  Unable to load rental details right now.\n";
-        } else if (!queryResult.empty()) {
+        } else if (!Util::runQuery(queryResult, "Failed to load active rental", Query::getRentalDetails, db, currentUserID, true))
+            info += " [ACTIVE TRIP]  Unable to load rental details right now.\n"; else if (!queryResult.empty()) {
             const mysqlpp::Row& rental = queryResult[0];
             activeBikeID = static_cast<int>(rental["RawBikeID"]);
             long long elapsedSeconds = static_cast<long long>(rental["ElapsedSeconds"]);
@@ -150,24 +142,18 @@ void UI::run(Database& db) {
                   + Util::formatNumber(RentalManagement::calculateCost(
                         elapsedSeconds, static_cast<double>(rental["HourlyRate"]),
                         static_cast<double>(rental["DiscountPercent"])).totalPayable) + "\n";
+        } else if (!Util::runQuery(queryResult, "Failed to load rental summary", Query::getUserRentalSummary, db, currentUserID) || queryResult.empty()) {
+            info += " [MY STATS]   Unable to load rental summary right now.\n";
         } else {
-            UserRentalSummary userStats;
-            if (!Util::runQuery(userStats, "Failed to load rental summary", Query::getUserRentalSummary, db, currentUserID)) {
-                info += " [MY STATS]   Unable to load rental summary right now.\n";
-            } else {
-                info += " [MY STATS]   Total Rides : " + to_string(userStats.totalCompletedRides) + " trip(s) completed\n";
-                if (userStats.hasLastRide) {
-                    RentalManagement::RentalCost lastCost = RentalManagement::calculateCost(
-                        userStats.lastElapsedSeconds, userStats.lastHourlyRate, userStats.lastDiscountPercent);
-                    info += " [LAST RIDE]  Bike #" + to_string(userStats.lastBikeID) + " (" + userStats.lastModelName
-                          + ") | " + to_string(lastCost.billableMinutes) + " mins | RM "
-                          + Util::formatNumber(lastCost.totalPayable) + "\n";
-                } else {
-                    info += " [LAST RIDE]  No past trips yet. Ready for your first ride!\n";
-                }
-                info += " [CAMPUS]     " + to_string(userStats.availableBikes) + " bike(s) available across "
-                      + to_string(userStats.totalLocations) + " location(s)\n";
-            }
+            const mysqlpp::Row& statsRow = queryResult[0];
+            info += " [MY STATS]   Total Rides : " + string(statsRow["TotalTrips"]) + " trip(s) completed\n";
+            if (!statsRow["BikeID"].is_null()) {
+                RentalManagement::RentalCost lastCost = RentalManagement::calculateCost(
+                    static_cast<long long>(statsRow["ElapsedSeconds"]), static_cast<double>(statsRow["HourlyRate"]), static_cast<double>(statsRow["DiscountPercent"]));
+                info += " [LAST RIDE]  Bike #" + string(statsRow["BikeID"]) + " (" + string(statsRow["ModelName"])
+                      + ") | " + to_string(lastCost.billableMinutes) + " mins | RM " + Util::formatNumber(lastCost.totalPayable) + "\n";
+            } else info += " [LAST RIDE]  No past trips yet. Ready for your first ride!\n";
+            info += " [CAMPUS]     " + string(statsRow["AvailableBikes"]) + " bike(s) available across " + string(statsRow["TotalLocations"]) + " location(s)\n";
         }
 
         const Util::MenuItem items[] = {
@@ -184,14 +170,14 @@ void UI::run(Database& db) {
 
         switch (int menuChoice = Util::selectMenu("Campus E-Bike Rental System", items, 64, info)) {
             case 1: UserManagement::editUser(db, currentUserID); break;
-            case 2: RentalManagement(db, currentUserID, currentRole).handleRental(); break;
-            case 3: case 6: RentalManagement(db, currentUserID, currentRole).viewRentals(menuChoice == 6); break;
-            case 4: BikeManagement(db, currentUserID, currentRole).menu(); break;
+            case 2: RentalManagement::handleRental(db, currentUserID, currentRole); break;
+            case 3: case 6: RentalManagement::viewRentals(db, currentUserID, currentRole, menuChoice == 6); break;
+            case 4: BikeManagement::menu(db, currentUserID, currentRole); break;
             case 5: UserManagement::menu(db, currentUserID); break;
             case 7: Report::viewDashboard(db, currentUserID); break;
             case 8:
                 while (true) {
-                    if (!Util::verifySession(Query::isSessionValid, db, currentUserID, 'A')) break;
+                    if (!Util::verifySession(db, currentUserID, 'A')) break;
                     Util::runQuery(Settings::discount, "Failed to load student discount", Query::getActiveDiscount, db);
                     string passwordDisplay = Settings::dbPass.empty() ? "(not set)" : "********";
                     const string options[] = {
@@ -208,7 +194,7 @@ void UI::run(Database& db) {
                     };
 
                     int choice = Util::selectMenu("System Settings", options, 72);
-                    if (choice == 10 || !Util::verifySession(Query::isSessionValid, db, currentUserID, 'A')) break;
+                    if (choice == 10 || !Util::verifySession(db, currentUserID, 'A')) break;
 
                     if (choice == 1 || choice == 3 || choice == 4) {
                         struct TextSetting { const char* label; string& field; int maxLength; };
@@ -219,13 +205,9 @@ void UI::run(Database& db) {
                             string("Enter new ") + setting.label + " (or press Enter to cancel): ",
                             false, setting.maxLength);
                         if (newValue.empty()) continue;
-                        if (!Settings::isValidDbText(newValue, static_cast<size_t>(setting.maxLength))) {
-                            Util::showMessage(string("[ERROR] ") + setting.label + " must use printable ASCII characters without spaces.");
-                            continue;
-                        }
-                        if (!Util::verifySession(Query::isSessionValid, db, currentUserID, 'A')) break;
-                        persistSetting(setting.label, setting.field, newValue, true,
-                                       string("[SUCCESS] ") + setting.label + " updated! (Restart required to apply)");
+                        if (!Settings::isValidDbText(newValue, static_cast<size_t>(setting.maxLength))) { Util::showMessage(string("[ERROR] ") + setting.label + " must use printable ASCII characters without spaces."); continue; }
+                        if (!persistSetting(db, currentUserID, setting.label, setting.field, newValue, true,
+                                            string("[SUCCESS] ") + setting.label + " updated! (Restart required to apply)")) break;
                     } else if (choice == 2 || choice == 6 || choice == 9) {
                         struct IntSetting { const char* label; int& field; int minValue, maxValue; bool requiresRestart; const char* unit; };
                         IntSetting settings[] = { { "Database Port", Settings::dbPort, 1, 65535, true, "" }, { "Page Size", Settings::pageSize, 1, 100, false, "" }, { "Stolen Threshold", Settings::stolenHours, 1, 168, false, " hr(s)" } };
@@ -233,48 +215,38 @@ void UI::run(Database& db) {
                         string minText = to_string(setting.minValue), maxText = to_string(setting.maxValue);
                         Util::printHeader(string("Change ") + setting.label, 55, '-',
                             string("Current ") + setting.label + ": " + to_string(setting.field) + setting.unit + "\n\n");
-                        int newValue = setting.field;
+                        int newValue = 0;
                         if (!Util::promptNumber(
                                 string("Enter new ") + setting.label + " (" + minText + "-" + maxText + ", or 0 to cancel): ",
                                 newValue, setting.minValue, setting.maxValue,
                                 string(setting.label) + " must be between " + minText + setting.unit + " and " + maxText + setting.unit + ".") ||
-                            newValue == setting.field) {
-                            continue;
-                        }
-                        if (!Util::verifySession(Query::isSessionValid, db, currentUserID, 'A')) break;
-                        persistSetting(setting.label, setting.field, newValue, setting.requiresRestart,
-                                       string("[SUCCESS] ") + setting.label + " updated"
-                                       + (setting.requiresRestart ? "! (Restart required to apply)" : " successfully!"));
+                            newValue == setting.field) continue;
+                        if (!persistSetting(db, currentUserID, setting.label, setting.field, newValue, setting.requiresRestart,
+                                            string("[SUCCESS] ") + setting.label + " updated"
+                                            + (setting.requiresRestart ? "! (Restart required to apply)" : " successfully!"))) break;
                     } else if (choice == 5) {
                         Util::printHeader("Change Database Password", 55, '-',
                             "Current Database Password: " + passwordDisplay + "\n\n(Enter new password, type 'CLEAR' to unset, or 0 to cancel)\n");
                         string newPassword = Util::readPassword("Enter new password: ");
                         if (newPassword == "0" || newPassword.empty()) continue;
-                        if (!Util::verifySession(Query::isSessionValid, db, currentUserID, 'A')) break;
                         if (newPassword == "CLEAR") newPassword.clear();
-                        persistSetting("Database Password", Settings::dbPass, newPassword, true,
-                                       string("[SUCCESS] Database Password ")
-                                       + (newPassword.empty() ? "cleared" : "updated") + "! (Restart required to apply)");
+                        if (!persistSetting(db, currentUserID, "Database Password", Settings::dbPass, newPassword, true,
+                                            string("[SUCCESS] Database Password ")
+                                            + (newPassword.empty() ? "cleared" : "updated") + "! (Restart required to apply)")) break;
                     } else if (choice == 7) {
                         Util::printHeader("Change Student Discount", 55, '-',
                             "Current Student Discount: " + Util::formatNumber(Settings::discount, -1) + "%\n\n");
-                        double newDiscount = Settings::discount;
+                        double newDiscount = 0.0;
                         if (!Util::promptNumber("Enter new Student Discount (0-100, or negative to cancel): ",
                                                 newDiscount, 0.0, 100.0,
                                                 "Student Discount must be between 0% and 100%.", true) ||
-                            newDiscount == Settings::discount) {
-                            continue;
-                        }
-                        if (!Util::verifySession(Query::isSessionValid, db, currentUserID, 'A')) break;
-                        bool updated = false;
-                        if (Util::runQuery(updated, "Failed to update student discount", Query::updatePricingHistory, db, 0, newDiscount) && updated) {
+                            newDiscount == Settings::discount) continue;
+                        if (!Util::verifySession(db, currentUserID, 'A')) break;
+                        if (bool updated = false; Util::runQuery(updated, "Failed to update student discount", Query::updatePricingHistory, db, 0, newDiscount) && updated) {
                             Settings::discount = newDiscount;
                             Util::showMessage("[SUCCESS] Student Discount updated successfully!");
                         }
-                    } else if (choice == 8) {
-                        Util::paginate(queryResult, { "Student Discount History", "", 0, "No discount history found." },
-                                       Query::getPricingHistory, db, 0);
-                    }
+                    } else if (choice == 8) Util::paginate(queryResult, { "Student Discount History", "", 0, "No discount history found." }, Query::getPricingHistory, db, 0);
                 }
                 break;
             case 9: resetSession(currentUserID, currentRole); break;
