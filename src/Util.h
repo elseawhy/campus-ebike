@@ -32,15 +32,9 @@ public:
         std::string rawInput = readLine(prompt);
         if (rawInput.empty()) return false;
         ValueType parsed{};
-        if (!parseNumber(rawInput, parsed)) {
-            showMessage("[ERROR] Invalid number. " + rangeError);
-            return false;
-        }
+        if (!parseNumber(rawInput, parsed)) { showMessage("[ERROR] Invalid number. " + rangeError); return false; }
         if (allowZero ? (rawInput[0] == '-' || parsed < ValueType{0}) : (parsed == ValueType{0})) return false;
-        if (parsed < minValue || parsed > maxValue) {
-            showMessage("[ERROR] " + rangeError);
-            return false;
-        }
+        if (parsed < minValue || parsed > maxValue) { showMessage("[ERROR] " + rangeError); return false; }
         if constexpr (ValueType{1} / ValueType{2} != ValueType{0}) parsed = roundTwoDecimals(parsed);
         outValue = parsed;
         return true;
@@ -70,7 +64,10 @@ public:
 
     static bool confirm(const std::string& prompt);
     static bool confirm(const std::string& header, const std::string& body, const std::string& prompt,
-                        int width = 55, char fillChar = '-', bool showDivider = true);
+                        int width = 55, char fillChar = '-', bool showDivider = true) {
+        printHeader(header, width, fillChar, body, showDivider);
+        return confirm(prompt);
+    }
     static void pause();
     static void showMessage(const std::string& message, bool isError = false);
     static void showCard(const std::string& title, const std::string& body, int width = 60);
@@ -99,21 +96,22 @@ public:
         return false;
     }
 
-    template <typename Func, typename DbType>
-    static bool verifySession(Func&& checkFunc, DbType& db, int userID, char requiredRole = '\0') {
-        bool valid = false;
-        return runQuery(valid, "Failed to verify session", std::forward<Func>(checkFunc), db, userID, requiredRole) && valid;
+    template <typename DbType>
+    static bool verifySession(DbType& db, int userID, char requiredRole = '\0') {
+        mysqlpp::StoreQueryResult result;
+        return runQuery(result, "Failed to verify session", db,
+            std::string("SELECT 1 FROM USER WHERE UserID = %0 AND DeletionDate IS NULL")
+            + (requiredRole == 'A' ? " AND Role = 'A';" : (requiredRole == 'E' ? " AND Role IN ('E', 'A');" : ";")),
+            userID) && !result.empty();
     }
 
     template <typename Func, typename... Args>
     static bool fetchResult(mysqlpp::StoreQueryResult& outResult, const std::string& emptyMessage,
                             Func&& queryFunc, Args&&... args) {
         if (!runQuery(outResult, "Query failed", std::forward<Func>(queryFunc), std::forward<Args>(args)...)) return false;
-        if (outResult.empty()) {
-            if (!emptyMessage.empty()) showMessage(emptyMessage);
-            return false;
-        }
-        return true;
+        if (!outResult.empty()) return true;
+        showMessage(emptyMessage);
+        return false;
     }
 
     template <typename Func, typename... Args>
