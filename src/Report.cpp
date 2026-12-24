@@ -28,11 +28,9 @@ static string renderStackedSection(const string& headerLine, const StackedSegmen
                                    int segmentCount, int totalCount) {
     static constexpr int BAR_WIDTH = 74, columnWidths[4] = { 18, 18, 18, 16 };
     string section = headerLine + "\n    [";
-    if (totalCount <= 0) {
-        section += colorText(COLOR_DIM, repeatSymbol("░", BAR_WIDTH));
-    } else {
-        int widths[8] = {};
-        int usedWidth = 0;
+    if (totalCount <= 0) section += colorText(COLOR_DIM, repeatSymbol("░", BAR_WIDTH));
+    else {
+        int widths[8] = {}, usedWidth = 0;
         for (int index = 0; index < segmentCount; ++index) {
             if (segments[index].count <= 0) continue;
             widths[index] = static_cast<int>((segments[index].count * static_cast<double>(BAR_WIDTH)) / totalCount + 0.5);
@@ -40,20 +38,15 @@ static string renderStackedSection(const string& headerLine, const StackedSegmen
         }
         while (usedWidth != BAR_WIDTH) {
             int chosen = -1, bestMetric = -1, delta = (usedWidth > BAR_WIDTH) ? -1 : 1;
-            for (int index = 0; index < segmentCount; ++index) {
-                int metric = (delta < 0) ? widths[index] : segments[index].count;
-                if (((delta < 0) ? (widths[index] > 1) : (segments[index].count > 0)) && metric > bestMetric) {
-                    chosen = index;
-                    bestMetric = metric;
-                }
-            }
+            for (int index = 0; index < segmentCount; ++index)
+                if (int metric = (delta < 0) ? widths[index] : segments[index].count;
+                    ((delta < 0) ? (widths[index] > 1) : (segments[index].count > 0)) && metric > bestMetric) { chosen = index; bestMetric = metric; }
             if (chosen < 0) break;
             widths[chosen] += delta;
             usedWidth += delta;
         }
-        for (int index = 0; index < segmentCount; ++index) {
+        for (int index = 0; index < segmentCount; ++index)
             if (widths[index] > 0) section += colorText(segments[index].color, repeatSymbol(segments[index].symbol, widths[index]));
-        }
     }
     section += "]\n";
 
@@ -71,9 +64,9 @@ static string renderStackedSection(const string& headerLine, const StackedSegmen
 void Report::viewDashboard(Database& db, int currentUserID) {
     ReportPeriod currentPeriod = ReportPeriod::ALL_TIME;
     while (true) {
-        if (!Util::verifySession(Query::isSessionValid, db, currentUserID, 'A')) return;
+        if (!Util::verifySession(db, currentUserID, 'A')) return;
         BikeDashboardStats fleet;
-        if (!Util::runQuery(fleet, "Failed to load fleet stats", Query::getBikeDashboardStats, db, true, 0, false, true, false)) return;
+        if (!Util::runQuery(fleet, "Failed to load fleet stats", Query::getBikeDashboardStats, db, 0)) return;
         ReportData data;
         if (!Util::runQuery(data, "Failed to generate report", Query::generateReport, db, currentPeriod)) return;
 
@@ -97,33 +90,29 @@ void Report::viewDashboard(Database& db, int currentUserID) {
 
         // Time-series vertical axis graph (Revenue vs. Maintenance)
         static constexpr int CHART_ROWS = 6, SLOT_WIDTH = 9;
-        double maxAmount = 0.0;
+        double maxAmount = 0.0, rowStep = 10.0;
         for (int index = 0; index < data.trendCount; ++index) {
             if (data.trend[index].revenue > maxAmount) maxAmount = data.trend[index].revenue;
             if (data.trend[index].repairCost > maxAmount) maxAmount = data.trend[index].repairCost;
         }
-        double rowStep = 10.0;
         if (maxAmount > 0.0) {
             rowStep = maxAmount / CHART_ROWS;
             double magnitude = 1.0;
             while (rowStep > magnitude * 10.0) magnitude *= 10.0;
             while (rowStep < magnitude && magnitude > 0.1) magnitude /= 10.0;
-            rowStep = (rowStep <= magnitude) ? magnitude
-                    : ((rowStep <= magnitude * 2.0) ? magnitude * 2.0
-                       : ((rowStep <= magnitude * 5.0) ? magnitude * 5.0 : magnitude * 10.0));
+            rowStep = (rowStep <= magnitude) ? magnitude : ((rowStep <= magnitude * 2.0) ? magnitude * 2.0 : ((rowStep <= magnitude * 5.0) ? magnitude * 5.0 : magnitude * 10.0));
         }
 
         body += "  " + colorText(COLOR_BOLD, "FINANCIAL TREND") + " (" + data.trendSubtitle + ")   "
               + colorText(COLOR_GREEN, "■") + " Revenue  " + colorText(COLOR_RED, "■") + " Maintenance\n";
         for (int row = CHART_ROWS; row >= 1; --row) {
             bool showGrid = (row % 2 == 0);
-            string gap = showGrid ? colorText(COLOR_DIM, "·") : " ";
             string edgePad = showGrid ? colorText(COLOR_DIM, "··") : "  ";
             body += "  " + colorText(COLOR_DIM, "RM " + Util::pad(Util::formatNumber(rowStep * row, rowStep < 1.0 ? 1 : 0), 6, true) + " ┤");
             for (int index = 0; index < data.trendCount; ++index) {
                 body += edgePad
                       + renderBarCell(data.trend[index].revenue, rowStep, row, COLOR_GREEN, showGrid)
-                      + gap
+                      + (showGrid ? colorText(COLOR_DIM, "·") : " ")
                       + renderBarCell(data.trend[index].repairCost, rowStep, row, COLOR_RED, showGrid)
                       + edgePad;
             }
@@ -139,9 +128,8 @@ void Report::viewDashboard(Database& db, int currentUserID) {
 
         // Top 5 bike models horizontal ranked bar chart
         body += "  " + colorText(COLOR_BOLD, "TOP BIKE MODELS") + " (By Trips in Period)\n";
-        if (data.popularModelCount == 0) {
-            body += "    " + colorText(COLOR_DIM, "(No completed rentals recorded in this period)") + "\n";
-        } else {
+        if (data.popularModelCount == 0) body += "    " + colorText(COLOR_DIM, "(No completed rentals recorded in this period)") + "\n";
+        else {
             static constexpr int MAX_BAR_WIDTH = 26;
             static const char* rankColors[5] = { COLOR_YELLOW, COLOR_GREEN, COLOR_ORANGE, COLOR_CYAN, COLOR_CYAN };
             int maxTrips = (data.popularModels[0].trips > 0) ? data.popularModels[0].trips : 1;
