@@ -5,8 +5,8 @@
 
 class BikeManagement {
 public:
-    static void menu(Database& db, int currentUserID, char currentRole);
-    static int selectLocation(Database& db, std::string& locationName, const std::string& header, int* availableSlots = nullptr);
+    static void menu();
+    static int selectLocation(std::string& locationName, const std::string& header, int* availableSlots = nullptr);
     static std::string getStateDisplayName(char state) {
         switch (state) {
             case 'A': return "Available";    case 'I': return "In Use";
@@ -21,9 +21,9 @@ public:
     }
 
 private:
-    static void chargeBike(Database& db, int currentUserID, char currentRole);
-    static void repairBike(Database& db, int currentUserID, char currentRole);
-    static void manageCatalog(Database& db, int currentUserID, char currentRole, bool isLocations);
+    static void chargeBike();
+    static void repairBike();
+    static void manageCatalog(bool isLocations);
 };
 
 #endif
