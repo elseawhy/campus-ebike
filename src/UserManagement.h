@@ -9,11 +9,10 @@ public:
     static bool editUser(int targetUserID = 0);
     static bool addUser();
     static std::string getRoleDisplayName(char role) {
-        switch (role) {
-            case 'S': return "Student";  case 'N': return "Non-Student";
-            case 'E': return "Staff";    case 'A': return "Admin";
-            default:  return "Unknown";
-        }
+        static const char *codes = "SNEA", *names[] = { "Student", "Non-Student", "Staff", "Admin" };
+        for (int index = 0; codes[index]; ++index)
+            if (codes[index] == role) return names[index];
+        return "Unknown";
     }
 };
 
