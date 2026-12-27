@@ -48,12 +48,7 @@ void UI::run() {
                 return;
             } else for (int attempts = 0; attempts < 3; ++attempts) {
                 Util::printHeader("User Login", -50,
-                    "Default Admin (Fresh DB): admin / admin123\n"
-                    "Demo Accounts (if seeded):\n"
-                    "  Staff       : staff   / staff123\n"
-                    "  Student     : nurul11 / student123\n"
-                    "  Non-Student : john    / user123\n"
-                    + (attempts > 0 ? (string(50, '-') + "\nNotice: " + to_string(3 - attempts) + " login attempt(s) remaining.\n") : ""));
+                    attempts > 0 ? ("Notice: " + to_string(3 - attempts) + " login attempt(s) remaining.\n") : "");
 
                 string username = Util::readLine("Enter Username (or 0 to cancel): "), password;
                 if (username.empty() || username == "0" || (password = Util::readPassword("Enter Password (or 0 to cancel): ")).empty() || password == "0") break;
