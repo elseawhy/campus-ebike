@@ -32,7 +32,7 @@ void UI::run() {
     mysqlpp::StoreQueryResult queryResult;
     while (true) {
         if (Database::currentUserID <= 0) {
-            if (int authChoice = Util::selectMenu("", { "Login", "Register", "Exit" }, -68,
+            int authChoice = Util::selectMenu("", { "Login", "Register", "Exit" }, -68,
                 R"(   ______                                ______   ____  _ __)" "\n"
                 R"(  / ____/___ _____ ___  ____  __  ______/ ____/  / __ )(_) /_____)" "\n"
                 R"( / /   / __ `/ __ `__ \/ __ \/ / / / ___/ __/___/ __  / / //_/ _ \)" "\n"
@@ -41,7 +41,8 @@ void UI::run() {
                 R"(                    /_/            __o   Campus E-Bike Rental System)" "\n"
                 R"(                                 _ \<,_)" "\n"
                 R"(                                (_)/ (_))" "\n"
-                "  Connected: " + Settings::dbName + " (" + Settings::dbHost + ":" + to_string(Settings::dbPort) + ")\n"); authChoice == 2) UserManagement::addUser();
+                "  Connected: " + Settings::dbName + " (" + Settings::dbHost + ":" + to_string(Settings::dbPort) + ")\n");
+            if (authChoice == 2) UserManagement::addUser();
             else if (authChoice == 3) {
                 cout << "Exiting the program. Goodbye!\n";
                 return;
@@ -131,68 +132,67 @@ void UI::run() {
                   + " [CAMPUS]     " + string(statsRow["AvailableBikes"]) + " bike(s) available across " + string(statsRow["TotalLocations"]) + " location(s)\n";
         }
 
-        switch (int menuChoice = Util::selectMenu("Campus E-Bike Rental System", {
+        int menuChoice = Util::selectMenu("Campus E-Bike Rental System", {
             { 1, "Manage Profile" }, { 2, activeBikeID > 0 ? ("Active Rental (Bike #" + to_string(activeBikeID) + ")") : "Rent a Bike" },
             { 3, "Rental History" }, { 4, isStaffOrAdmin ? "Bike Management" : "" }, { 5, isAdmin ? "User Management" : "" },
             { 6, isStaffOrAdmin ? "Rental Management" : "" }, { 7, isAdmin ? "Analytics & Reports" : "" }, { 8, isAdmin ? "System Settings" : "" }, { 9, "Logout" }
-        }, 64, info)) {
-            case 1: UserManagement::editUser(); break;
-            case 2: RentalManagement::handleRental(); break;
-            case 3: case 6: RentalManagement::viewRentals(menuChoice == 6); break;
-            case 4: BikeManagement::menu(); break;
-            case 5: UserManagement::menu(); break;
-            case 7: Report::viewDashboard(); break;
-            case 8:
-                while (verifySession('A')) {
-                    runQuery(Settings::discount, "Failed to load student discount", Query::getActiveDiscount, 0.0);
-                    string passwordDisplay = Settings::dbPass.empty() ? "(not set)" : "********";
-                    if ((menuChoice = Util::selectMenu("System Settings", {
-                        "Database Host:        " + Settings::dbHost, "Database Port:        " + to_string(Settings::dbPort),
-                        "Database Name:        " + Settings::dbName, "Database Username:    " + Settings::dbUser,
-                        "Database Password:    " + passwordDisplay,  "Page Size:            " + to_string(Settings::pageSize),
-                        "Student Discount (%): " + Util::formatNumber(Settings::discount, -1) + "%", "View Discount History",
-                        "Stolen Threshold (h): " + to_string(Settings::stolenHours) + " hr(s)", "Return to Main Menu"
-                    }, 72)) == 10 || !verifySession('A')) break;
+        }, 64, info);
+        if (menuChoice == 1) UserManagement::editUser();
+        else if (menuChoice == 2) RentalManagement::handleRental();
+        else if (menuChoice == 3 || menuChoice == 6) RentalManagement::viewRentals(menuChoice == 6);
+        else if (menuChoice == 4) BikeManagement::menu();
+        else if (menuChoice == 5) UserManagement::menu();
+        else if (menuChoice == 7) Report::viewDashboard();
+        else if (menuChoice == 9) {
+            Util::clearPageState();
+            Database::currentUserID = -1;
+        } else if (menuChoice == 8) while (verifySession('A')) {
+            runQuery(Settings::discount, "Failed to load student discount", Query::getActiveDiscount, 0.0);
+            string passwordDisplay = Settings::dbPass.empty() ? "(not set)" : "********";
+            if ((menuChoice = Util::selectMenu("System Settings", {
+                "Database Host:        " + Settings::dbHost, "Database Port:        " + to_string(Settings::dbPort),
+                "Database Name:        " + Settings::dbName, "Database Username:    " + Settings::dbUser,
+                "Database Password:    " + passwordDisplay,  "Page Size:            " + to_string(Settings::pageSize),
+                "Student Discount (%): " + Util::formatNumber(Settings::discount, -1) + "%", "View Discount History",
+                "Stolen Threshold (h): " + to_string(Settings::stolenHours) + " hr(s)", "Return to Main Menu"
+            }, 72)) == 10 || !verifySession('A')) break;
 
-                    if (menuChoice == 1 || menuChoice == 3 || menuChoice == 4) {
-                        const struct { const char* label; string& field; int maxLength; } settings[] = {
-                            { "Database Host", Settings::dbHost, 255 }, { "Database Name", Settings::dbName, 64 }, { "Database Username", Settings::dbUser, 32 }
-                        };
-                        const auto& setting = settings[menuChoice == 1 ? 0 : menuChoice - 2];
-                        if (string newValue = Util::promptTextUpdate(string("Change ") + setting.label, setting.label, setting.field,
-                                string("Enter new ") + setting.label + " (or press Enter to cancel): ", setting.maxLength); newValue.empty()) continue;
-                        else if (!Settings::isValidDbText(newValue, static_cast<size_t>(setting.maxLength)))
-                            Util::showMessage(string("[ERROR] ") + setting.label + " must use printable ASCII characters without spaces.");
-                        else if (!persistSetting(setting.label, setting.field, newValue)) break;
-                    } else if (menuChoice == 2 || menuChoice == 6 || menuChoice == 9) {
-                        const struct { const char* label; int& field; int maxValue; const char* unit; } settings[] = {
-                            { "Database Port", Settings::dbPort, 65535, "" }, { "Page Size", Settings::pageSize, 100, "" }, { "Stolen Threshold", Settings::stolenHours, 168, " hr(s)" }
-                        };
-                        const auto& setting = settings[menuChoice == 2 ? 0 : (menuChoice == 6 ? 1 : 2)];
-                        string maxText = to_string(setting.maxValue);
-                        Util::printHeader(string("Change ") + setting.label, -55, string("Current ") + setting.label + ": " + to_string(setting.field) + setting.unit + "\n\n");
-                        if (int newValue = 0; Util::promptNumber(string("Enter new ") + setting.label + " (1-" + maxText + ", or 0 to cancel): ", newValue, 1, setting.maxValue,
-                                string(setting.label) + " must be between 1" + setting.unit + " and " + maxText + setting.unit + ".") &&
-                            newValue != setting.field && !persistSetting(setting.label, setting.field, newValue)) break;
-                    } else if (menuChoice == 5) {
-                        Util::printHeader("Change Database Password", -55, "Current Database Password: " + passwordDisplay + "\n\n(Enter new password, type 'CLEAR' to unset, or 0 to cancel)\n");
-                        if (string newPassword = Util::readPassword("Enter new password: "); !newPassword.empty() && newPassword != "0" &&
-                            !persistSetting("Database Password", Settings::dbPass, newPassword == "CLEAR" ? string() : newPassword)) break;
-                    } else if (menuChoice == 7) {
-                        Util::printHeader("Change Student Discount", -55, "Current Student Discount: " + Util::formatNumber(Settings::discount, -1) + "%\n\n");
-                        if (double newDiscount = 0.0; !Util::promptNumber("Enter new Student Discount (0-100, or negative to cancel): ", newDiscount, 0.0, 100.0,
-                                "Student Discount must be between 0% and 100%.") || newDiscount == Settings::discount) continue;
-                        else if (!verifySession('A')) break;
-                        else if (bool updated = false; runQuery(updated, "Failed to update student discount", Query::updatePricingHistory, 0, newDiscount) && updated)
-                            Util::showMessage("[SUCCESS] Student Discount updated successfully!");
-                    } else paginate(queryResult, { "Student Discount History", "", 0, "No discount history found." },
-                        R"(SELECT DiscountID AS 'Discount ID', CONCAT(FORMAT(DiscountPercent, 2), '%') AS 'Discount (%)',
-                        COALESCE(DATE_FORMAT(StartDate, '%Y-%m-%d %H:%i:%s'), 'N/A') AS 'Start Date',
-                        COALESCE(DATE_FORMAT(EndDate, '%Y-%m-%d %H:%i:%s'), 'Active Now') AS 'End Date'
-                        FROM DISCOUNT_HISTORY ORDER BY StartDate DESC, DiscountID DESC;)");
-                }
-                break;
-            case 9: Util::clearPageState(); Database::currentUserID = -1; break;
+            if (menuChoice == 1 || menuChoice == 3 || menuChoice == 4) {
+                const char* labels[] = { "Database Host", "Database Name", "Database Username" };
+                string* fields[] = { &Settings::dbHost, &Settings::dbName, &Settings::dbUser };
+                int maxLengths[] = { 255, 64, 32 }, index = (menuChoice == 1) ? 0 : menuChoice - 2;
+                string newValue = Util::promptTextUpdate(string("Change ") + labels[index], labels[index], *fields[index],
+                    string("Enter new ") + labels[index] + " (or press Enter to cancel): ", maxLengths[index]);
+                if (newValue.empty()) continue;
+                if (!Settings::isValidDbText(newValue, static_cast<size_t>(maxLengths[index])))
+                    Util::showMessage(string("[ERROR] ") + labels[index] + " must use printable ASCII characters without spaces.");
+                else if (!persistSetting(labels[index], *fields[index], newValue)) break;
+            } else if (menuChoice == 2 || menuChoice == 6 || menuChoice == 9) {
+                const char* labels[] = { "Database Port", "Page Size", "Stolen Threshold" };
+                int* fields[] = { &Settings::dbPort, &Settings::pageSize, &Settings::stolenHours };
+                int maxValues[] = { 65535, 100, 168 }, index = (menuChoice == 2) ? 0 : ((menuChoice == 6) ? 1 : 2);
+                const char* unit = (index == 2) ? " hr(s)" : "";
+                string maxText = to_string(maxValues[index]);
+                Util::printHeader(string("Change ") + labels[index], -55, string("Current ") + labels[index] + ": " + to_string(*fields[index]) + unit + "\n\n");
+                if (int newValue = 0; Util::promptNumber(string("Enter new ") + labels[index] + " (1-" + maxText + ", or 0 to cancel): ", newValue, 1, maxValues[index],
+                        string(labels[index]) + " must be between 1" + unit + " and " + maxText + unit + ".") &&
+                    newValue != *fields[index] && !persistSetting(labels[index], *fields[index], newValue)) break;
+            } else if (menuChoice == 5) {
+                Util::printHeader("Change Database Password", -55, "Current Database Password: " + passwordDisplay + "\n\n(Enter new password, type 'CLEAR' to unset, or 0 to cancel)\n");
+                if (string newPassword = Util::readPassword("Enter new password: "); !newPassword.empty() && newPassword != "0" &&
+                    !persistSetting("Database Password", Settings::dbPass, newPassword == "CLEAR" ? string() : newPassword)) break;
+            } else if (menuChoice == 7) {
+                Util::printHeader("Change Student Discount", -55, "Current Student Discount: " + Util::formatNumber(Settings::discount, -1) + "%\n\n");
+                if (double newDiscount = 0.0; !Util::promptNumber("Enter new Student Discount (0-100, or negative to cancel): ", newDiscount, 0.0, 100.0,
+                        "Student Discount must be between 0% and 100%.") || newDiscount == Settings::discount) continue;
+                else if (!verifySession('A')) break;
+                else if (bool updated = false; runQuery<true>(updated, "Failed to update student discount", Query::updatePricingHistory, 0, newDiscount) && updated)
+                    Util::showMessage("[SUCCESS] Student Discount updated successfully!");
+            } else paginate(queryResult, { "Student Discount History", "", 0, "No discount history found." },
+                R"(SELECT DiscountID AS 'Discount ID', CONCAT(FORMAT(DiscountPercent, 2), '%') AS 'Discount (%)',
+                COALESCE(DATE_FORMAT(StartDate, '%Y-%m-%d %H:%i:%s'), 'N/A') AS 'Start Date',
+                COALESCE(DATE_FORMAT(EndDate, '%Y-%m-%d %H:%i:%s'), 'Active Now') AS 'End Date'
+                FROM DISCOUNT_HISTORY ORDER BY StartDate DESC, DiscountID DESC;)");
         }
     }
     } catch (const Util::ExitSignal&) {
