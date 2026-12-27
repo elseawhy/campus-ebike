@@ -27,8 +27,7 @@ bool Settings::load() {
 }
 
 bool Settings::save() {
-    ofstream outFile("settings.ini");
-    return static_cast<bool>((outFile
+    return static_cast<bool>((ofstream("settings.ini")
         << "# Campus E-Bike Rental System Settings\n\n[database]\n"
         << "host = " << dbHost << "\nport = " << dbPort << "\ndatabase = " << dbName
         << "\nusername = " << dbUser << "\npassword = " << dbPass << "\n\n[application]\n"
