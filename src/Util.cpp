@@ -300,7 +300,7 @@ int Util::selectMenu(const string& title, initializer_list<string> options, int 
 
 // --- Paginated Table ---
 
-struct SavedPageState { string title; int page = 0, selected = 0; string searchQuery; };
+struct SavedPageState { string title; int page = 0, selected = 0; string searchQuery = ""; };
 
 static vector<SavedPageState> savedPageStates;
 
@@ -312,7 +312,7 @@ static string toLowerText(string text) {
 static void rebuildMatches(const mysqlpp::StoreQueryResult& result, int displayColumns,
                            const string& rawQuery, SavedPageState& state, vector<int>& matchedRows) {
     if (&rawQuery != &state.searchQuery) {
-        state.searchQuery = Util::trim(rawQuery);
+        state.searchQuery = rawQuery;
         state.page = state.selected = 0;
     }
     string lowerQuery = toLowerText(state.searchQuery);
@@ -375,15 +375,15 @@ static Util::PageChoice finishPaginate(SavedPageState& state, Util::PageChoice c
 
 Util::PageChoice Util::paginate(const mysqlpp::StoreQueryResult& result, const PageConfig& config) {
     if (!result) return {};
-    if (result.empty() && !config.allowAdd) {
+    bool allowAdd = !config.addLabel.empty(), isReadOnly = config.actionLabel.empty();
+    if (result.empty() && !allowAdd) {
         clearPageState(config.title);
         if (!config.emptyMessage.empty()) showMessage(config.emptyMessage);
         return {};
     }
 
-    bool isReadOnly = config.actionLabel.empty();
-    SavedPageState localState = { config.title, 0, 0, "" }, *state = &localState;
-    if (!isReadOnly && !config.resetOnSelect) {
+    SavedPageState localState = { config.title }, *state = &localState;
+    if (!isReadOnly && config.columnCount >= 0) {
         for (SavedPageState& entry : savedPageStates)
             if (entry.title == config.title) {
                 state = &entry;
@@ -393,7 +393,7 @@ Util::PageChoice Util::paginate(const mysqlpp::StoreQueryResult& result, const P
     }
     if (result.empty()) *state = localState;
 
-    int displayColumns = (std::min)({ 16, static_cast<int>(result.num_fields()), config.columnCount > 0 ? config.columnCount : 16 }),
+    int displayColumns = (std::min)({ 16, static_cast<int>(result.num_fields()), config.columnCount != 0 ? (config.columnCount < 0 ? -config.columnCount : config.columnCount) : 16 }),
         pageSize = std::clamp(Settings::pageSize, 1, 100);
     vector<int> matchedRows; matchedRows.reserve(result.size());
     rebuildMatches(result, displayColumns, state->searchQuery, *state, matchedRows);
@@ -409,7 +409,7 @@ Util::PageChoice Util::paginate(const mysqlpp::StoreQueryResult& result, const P
         string footer = (!rawGuard.active ? (totalPages > 1 ? "[1] Prev | [2] Next | " : "") : (isReadOnly ? (totalPages > 1 ? "[Arrows] Page  " : "") : (rowsOnPage > 0 ? "[Arrows] Navigate  " : "")))
                       + (!result.empty() ? (string("[S] Search") + separator) : "")
                       + (isReadOnly ? (!rawGuard.active ? "[0/Enter] Back" : (state->searchQuery.empty() ? "[Enter/Esc] Back" : "[Enter] Back  [Esc] Clear Search"))
-                                    : ((config.allowAdd ? ("[A] " + config.addLabel + separator) : "")
+                                    : ((allowAdd ? ("[A] " + config.addLabel + separator) : "")
                                        + (rowsOnPage > 0 ? (string(rawGuard.active ? "[Enter] " : "[E] ") + config.actionLabel + separator) : "")
                                        + (config.allowDelete && rowsOnPage > 0 ? (string("[D] Delete") + separator) : "")
                                        + (!rawGuard.active ? "[0] Cancel" : (string("[Esc] ") + (state->searchQuery.empty() ? "Cancel" : "Clear Search")))));
@@ -430,7 +430,7 @@ Util::PageChoice Util::paginate(const mysqlpp::StoreQueryResult& result, const P
             else if (command == "2" && state->page + 1 < totalPages) state->page++;
             else if (command == "s" && !result.empty()) rebuildMatches(result, displayColumns, readLine("Enter search keyword (leave blank to clear): "), *state, matchedRows);
             else if (command == "0" || (isReadOnly && command.empty())) return finishPaginate(*state);
-            else if (!isReadOnly && command == "a" && config.allowAdd) return finishPaginate(*state, { PAGE_ADD });
+            else if (!isReadOnly && command == "a" && allowAdd) return finishPaginate(*state, { PAGE_ADD });
             else if (!isReadOnly && (command == "e" || (command == "d" && config.allowDelete)) && rowsOnPage > 0) {
                 int action = (command == "d") ? PAGE_DELETE : PAGE_SELECT, targetID = 0;
                 if ((command = readLine("Enter ID (or 0 to cancel): ")).empty() || command == "0") continue;
@@ -448,7 +448,7 @@ Util::PageChoice Util::paginate(const mysqlpp::StoreQueryResult& result, const P
                 state->page = (state->page + ((key == KEY_RIGHT || key == KEY_DOWN) ? 1 : totalPages - 1)) % totalPages; state->selected = 0; break;
             } else if (key == KEY_SEARCH && !result.empty()) {
                 rawGuard.restore(); rebuildMatches(result, displayColumns, readLine("\nSearch keyword (leave blank to clear): "), *state, matchedRows); rawGuard.enable(); break;
-            } else if (!isReadOnly && key == KEY_ADD && config.allowAdd) return finishPaginate(*state, { PAGE_ADD });
+            } else if (!isReadOnly && key == KEY_ADD && allowAdd) return finishPaginate(*state, { PAGE_ADD });
             else if ((key == KEY_ENTER && isReadOnly) || (key == KEY_ESCAPE && state->searchQuery.empty())) return finishPaginate(*state);
             else if (!isReadOnly && (key == KEY_ENTER || (key == KEY_DELETE && config.allowDelete)) && rowsOnPage > 0)
                 return finishPaginate(*state, { key == KEY_DELETE ? PAGE_DELETE : PAGE_SELECT, static_cast<int>(result[pageRows[state->selected]][0]), pageRows[state->selected] });

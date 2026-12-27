@@ -12,8 +12,8 @@ public:
     enum PageAction { PAGE_CANCEL, PAGE_SELECT, PAGE_ADD, PAGE_DELETE };
 
     struct PageConfig {
-        std::string title, actionLabel = "Select Item"; int columnCount = 0; std::string emptyMessage;
-        bool allowAdd = false, allowDelete = false; std::string addLabel = "Add"; bool resetOnSelect = false;
+        std::string title, actionLabel; int columnCount = 0; std::string emptyMessage, addLabel = "";
+        bool allowDelete = false;
     };
 
     struct PageChoice { int action = PAGE_CANCEL, id = 0, rowIndex = -1; };
@@ -67,9 +67,8 @@ public:
     }
     static std::string truncateUtf8(const std::string& text, int maxChars) {
         if (utf8Length(text) <= maxChars) return text;
-        int remaining = (maxChars <= 3) ? maxChars : (maxChars - 3);
-        for (size_t byteCut = 0; byteCut < text.length(); ++byteCut)
-            if ((static_cast<unsigned char>(text[byteCut]) & 0xC0) != 0x80 && remaining-- == 0) return text.substr(0, byteCut) + (maxChars <= 3 ? "" : "...");
+        for (size_t byteCut = 0, remaining = static_cast<size_t>(maxChars - 3); byteCut < text.length(); ++byteCut)
+            if ((static_cast<unsigned char>(text[byteCut]) & 0xC0) != 0x80 && remaining-- == 0) return text.substr(0, byteCut) + "...";
         return text;
     }
     static int utf8Length(const std::string& text) {
@@ -112,46 +111,48 @@ public:
     }
     static void clearPageState(const std::string& title = "");
     static PageChoice paginate(const mysqlpp::StoreQueryResult& result, const PageConfig& config);
-
-    template <typename ResultType, typename Func, typename... Args>
-    static bool runQuery(ResultType& outResult, const std::string& errorContext, Func&& func, Args&&... args) {
-        try {
-            if constexpr (std::is_same_v<ResultType, mysqlpp::SimpleResult>) outResult = func.execute(std::forward<Args>(args)...);
-            else outResult = std::forward<Func>(func)(std::forward<Args>(args)...);
-            return true;
-        } catch (const mysqlpp::BadQuery& exception) {
-            if (!errorContext.empty()) showMessage("[ERROR] " + errorContext + ": " + (exception.errnum() == 1062 ? "Duplicate value already exists." : exception.what()), true);
-        } catch (const mysqlpp::Exception& exception) {
-            if (!errorContext.empty()) showMessage("[ERROR] " + errorContext + ": " + exception.what(), true);
-        }
-        return false;
-    }
-
-    template <typename DbType>
-    static bool verifySession(DbType& db, int userID, char requiredRole = '\0') {
-        mysqlpp::StoreQueryResult result;
-        return runQuery(result, "Failed to verify session", db,
-            std::string("SELECT 1 FROM USER WHERE UserID = %0 AND DeletionDate IS NULL")
-            + (requiredRole == 'A' ? " AND Role = 'A';" : (requiredRole == 'E' ? " AND Role IN ('E', 'A');" : ";")), userID) && !result.empty();
-    }
-
-    template <typename Func, typename... Args>
-    static bool fetchResult(mysqlpp::StoreQueryResult& outResult, const std::string& emptyMessage, Func&& queryFunc, Args&&... args) {
-        if (!runQuery(outResult, "Query failed", std::forward<Func>(queryFunc), std::forward<Args>(args)...)) return false;
-        if (!outResult.empty()) return true;
-        showMessage(emptyMessage); return false;
-    }
-
-    template <typename Func, typename... Args>
-    static PageChoice paginate(bool& needsRefresh, mysqlpp::StoreQueryResult& outResult, const PageConfig& config, Func&& queryFunc, Args&&... args) {
-        if (needsRefresh && !runQuery(outResult, "Query failed", std::forward<Func>(queryFunc), std::forward<Args>(args)...)) return {};
-        needsRefresh = false; return paginate(outResult, config);
-    }
-
-    template <typename Func, typename... Args>
-    static PageChoice paginate(mysqlpp::StoreQueryResult& outResult, const PageConfig& config, Func&& queryFunc, Args&&... args) {
-        bool needsRefresh = true; return paginate(needsRefresh, outResult, config, std::forward<Func>(queryFunc), std::forward<Args>(args)...);
-    }
 };
+
+#ifdef DATABASE_H
+template <typename ResultType, typename Func, typename... Args>
+inline bool runQuery(ResultType& outResult, const std::string& errorContext, const Func& func, const Args&... args) {
+    try {
+        if constexpr (std::is_convertible_v<const Func&, std::string>)
+            outResult = Database::execute<!std::is_same_v<ResultType, mysqlpp::SimpleResult>>(func, args...);
+        else outResult = func(args...);
+        return true;
+    } catch (const mysqlpp::BadQuery& exception) {
+        if (!errorContext.empty()) Util::showMessage("[ERROR] " + errorContext + ": " + (exception.errnum() == 1062 ? "Duplicate value already exists." : exception.what()), true);
+    } catch (const mysqlpp::Exception& exception) {
+        if (!errorContext.empty()) Util::showMessage("[ERROR] " + errorContext + ": " + exception.what(), true);
+    }
+    return false;
+}
+
+inline bool verifySession(char requiredRole = '\0') {
+    mysqlpp::StoreQueryResult result;
+    return runQuery(result, "Failed to verify session",
+        std::string("SELECT 1 FROM USER WHERE UserID = %0 AND DeletionDate IS NULL")
+        + (requiredRole == 'A' ? " AND Role = 'A';" : (requiredRole == 'E' ? " AND Role IN ('E', 'A');" : ";")), Database::currentUserID) && !result.empty();
+}
+
+template <typename Func, typename... Args>
+inline bool fetchResult(mysqlpp::StoreQueryResult& outResult, const std::string& emptyMessage, const Func& queryFunc, const Args&... args) {
+    if (!runQuery(outResult, "Query failed", queryFunc, args...)) return false;
+    if (!outResult.empty()) return true;
+    Util::showMessage(emptyMessage); return false;
+}
+
+template <typename Func, typename... Args>
+inline Util::PageChoice paginate(bool& needsRefresh, mysqlpp::StoreQueryResult& outResult, const Util::PageConfig& config, const Func& queryFunc, const Args&... args) {
+    if (needsRefresh && !runQuery(outResult, "Query failed", queryFunc, args...)) return {};
+    needsRefresh = false; return Util::paginate(outResult, config);
+}
+
+template <typename Func, typename... Args>
+inline Util::PageChoice paginate(mysqlpp::StoreQueryResult& outResult, const Util::PageConfig& config, const Func& queryFunc, const Args&... args) {
+    bool needsRefresh = true; return paginate(needsRefresh, outResult, config, queryFunc, args...);
+}
+#endif
 
 #endif // UTIL_H
