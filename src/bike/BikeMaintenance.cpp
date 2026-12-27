@@ -38,7 +38,8 @@ void BikeManagement::chargeBike() {
             if (bikes.empty()) {
                 Util::clearPageState(hubTitle);
                 Util::showMessage(hasUpdatedAny ? ("[SUCCESS] All bikes at " + stationName + " are now charged and available!") : ("[NOTICE] No low-battery or charging bikes currently at " + stationName + "."));
-                stationsNeedRefresh = true; break;
+                stationsNeedRefresh = true;
+                break;
             }
 
             Util::PageChoice bikePage = Util::paginate(bikes, { hubTitle, "Toggle", 3, "", "Batch" });
@@ -70,7 +71,6 @@ void BikeManagement::chargeBike() {
 // --- Repair Workflow ---
 
 static int startRepair(int bikeID, int existingRepairID, const string& description) {
-    mysqlpp::Transaction transaction(Database::conn);
     if (Database::query("SELECT UserID FROM USER WHERE UserID = %0 AND DeletionDate IS NULL AND Role IN ('E', 'A') FOR UPDATE;", Database::currentUserID).empty()) return -1;
     if (Database::execute(
             R"(UPDATE BIKE SET State = 'R' WHERE BikeID = %0 AND State = 'D'
@@ -80,7 +80,6 @@ static int startRepair(int bikeID, int existingRepairID, const string& descripti
     if (existingRepairID > 0 && Database::execute("UPDATE REPAIR SET UserID = %0 WHERE RepairID = %1 AND BikeID = %2 AND DateFixed IS NULL;", Database::currentUserID, existingRepairID, bikeID).rows() == 0) return 0;
     if (existingRepairID <= 0) Database::execute("INSERT INTO REPAIR (UserID, BikeID, Description, DateReported) VALUES (%0, %1, %2q, NOW());",
                                           Database::currentUserID, bikeID, description.empty() ? "Damaged bike undergoing maintenance." : description);
-    transaction.commit();
     return 1;
 }
 
@@ -118,7 +117,7 @@ void BikeManagement::repairBike() {
                     isFinish ? ("Are you sure you want to finish this repair and mark Bike #" + to_string(bikeID) + " as Available? (y/n): ")
                              : ("Cancel this repair and return Bike #" + to_string(bikeID) + " to Damaged ('D')? (y/n): ")) &&
                 verifySession(Database::currentRole) &&
-                runQuery(succeeded, isFinish ? "Failed to finish repair" : "Failed to cancel repair", Query::finishRepair, isFinish ? repairID : -repairID, bikeID)) {
+                runQuery<true>(succeeded, isFinish ? "Failed to finish repair" : "Failed to cancel repair", Query::finishRepair, isFinish ? repairID : -repairID, bikeID)) {
                 Util::showMessage(succeeded
                     ? (isFinish ? ("[SUCCESS] Repair #" + to_string(repairID) + " completed successfully!\nBike #" + to_string(bikeID) + " is now Available ('A') at " + locationName + ".")
                                 : ("[SUCCESS] Repair #" + to_string(repairID) + " cancelled.\nBike #" + to_string(bikeID) + " returned to Damaged ('D') at " + locationName + "."))
@@ -162,7 +161,7 @@ void BikeManagement::repairBike() {
             }
 
             if (!verifySession(Database::currentRole)) return;
-            if (runQuery(existingRepairID, "Failed to start repair", startRepair, bikePage.id, existingRepairID, description)) {
+            if (runQuery<true>(existingRepairID, "Failed to start repair", startRepair, bikePage.id, existingRepairID, description)) {
                 if (existingRepairID < 0) return;
                 if (existingRepairID > 0) Util::clearPageState(listTitle);
                 Util::showMessage(existingRepairID > 0
