@@ -5,7 +5,10 @@
 
 class RentalManagement {
 public:
-    struct RentalCost { int billableMinutes; double standardFee, discount, totalPayable; };
+    struct RentalCost {
+        int billableMinutes;
+        double standardFee, discount, totalPayable;
+    };
 
     static void handleRental();
     static void viewRentals(bool manageAll = false);

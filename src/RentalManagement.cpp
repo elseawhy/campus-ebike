@@ -22,37 +22,29 @@ static string formatCostBreakdown(double hourlyRate, const RentalManagement::Ren
 }
 
 static int createRental(int bikeID) {
-    mysqlpp::Transaction transaction(Database::conn);
     mysqlpp::StoreQueryResult userResult = Database::query("SELECT Role FROM USER WHERE UserID = %0 AND DeletionDate IS NULL FOR UPDATE;", Database::currentUserID);
     if (userResult.empty()) return -1;
     if (Database::execute("UPDATE BIKE SET State = 'I' WHERE BikeID = %0 AND State = 'A' AND NOT EXISTS (SELECT 1 FROM RENTAL WHERE UserID = %1 AND EndTime IS NULL);", bikeID, Database::currentUserID).rows() == 0) return 0;
-    int newRentalID = static_cast<int>(Database::execute(
+    return static_cast<int>(Database::execute(
         R"(INSERT INTO RENTAL (UserID, BikeID, DiscountID, RateID, StartTime) VALUES (%0, %1,
         CASE WHEN %2q = 'S' THEN (SELECT DiscountID FROM DISCOUNT_HISTORY WHERE EndDate IS NULL ORDER BY StartDate DESC, DiscountID DESC LIMIT 1) END,
         (SELECT rh.RateID FROM BIKE b JOIN RATE_HISTORY rh ON b.ModelID = rh.ModelID WHERE b.BikeID = %1 AND rh.EndDate IS NULL ORDER BY rh.StartDate DESC, rh.RateID DESC LIMIT 1), NOW());)",
         Database::currentUserID, bikeID, userResult[0]["Role"].at(0)).insert_id());
-    transaction.commit();
-    return newRentalID;
 }
 
 static long long returnBike(int rentalID, int dropOffStationID) {
-    mysqlpp::Transaction transaction(Database::conn);
-    if (int slotStatus = Query::checkLocationCapacity(dropOffStationID); slotStatus < 0) return slotStatus;
+    int slotStatus = Query::checkLocationCapacity(dropOffStationID);
+    if (slotStatus < 0) return slotStatus;
     if (Database::execute("UPDATE RENTAL r JOIN BIKE b ON r.BikeID = b.BikeID SET r.EndTime = NOW(), b.LocationID = %0, b.State = 'L' WHERE r.RentalID = %1 AND r.EndTime IS NULL AND b.State = 'I';",
                    dropOffStationID, rentalID).rows() == 0) return 0;
-    long long elapsedSeconds = Database::query("SELECT GREATEST(0, TIMESTAMPDIFF(SECOND, StartTime, EndTime)) FROM RENTAL WHERE RentalID = %0;", rentalID)[0][0];
-    transaction.commit();
-    return elapsedSeconds + 1;
+    return static_cast<long long>(Database::query("SELECT GREATEST(0, TIMESTAMPDIFF(SECOND, StartTime, EndTime)) FROM RENTAL WHERE RentalID = %0;", rentalID)[0][0]) + 1;
 }
 
 static int markBikeStolen(int rentalID, int bikeID, int banUserID) {
-    mysqlpp::Transaction transaction(Database::conn);
     if (Database::execute(R"(UPDATE RENTAL r JOIN BIKE b ON r.BikeID = b.BikeID SET r.EndTime = NOW(), r.IsStolen = 1, b.State = 'S', b.DeletionReason = NULL, b.DeletionDate = NOW()
                    WHERE r.RentalID = %0 AND r.BikeID = %1 AND r.EndTime IS NULL AND b.State = 'I' AND TIMESTAMPDIFF(SECOND, r.StartTime, NOW()) >= %2;)",
                    rentalID, bikeID, static_cast<long long>(Settings::stolenHours) * 3600LL).rows() == 0) return 0;
-    bool banned = (banUserID != 0) && Query::deactivateUserInTx(banUserID, "Banned for stealing Bike #" + to_string(bikeID) + " (Rental #" + to_string(rentalID) + ")");
-    transaction.commit();
-    return banned ? 2 : 1;
+    return ((banUserID != 0) && Query::deactivateUserInTx(banUserID, "Banned for stealing Bike #" + to_string(bikeID) + " (Rental #" + to_string(rentalID) + ")")) ? 2 : 1;
 }
 
 void RentalManagement::handleRental() {
@@ -91,7 +83,7 @@ void RentalManagement::handleRental() {
                     continue;
                 }
 
-                if (!runQuery(rentalID, "Failed to start rental session", createRental, bikeID)) continue;
+                if (!runQuery<true>(rentalID, "Failed to start rental session", createRental, bikeID)) continue;
                 if (rentalID < 0) return;
                 if (rentalID == 0) {
                     Util::showMessage("[ERROR] Bike #" + to_string(bikeID) + " is no longer available or you already have an active rental.");
@@ -143,7 +135,7 @@ void RentalManagement::handleRental() {
             continue;
         }
         if (!verifySession()) return;
-        if (!runQuery(seconds, "Failed to complete rental", returnBike, rentalID, dropOffStationID)) continue;
+        if (!runQuery<true>(seconds, "Failed to complete rental", returnBike, rentalID, dropOffStationID)) continue;
         if (seconds <= 0) {
             Util::showMessage(seconds < 0 ? BikeManagement::locationSlotError(static_cast<int>(seconds), "drop-off location") : "[INFO] This rental session has already been closed.");
             if (seconds < 0) continue;
@@ -241,7 +233,7 @@ void RentalManagement::viewRentals(bool manageAll) {
                         + "Bike             : #" + bikeIDText + " (" + modelName + ")\nDrop-off Location: " + dropOffName + "\n",
                         "Force close this rental and dock Bike #" + bikeIDText + " here? (y/n): ", -60)) continue;
                 if (!verifySession(manageRole)) return;
-                if (long long returnStatus = 0; runQuery(returnStatus, "Force return failed", returnBike, page.id, choice)) {
+                if (long long returnStatus = 0; runQuery<true>(returnStatus, "Force return failed", returnBike, page.id, choice)) {
                     Util::showMessage(returnStatus > 0 ? ("[SUCCESS] Rental #" + rentalIDText + " closed.\nBike #" + bikeIDText + " docked at " + dropOffName + " (State: Low Battery 'L').")
                         : (returnStatus < 0 ? BikeManagement::locationSlotError(static_cast<int>(returnStatus), "drop-off location") : ("[INFO] Rental #" + rentalIDText + " has already been closed.")));
                     if (returnStatus >= 0) break;
@@ -254,7 +246,7 @@ void RentalManagement::viewRentals(bool manageAll) {
                                                                         : "  3. [NOTE] Skipping auto-ban (user has open repair job(s)).\n\n"))),
                     "Confirm marking Bike #" + bikeIDText + " as STOLEN? (y/n): ", -64)) {
                 if (!verifySession(manageRole)) return;
-                if (runQuery(choice, "Failed to mark bike stolen", markBikeStolen, page.id, bikeID, canBanRider ? (manageRole == 'A' ? riderUserID : -riderUserID) : 0)) {
+                if (runQuery<true>(choice, "Failed to mark bike stolen", markBikeStolen, page.id, bikeID, canBanRider ? (manageRole == 'A' ? riderUserID : -riderUserID) : 0)) {
                     Util::showMessage(choice == 0
                         ? ("[ERROR] Rental #" + rentalIDText + " could not be marked stolen (it may have already been closed or has not reached the " + to_string(Settings::stolenHours) + "-hour threshold).")
                         : ("[SUCCESS] Rental #" + rentalIDText + " closed and Bike #" + bikeIDText + " marked as Stolen (S)."
