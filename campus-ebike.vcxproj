@@ -142,7 +142,6 @@
     <ClCompile Include="src\bike\BikeMaintenance.cpp" />
     <ClCompile Include="src\Database.cpp" />
     <ClCompile Include="src\main.cpp" />
-    <ClCompile Include="src\Query.cpp" />
     <ClCompile Include="src\RentalManagement.cpp" />
     <ClCompile Include="src\Report.cpp" />
     <ClCompile Include="src\Settings.cpp" />

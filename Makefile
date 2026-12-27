@@ -20,7 +20,6 @@ SRCS = $(SRC_DIR)/main.cpp \
        $(SRC_DIR)/UI.cpp \
        $(SRC_DIR)/Database.cpp \
        $(SRC_DIR)/Util.cpp \
-       $(SRC_DIR)/Query.cpp \
        $(SRC_DIR)/Report.cpp \
        $(SRC_DIR)/UserManagement.cpp \
        $(SRC_DIR)/RentalManagement.cpp \
