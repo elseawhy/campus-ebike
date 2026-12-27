@@ -42,8 +42,8 @@ static void clearScreen() {
 }
 
 static ssize_t readRetry(void* buffer, size_t size) {
-    ssize_t bytesRead;
-    do bytesRead = read(STDIN_FILENO, buffer, size); while (bytesRead == -1 && errno == EINTR);
+    ssize_t bytesRead = read(STDIN_FILENO, buffer, size);
+    while (bytesRead == -1 && errno == EINTR) bytesRead = read(STDIN_FILENO, buffer, size);
     return bytesRead;
 }
 
@@ -135,11 +135,8 @@ static int readKey(RawModeGuard& rawGuard) {
 #ifdef _WIN32
     firstByte = readRawByte();
     if (firstByte == 0 || firstByte == 224) {
-        switch (readRawByte()) {
-            case 72: return KEY_UP;    case 80: return KEY_DOWN;
-            case 75: return KEY_LEFT;  case 77: return KEY_RIGHT;
-            default: return 0;
-        }
+        firstByte = readRawByte();
+        return firstByte == 72 ? KEY_UP : firstByte == 80 ? KEY_DOWN : firstByte == 75 ? KEY_LEFT : firstByte == 77 ? KEY_RIGHT : 0;
     }
 #else
     if (rawGuard.pendingStart >= rawGuard.pendingEnd) {
@@ -168,17 +165,13 @@ static int readKey(RawModeGuard& rawGuard) {
     firstByte = static_cast<unsigned char>(rawGuard.pendingBuffer[rawGuard.pendingStart++]);
 #endif
 
-    int mappedKey = 0;
-    switch (static_cast<char>(firstByte)) {
-        case '\r': case '\n': mappedKey = KEY_ENTER; break;
-        case 27:   mappedKey = KEY_ESCAPE; break;
-        case 's':  case 'S': case '/': mappedKey = KEY_SEARCH; break;
-        case 'a':  case 'A': mappedKey = KEY_ADD; break;
-        case 'd':  case 'D': mappedKey = KEY_DELETE; break;
-        case 3:    case 4: throw Util::ExitSignal{};
-        default:   return 0;
-    }
-    rawGuard.clearPending();
+    if (firstByte == 3 || firstByte == 4) throw Util::ExitSignal{};
+    int mappedKey = (firstByte == '\r' || firstByte == '\n') ? KEY_ENTER
+                  : (firstByte == 27) ? KEY_ESCAPE
+                  : (firstByte == 's' || firstByte == 'S' || firstByte == '/') ? KEY_SEARCH
+                  : (firstByte == 'a' || firstByte == 'A') ? KEY_ADD
+                  : (firstByte == 'd' || firstByte == 'D') ? KEY_DELETE : 0;
+    if (mappedKey != 0) rawGuard.clearPending();
     return mappedKey;
 }
 
@@ -195,7 +188,8 @@ string Util::readLine(const string& prompt) {
         unsigned char character = static_cast<unsigned char>(raw[index]);
         if (character == '\t') raw[writeIndex++] = ' ';
         else if (character == 27 && index + 1 < raw.length() && (raw[index + 1] == '[' || raw[index + 1] == 'O'))
-            for (index += 2; index < raw.length() && raw[index] >= 0x20 && raw[index] <= 0x3F; ++index);
+            for (index += 2; index < raw.length() && raw[index] >= 0x20 && raw[index] <= 0x3F; ++index)
+                continue;
         else if (character >= 32 && character != 127) raw[writeIndex++] = static_cast<char>(character);
     }
     raw.resize(writeIndex);
@@ -218,7 +212,10 @@ static string formatHeader(const string& title, int width) {
 }
 
 void Util::showCard(const string& title, const string& body, int width) {
-    clearScreen(); width = (std::max)(width, utf8Length(title) + 4); cout << formatHeader(title, width) << body << string(width, '=') << "\n"; pause();
+    clearScreen();
+    width = (std::max)(width, utf8Length(title) + 4);
+    cout << formatHeader(title, width) << body << string(width, '=') << "\n";
+    pause();
 }
 
 void Util::printHeader(const string& title, int width, const string& body) {
@@ -244,7 +241,8 @@ string Util::formatNumber(double value, int decimals) {
 static int selectMenuItems(const string& title, const Util::MenuItem items[], int itemCount, int width, const string& headerText) {
     const Util::MenuItem* activeItems[16];
     int optionCount = 0;
-    for (int index = 0; index < itemCount && optionCount < 16; ++index) if (!items[index].label.empty()) activeItems[optionCount++] = &items[index];
+    for (int index = 0; index < itemCount && optionCount < 16; ++index)
+        if (!items[index].label.empty()) activeItems[optionCount++] = &items[index];
     if (optionCount == 0) return 0;
 
     RawModeGuard rawGuard;
@@ -294,13 +292,17 @@ int Util::selectMenu(const string& title, initializer_list<MenuItem> items, int 
 int Util::selectMenu(const string& title, initializer_list<string> options, int width, const string& headerText) {
     MenuItem items[16];
     int count = (std::min)(16, static_cast<int>(options.size()));
-    for (int index = 0; index < count; ++index) items[index] = { index + 1, options.begin()[index] };
+    for (int index = 0; index < count; ++index)
+        items[index] = { index + 1, options.begin()[index] };
     return selectMenuItems(title, items, count, width, headerText);
 }
 
 // --- Paginated Table ---
 
-struct SavedPageState { string title; int page = 0, selected = 0; string searchQuery = ""; };
+struct SavedPageState {
+    string title, searchQuery = "";
+    int page = 0, selected = 0;
+};
 
 static vector<SavedPageState> savedPageStates;
 
@@ -395,7 +397,7 @@ Util::PageChoice Util::paginate(const mysqlpp::StoreQueryResult& result, const P
 
     int displayColumns = (std::min)({ 16, static_cast<int>(result.num_fields()), config.columnCount != 0 ? (config.columnCount < 0 ? -config.columnCount : config.columnCount) : 16 }),
         pageSize = std::clamp(Settings::pageSize, 1, 100);
-    vector<int> matchedRows; matchedRows.reserve(result.size());
+    vector<int> matchedRows;
     rebuildMatches(result, displayColumns, state->searchQuery, *state, matchedRows);
 
     RawModeGuard rawGuard;
@@ -443,18 +445,24 @@ Util::PageChoice Util::paginate(const mysqlpp::StoreQueryResult& result, const P
             int key = readKey(rawGuard);
             if (!isReadOnly && (key == KEY_UP || key == KEY_DOWN) && rowsOnPage > 0) {
                 int nextGlobalIndex = (startIndex + state->selected + (key == KEY_DOWN ? 1 : matchCount - 1)) % matchCount;
-                state->page = nextGlobalIndex / pageSize; state->selected = nextGlobalIndex % pageSize; break;
+                state->page = nextGlobalIndex / pageSize;
+                state->selected = nextGlobalIndex % pageSize;
             } else if ((key == KEY_LEFT || key == KEY_RIGHT || (isReadOnly && (key == KEY_UP || key == KEY_DOWN))) && totalPages > 1) {
-                state->page = (state->page + ((key == KEY_RIGHT || key == KEY_DOWN) ? 1 : totalPages - 1)) % totalPages; state->selected = 0; break;
+                state->page = (state->page + ((key == KEY_RIGHT || key == KEY_DOWN) ? 1 : totalPages - 1)) % totalPages;
+                state->selected = 0;
             } else if (key == KEY_SEARCH && !result.empty()) {
-                rawGuard.restore(); rebuildMatches(result, displayColumns, readLine("\nSearch keyword (leave blank to clear): "), *state, matchedRows); rawGuard.enable(); break;
+                rawGuard.restore();
+                rebuildMatches(result, displayColumns, readLine("\nSearch keyword (leave blank to clear): "), *state, matchedRows);
+                rawGuard.enable();
             } else if (!isReadOnly && key == KEY_ADD && allowAdd) return finishPaginate(*state, { PAGE_ADD });
             else if ((key == KEY_ENTER && isReadOnly) || (key == KEY_ESCAPE && state->searchQuery.empty())) return finishPaginate(*state);
             else if (!isReadOnly && (key == KEY_ENTER || (key == KEY_DELETE && config.allowDelete)) && rowsOnPage > 0)
                 return finishPaginate(*state, { key == KEY_DELETE ? PAGE_DELETE : PAGE_SELECT, static_cast<int>(result[pageRows[state->selected]][0]), pageRows[state->selected] });
             else if (key == KEY_ESCAPE) {
-                rawGuard.clearPending(); rebuildMatches(result, displayColumns, "", *state, matchedRows); break;
-            }
+                rawGuard.clearPending();
+                rebuildMatches(result, displayColumns, "", *state, matchedRows);
+            } else continue;
+            break;
         }
     }
 }

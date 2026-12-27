@@ -8,27 +8,35 @@
 class Util {
 public:
     struct ExitSignal {};
-    struct MenuItem { int action; std::string label; };
+    struct MenuItem {
+        int action;
+        std::string label;
+    };
     enum PageAction { PAGE_CANCEL, PAGE_SELECT, PAGE_ADD, PAGE_DELETE };
 
     struct PageConfig {
-        std::string title, actionLabel; int columnCount = 0; std::string emptyMessage, addLabel = "";
+        std::string title, actionLabel;
+        int columnCount = 0;
+        std::string emptyMessage, addLabel = "";
         bool allowDelete = false;
     };
 
-    struct PageChoice { int action = PAGE_CANCEL, id = 0, rowIndex = -1; };
+    struct PageChoice {
+        int action = PAGE_CANCEL, id = 0, rowIndex = -1;
+    };
 
     template <typename ValueType>
     static bool parseNumber(const std::string& text, ValueType& outValue) {
         constexpr bool isFloat = (ValueType{1} / ValueType{2} != ValueType{0});
         bool hasDigit = false, hasDot = false;
         for (size_t index = (text[0] == '+' || text[0] == '-') ? 1 : 0; index < text.size(); ++index)
-            if (char character = text[index]; character >= '0' && character <= '9') hasDigit = true;
-            else if (isFloat && character == '.' && !hasDot) hasDot = true;
+            if (text[index] >= '0' && text[index] <= '9') hasDigit = true;
+            else if (isFloat && text[index] == '.' && !hasDot) hasDot = true;
             else return false;
         try {
             if (!hasDigit) return false;
-            if constexpr (isFloat) outValue = std::stod(text); else outValue = std::stoi(text);
+            if constexpr (isFloat) outValue = std::stod(text);
+            else outValue = std::stoi(text);
             return true;
         } catch (...) {
             return false;
@@ -47,8 +55,9 @@ public:
     static bool promptNumber(const std::string& prompt, ValueType& outValue, ValueType minValue, ValueType maxValue,
                              const std::string& rangeError) {
         std::string rawInput = readLine(prompt);
-        if (ValueType parsed{}; rawInput.empty()) return false;
-        else if (!parseNumber(rawInput, parsed)) showMessage("[ERROR] Invalid number. " + rangeError);
+        ValueType parsed{};
+        if (rawInput.empty()) return false;
+        if (!parseNumber(rawInput, parsed)) showMessage("[ERROR] Invalid number. " + rangeError);
         else if ((minValue == ValueType{0}) ? (rawInput[0] == '-' || parsed < ValueType{0}) : (parsed == ValueType{0})) return false;
         else if (parseBounded(rawInput, outValue, minValue, maxValue)) return true;
         else showMessage("[ERROR] " + rangeError);
@@ -114,10 +123,15 @@ public:
 };
 
 #ifdef DATABASE_H
-template <typename ResultType, typename Func, typename... Args>
+template <bool withTx = false, typename ResultType, typename Func, typename... Args>
 inline bool runQuery(ResultType& outResult, const std::string& errorContext, const Func& func, const Args&... args) {
     try {
-        if constexpr (std::is_convertible_v<const Func&, std::string>)
+        if constexpr (withTx) {
+            mysqlpp::Transaction transaction(Database::conn);
+            outResult = func(args...);
+            if constexpr (!std::is_arithmetic_v<ResultType>) transaction.commit();
+            else if (outResult > 0) transaction.commit();
+        } else if constexpr (std::is_convertible_v<const Func&, std::string>)
             outResult = Database::execute<!std::is_same_v<ResultType, mysqlpp::SimpleResult>>(func, args...);
         else outResult = func(args...);
         return true;
@@ -139,19 +153,20 @@ inline bool verifySession(char requiredRole = '\0') {
 template <typename Func, typename... Args>
 inline bool fetchResult(mysqlpp::StoreQueryResult& outResult, const std::string& emptyMessage, const Func& queryFunc, const Args&... args) {
     if (!runQuery(outResult, "Query failed", queryFunc, args...)) return false;
-    if (!outResult.empty()) return true;
-    Util::showMessage(emptyMessage); return false;
+    if (outResult.empty()) Util::showMessage(emptyMessage);
+    return !outResult.empty();
 }
 
 template <typename Func, typename... Args>
 inline Util::PageChoice paginate(bool& needsRefresh, mysqlpp::StoreQueryResult& outResult, const Util::PageConfig& config, const Func& queryFunc, const Args&... args) {
     if (needsRefresh && !runQuery(outResult, "Query failed", queryFunc, args...)) return {};
-    needsRefresh = false; return Util::paginate(outResult, config);
+    needsRefresh = false;
+    return Util::paginate(outResult, config);
 }
 
 template <typename Func, typename... Args>
 inline Util::PageChoice paginate(mysqlpp::StoreQueryResult& outResult, const Util::PageConfig& config, const Func& queryFunc, const Args&... args) {
-    bool needsRefresh = true; return paginate(needsRefresh, outResult, config, queryFunc, args...);
+    return runQuery(outResult, "Query failed", queryFunc, args...) ? Util::paginate(outResult, config) : Util::PageChoice{};
 }
 #endif
 
