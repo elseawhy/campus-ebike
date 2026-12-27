@@ -5,9 +5,8 @@ using namespace std;
 
 int main() {
     try {
-        Database db;
-        int initStatus = db.init();
-        if (initStatus > 0) UI::run(db);
+        int initStatus = Database::init();
+        if (initStatus > 0) UI::run();
         if (initStatus < 0) cerr << "Failed to initialize database. Exiting.\n";
         return initStatus < 0;
     } catch (const exception& exception) {

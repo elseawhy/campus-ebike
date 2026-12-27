@@ -6,12 +6,14 @@
 
 class Database {
 public:
-    mysqlpp::Connection conn;
+    inline static mysqlpp::Connection conn;
+    inline static int currentUserID = -1;
+    inline static char currentRole = '\0';
 
-    int init();
+    static int init();
 
     template <bool isStore = false, typename... Args>
-    auto execute(const std::string& sql, const Args&... args) {
+    static auto execute(const std::string& sql, const Args&... args) {
         mysqlpp::Query query = conn.query(sql);
         if constexpr (sizeof...(Args) > 0) {
             query.parse();
@@ -21,7 +23,7 @@ public:
         } else if constexpr (isStore) return query.store(); else return query.execute();
     }
     template <typename... Args>
-    mysqlpp::StoreQueryResult operator()(const std::string& sql, const Args&... args) {
+    static mysqlpp::StoreQueryResult query(const std::string& sql, const Args&... args) {
         return execute<true>(sql, args...);
     }
 };

@@ -71,7 +71,7 @@ int Database::init() {
         };
         for (const char* schema : tableSchemas) execute(string("CREATE TABLE IF NOT EXISTS ") + schema + " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
 
-        if (double activeDiscount = Query::getActiveDiscount(*this, -1.0); activeDiscount < 0.0)
+        if (double activeDiscount = Query::getActiveDiscount(-1.0); activeDiscount < 0.0)
             execute("INSERT INTO DISCOUNT_HISTORY (DiscountPercent, StartDate, EndDate) VALUES (%0, NOW(), NULL);", Settings::discount);
         else Settings::discount = activeDiscount;
 
@@ -96,7 +96,7 @@ int Database::init() {
               (SELECT rh.RateID FROM RATE_HISTORY rh WHERE rh.ModelID = b.ModelID AND rh.EndDate IS NULL ORDER BY rh.StartDate DESC, rh.RateID DESC LIMIT 1));)" }
         };
         for (const auto& migration : migrations)
-            if ((*this)("SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'RENTAL' AND COLUMN_NAME = %0q LIMIT 1;", migration.column).empty()) {
+            if (query("SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'RENTAL' AND COLUMN_NAME = %0q LIMIT 1;", migration.column).empty()) {
                 execute(string("ALTER TABLE RENTAL ADD COLUMN ") + migration.alterSql);
                 execute(migration.backfillSql);
             }
@@ -105,10 +105,10 @@ int Database::init() {
             cerr << "[ERROR] Could not save settings.ini to disk.\n";
             return -1;
         }
-        if ((*this)("SELECT 1 FROM USER LIMIT 1;").empty()) {
+        if (query("SELECT 1 FROM USER LIMIT 1;").empty()) {
             isFirstSetup = true;
             cout << "Empty user table detected. Creating initial Admin account...\n";
-            Query::createUser(*this, "System Administrator", "admin@utem.edu.my", "admin", "012-3456789", "admin123", 'A');
+            Query::createUser("System Administrator", "admin@utem.edu.my", "admin", "012-3456789", "admin123", 'A');
             cout << "[INFO] Default Admin created (Username: admin, Password: admin123, Role: A)\n";
         }
         if (isFirstSetup) {
