@@ -75,7 +75,7 @@ int Database::init() {
             execute("INSERT INTO DISCOUNT_HISTORY (DiscountPercent, StartDate, EndDate) VALUES (%0, NOW(), NULL);", Settings::discount);
         else Settings::discount = activeDiscount;
 
-        const struct { const char *column, *alterSql, *backfillSql; } migrations[] = {
+        const char* migrations[][3] = {
             { "IsStolen", "IsStolen TINYINT(1) NOT NULL DEFAULT 0;",
               R"(UPDATE RENTAL r JOIN BIKE b ON r.BikeID = b.BikeID
               LEFT JOIN RENTAL newer ON newer.BikeID = r.BikeID
@@ -96,9 +96,9 @@ int Database::init() {
               (SELECT rh.RateID FROM RATE_HISTORY rh WHERE rh.ModelID = b.ModelID AND rh.EndDate IS NULL ORDER BY rh.StartDate DESC, rh.RateID DESC LIMIT 1));)" }
         };
         for (const auto& migration : migrations)
-            if (query("SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'RENTAL' AND COLUMN_NAME = %0q LIMIT 1;", migration.column).empty()) {
-                execute(string("ALTER TABLE RENTAL ADD COLUMN ") + migration.alterSql);
-                execute(migration.backfillSql);
+            if (query("SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'RENTAL' AND COLUMN_NAME = %0q LIMIT 1;", migration[0]).empty()) {
+                execute(string("ALTER TABLE RENTAL ADD COLUMN ") + migration[1]);
+                execute(migration[2]);
             }
 
         if (isFirstSetup && !Settings::save()) {
