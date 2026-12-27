@@ -61,7 +61,7 @@ static string renderStackedSection(const string& headerLine, initializer_list<St
     return section;
 }
 
-static string buildReportBody(Database& db, int period) {
+static string buildReportBody(int period) {
     static const struct { const char *label, *cutoffSql, *trendSubtitle; int trendCount; const char *bucketPrefix, *bucketSuffix; } specs[] = {
         { "All-Time",     "",                                     "6-Month Financial Trend",  6, "",                            "))" },
         { "Today",        "CURDATE()",                            "Today (4-Hour Intervals)", 6, "LEAST(5, HOUR(",              ") DIV 4)" },
@@ -78,10 +78,10 @@ static string buildReportBody(Database& db, int period) {
     double grossRevenue = 0.0, trendRevenue[7] = {}, trendRepairCost[7] = {}, maxAmount = 0.0, rowStep = 10.0;
     long long completedTrips = 0, totalTripMinutes = 0;
 
-    mysqlpp::Transaction transaction(db.conn);
-    mysqlpp::StoreQueryResult fleetResult = Query::getBikeDashboardStats(db, 0);
+    mysqlpp::Transaction transaction(Database::conn);
+    mysqlpp::StoreQueryResult fleetResult = Query::getBikeDashboardStats();
     const mysqlpp::Row& fleet = fleetResult[0];
-    mysqlpp::StoreQueryResult modelResult = db(
+    mysqlpp::StoreQueryResult modelResult = Database::query(
         "SELECT ModelName, COUNT(*) AS Trips, SUM(BillableMinutes) AS TotalMinutes, SUM(" + string(Query::billedAmountSql) + R"() AS Revenue
         FROM (SELECT m.ModelID, m.ModelName, )" + rentalPricingCore + ") trips GROUP BY ModelID, ModelName ORDER BY Trips DESC, Revenue DESC;");
     for (const mysqlpp::Row& row : modelResult) {
@@ -90,7 +90,7 @@ static string buildReportBody(Database& db, int period) {
         grossRevenue += static_cast<double>(row["Revenue"]);
     }
 
-    mysqlpp::StoreQueryResult queryResult = db(
+    mysqlpp::StoreQueryResult queryResult = Database::query(
         "SELECT COALESCE(SUM(CASE WHEN " + repairFixedCondition + " THEN rep.RepairCost ELSE 0 END), 0.00) AS TotalCost, "
         "COUNT((" + repairFixedCondition + ") OR NULL) AS TotalCount, COUNT((rep.DateFixed IS NULL) OR NULL) AS OngoingCount, "
         "DATE_FORMAT(NOW(), '%Y-%m-%d %H:%i:%s') AS GeneratedAt FROM REPAIR rep"
@@ -123,7 +123,7 @@ static string buildReportBody(Database& db, int period) {
                         SELECT STR_TO_DATE(DATE_FORMAT(COALESCE(MAX(ActivityDate), CURDATE()), '%Y-%m-01'), '%Y-%m-%d') AS anchor FROM (
                         SELECT MAX(EndTime) AS ActivityDate FROM RENTAL WHERE EndTime IS NOT NULL AND IsStolen = 0
                         UNION ALL SELECT MAX(DateFixed) AS ActivityDate FROM REPAIR WHERE DateFixed IS NOT NULL) activity) bounds)";
-        queryResult = db(labelSql + ";");
+        queryResult = Database::query(labelSql + ";");
         for (int index = 0; index < spec.trendCount; ++index) trendLabels[index] = string(queryResult[0][index]);
         if (period == 0) bucketPrefix = "5 - PERIOD_DIFF(" + string(queryResult[0]["AnchorYearMonth"]) + ", EXTRACT(YEAR_MONTH FROM ";
     } else {
@@ -131,7 +131,7 @@ static string buildReportBody(Database& db, int period) {
         for (int index = 0; index < spec.trendCount; ++index) trendLabels[index] = (period == 1) ? hourLabels[index] : ("Wk " + to_string(index + 1));
     }
 
-    queryResult = db(
+    queryResult = Database::query(
         R"(SELECT BucketIndex, SUM(Rev) AS Revenue, SUM(Cost) AS RepairCost FROM (
         SELECT )" + bucketPrefix + "rt.EndTime" + spec.bucketSuffix + " AS BucketIndex, "
         + Query::billedAmountSql + R"( AS Rev, 0.00 AS Cost
@@ -197,8 +197,8 @@ static string buildReportBody(Database& db, int period) {
           { "Staff", static_cast<int>(fleet["StaffCount"]), COLOR_ORANGE, "█" }, { "Admin", static_cast<int>(fleet["AdminCount"]), COLOR_CYAN, "█" } });
 }
 
-void Report::viewDashboard(Database& db, int currentUserID) {
+void Report::viewDashboard() {
     string body;
-    for (int period = 1; period != 5 && Util::verifySession(db, currentUserID, 'A') && Util::runQuery(body, "Failed to generate report", buildReportBody, db, period); )
+    for (int period = 1; period != 5 && verifySession('A') && runQuery(body, "Failed to generate report", buildReportBody, period); )
         period = Util::selectMenu("System Analytics & Reports", { "All-Time", "Today", "7 Days", "30 Days", "Back" }, -86, body);
 }

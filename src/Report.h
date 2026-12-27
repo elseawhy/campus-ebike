@@ -5,7 +5,7 @@
 
 class Report {
 public:
-    static void viewDashboard(Database& db, int currentUserID);
+    static void viewDashboard();
 };
 
 #endif // REPORT_H
