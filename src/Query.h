@@ -71,15 +71,13 @@ public:
         return Database::query("SELECT COALESCE((SELECT DiscountPercent FROM DISCOUNT_HISTORY WHERE EndDate IS NULL ORDER BY StartDate DESC, DiscountID DESC LIMIT 1), %0);", defaultValue)[0][0];
     }
     static bool updatePricingHistory(int modelID, double newValue) {
-        mysqlpp::Transaction transaction(Database::conn);
         if (modelID > 0 && Database::query("SELECT ModelID FROM MODEL WHERE ModelID = %0 FOR UPDATE;", modelID).empty()) return false;
         if (modelID <= 0) Database::query("SELECT DiscountID FROM DISCOUNT_HISTORY WHERE EndDate IS NULL FOR UPDATE;");
-        std::string changeTime = std::string(Database::query("SELECT NOW();")[0][0]);
+        std::string changeTime(Database::query("SELECT NOW();")[0][0]);
         Database::execute(modelID > 0 ? "UPDATE RATE_HISTORY SET EndDate = %0q WHERE ModelID = %1 AND EndDate IS NULL;"
                                : "UPDATE DISCOUNT_HISTORY SET EndDate = %0q WHERE EndDate IS NULL;", changeTime, modelID);
         Database::execute(modelID > 0 ? "INSERT INTO RATE_HISTORY (ModelID, HourlyRate, StartDate, EndDate) VALUES (%2, %0, %1q, NULL);"
                                : "INSERT INTO DISCOUNT_HISTORY (DiscountPercent, StartDate, EndDate) VALUES (%0, %1q, NULL);", newValue, changeTime, modelID);
-        transaction.commit();
         return true;
     }
 
@@ -106,16 +104,13 @@ public:
                   bikeID > 0 ? bikeID : Database::currentUserID);
     }
     static bool finishRepair(int repairID, int bikeID) {
-        mysqlpp::Transaction transaction(Database::conn);
         if (repairID != 0 && Database::execute(repairID > 0
                 ? "UPDATE REPAIR SET DateFixed = NOW() WHERE RepairID = %0 AND BikeID = %1 AND DateFixed IS NULL AND RepairCost IS NOT NULL;"
                 : "DELETE FROM REPAIR WHERE RepairID = -(%0) AND BikeID = %1 AND DateFixed IS NULL;", repairID, bikeID).rows() == 0) return false;
-        if (Database::execute(repairID > 0 ? "UPDATE BIKE SET State = 'A' WHERE BikeID = %0 AND State IN ('R', 'D');"
+        return Database::execute(repairID > 0 ? "UPDATE BIKE SET State = 'A' WHERE BikeID = %0 AND State IN ('R', 'D');"
                 : (repairID < 0 ? "UPDATE BIKE SET State = 'D' WHERE BikeID = %0 AND State = 'R';"
                                 : "UPDATE BIKE SET State = 'D' WHERE BikeID = %0 AND State = 'R' AND NOT EXISTS (SELECT 1 FROM REPAIR WHERE BikeID = %0 AND DateFixed IS NULL);"),
-                bikeID).rows() == 0 && repairID >= 0) return false;
-        transaction.commit();
-        return true;
+                bikeID).rows() > 0 || repairID < 0;
     }
     static mysqlpp::StoreQueryResult getRentalDetails(int rentalID) {
         return Database::query(std::string(R"(SELECT r.RentalID, r.UserID AS RawUserID, u.Name AS RiderName, u.Username AS Rider, u.Role AS RiderRole,
