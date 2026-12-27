@@ -8,7 +8,10 @@ static constexpr const char *COLOR_RESET = "\033[0m", *COLOR_BOLD = "\033[1m", *
                             *COLOR_GREEN = "\033[92m", *COLOR_RED = "\033[91m", *COLOR_YELLOW = "\033[93m",
                             *COLOR_ORANGE = "\033[38;5;208m", *COLOR_CYAN = "\033[96m";
 
-struct StackedSegment { const char* label; int count; const char* color; const char* symbol; };
+struct StackedSegment {
+    const char *label, *color, *symbol;
+    int count;
+};
 
 static string colorText(const char* color, const string& text) {
     return string(color) + text + COLOR_RESET;
@@ -16,7 +19,8 @@ static string colorText(const char* color, const string& text) {
 
 static string repeatSymbol(const char* symbol, int count) {
     string output;
-    for (int index = 0; index < count; ++index) output += symbol;
+    for (int index = 0; index < count; ++index)
+        output += symbol;
     return output;
 }
 
@@ -30,7 +34,7 @@ static string renderStackedSection(const string& headerLine, initializer_list<St
     static constexpr int BAR_WIDTH = 74;
     const StackedSegment* segmentList = segments.begin();
     int segmentCount = static_cast<int>(segments.size()), totalCount = 0;
-    for (int index = 0; index < segmentCount; ++index) totalCount += segmentList[index].count;
+    for (const StackedSegment& segment : segments) totalCount += segment.count;
     string section = headerLine + "\n    [";
     if (totalCount <= 0) section += colorText(COLOR_DIM, repeatSymbol("░", BAR_WIDTH));
     else {
@@ -46,7 +50,8 @@ static string renderStackedSection(const string& headerLine, initializer_list<St
                     bestMetric = metric;
                 }
             if (chosen < 0) break;
-            widths[chosen] += delta; usedWidth += delta;
+            widths[chosen] += delta;
+            usedWidth += delta;
         }
         for (int index = 0; index < segmentCount; ++index)
             if (widths[index] > 0) section += colorText(segmentList[index].color, repeatSymbol(segmentList[index].symbol, widths[index]));
@@ -62,11 +67,15 @@ static string renderStackedSection(const string& headerLine, initializer_list<St
 }
 
 static string buildReportBody(int period) {
-    static const struct { const char *label, *cutoffSql, *trendSubtitle; int trendCount; const char *bucketPrefix, *bucketSuffix; } specs[] = {
-        { "All-Time",     "",                                     "6-Month Financial Trend",  6, "",                            "))" },
-        { "Today",        "CURDATE()",                            "Today (4-Hour Intervals)", 6, "LEAST(5, HOUR(",              ") DIV 4)" },
-        { "Past 7 Days",  "DATE_SUB(CURDATE(), INTERVAL 6 DAY)",  "Past 7 Days (Daily)",      7, "6 - DATEDIFF(CURDATE(), DATE(", "))" },
-        { "Past 30 Days", "DATE_SUB(CURDATE(), INTERVAL 29 DAY)", "Past 30 Days (Weekly)",    5, "4 - (DATEDIFF(CURDATE(), DATE(", ")) DIV 7)" }
+    struct PeriodSpec {
+        const char *label, *cutoffSql, *trendSubtitle, *bucketPrefix, *bucketSuffix;
+        int trendCount;
+    };
+    static const PeriodSpec specs[] = {
+        { "All-Time",     "",                                     "6-Month Financial Trend",  "",                              "))",            6 },
+        { "Today",        "CURDATE()",                            "Today (4-Hour Intervals)", "LEAST(5, HOUR(",                ") DIV 4)",      6 },
+        { "Past 7 Days",  "DATE_SUB(CURDATE(), INTERVAL 6 DAY)",  "Past 7 Days (Daily)",      "6 - DATEDIFF(CURDATE(), DATE(", "))",            7 },
+        { "Past 30 Days", "DATE_SUB(CURDATE(), INTERVAL 29 DAY)", "Past 30 Days (Weekly)",    "4 - (DATEDIFF(CURDATE(), DATE(", ")) DIV 7)",    5 }
     };
     const auto& spec = specs[--period];
 
@@ -78,7 +87,6 @@ static string buildReportBody(int period) {
     double grossRevenue = 0.0, trendRevenue[7] = {}, trendRepairCost[7] = {}, maxAmount = 0.0, rowStep = 10.0;
     long long completedTrips = 0, totalTripMinutes = 0;
 
-    mysqlpp::Transaction transaction(Database::conn);
     mysqlpp::StoreQueryResult fleetResult = Query::getBikeDashboardStats();
     const mysqlpp::Row& fleet = fleetResult[0];
     mysqlpp::StoreQueryResult modelResult = Database::query(
@@ -124,11 +132,13 @@ static string buildReportBody(int period) {
                         SELECT MAX(EndTime) AS ActivityDate FROM RENTAL WHERE EndTime IS NOT NULL AND IsStolen = 0
                         UNION ALL SELECT MAX(DateFixed) AS ActivityDate FROM REPAIR WHERE DateFixed IS NOT NULL) activity) bounds)";
         queryResult = Database::query(labelSql + ";");
-        for (int index = 0; index < spec.trendCount; ++index) trendLabels[index] = string(queryResult[0][index]);
+        for (int index = 0; index < spec.trendCount; ++index)
+            trendLabels[index] = string(queryResult[0][index]);
         if (period == 0) bucketPrefix = "5 - PERIOD_DIFF(" + string(queryResult[0]["AnchorYearMonth"]) + ", EXTRACT(YEAR_MONTH FROM ";
     } else {
         static const char* hourLabels[6] = { "00-04", "04-08", "08-12", "12-16", "16-20", "20-24" };
-        for (int index = 0; index < spec.trendCount; ++index) trendLabels[index] = (period == 1) ? hourLabels[index] : ("Wk " + to_string(index + 1));
+        for (int index = 0; index < spec.trendCount; ++index)
+            trendLabels[index] = (period == 1) ? hourLabels[index] : ("Wk " + to_string(index + 1));
     }
 
     queryResult = Database::query(
@@ -144,7 +154,6 @@ static string buildReportBody(int period) {
         if ((trendRevenue[bucket] = static_cast<double>(row["Revenue"])) > maxAmount) maxAmount = trendRevenue[bucket];
         if ((trendRepairCost[bucket] = static_cast<double>(row["RepairCost"])) > maxAmount) maxAmount = trendRepairCost[bucket];
     }
-    transaction.commit();
 
     if (maxAmount > 0.0) {
         rowStep = maxAmount / 6;
@@ -188,17 +197,17 @@ static string buildReportBody(int period) {
         "  " + colorText(COLOR_BOLD, "FLEET HEALTH") + " (" + to_string(totalBikes) + " active across " + string(fleet["TotalLocations"]) + " stations | Docks: "
         + colorText((dockUsagePercent >= 90) ? COLOR_RED : ((dockUsagePercent >= 70) ? COLOR_YELLOW : COLOR_GREEN),
                     to_string(dockedBikes) + "/" + to_string(totalCapacity) + " (" + to_string(dockUsagePercent) + "%)") + ")",
-        { { "Avail", static_cast<int>(fleet["AvailableCount"]), COLOR_GREEN, "█" }, { "In Use", static_cast<int>(fleet["InUseCount"]), COLOR_CYAN, "█" },
-          { "Low Bat", static_cast<int>(fleet["LowBatteryCount"]), COLOR_YELLOW, "█" }, { "Charge", static_cast<int>(fleet["ChargingCount"]), COLOR_ORANGE, "█" },
-          { "Damaged", static_cast<int>(fleet["DamagedCount"]), COLOR_RED, "█" }, { "Repair", static_cast<int>(fleet["RepairCount"]), COLOR_ORANGE, "▓" },
-          { "Stolen", static_cast<int>(fleet["StolenCount"]), COLOR_RED, "░" }, { "Disposed", static_cast<int>(fleet["DisposedCount"]), COLOR_DIM, "░" } }) + "\n"
+        { { "Avail", COLOR_GREEN, "█", static_cast<int>(fleet["AvailableCount"]) }, { "In Use", COLOR_CYAN, "█", static_cast<int>(fleet["InUseCount"]) },
+          { "Low Bat", COLOR_YELLOW, "█", static_cast<int>(fleet["LowBatteryCount"]) }, { "Charge", COLOR_ORANGE, "█", static_cast<int>(fleet["ChargingCount"]) },
+          { "Damaged", COLOR_RED, "█", static_cast<int>(fleet["DamagedCount"]) }, { "Repair", COLOR_ORANGE, "▓", static_cast<int>(fleet["RepairCount"]) },
+          { "Stolen", COLOR_RED, "░", static_cast<int>(fleet["StolenCount"]) }, { "Disposed", COLOR_DIM, "░", static_cast<int>(fleet["DisposedCount"]) } }) + "\n"
       + renderStackedSection("  " + colorText(COLOR_BOLD, "USER DEMOGRAPHICS") + " (" + string(fleet["ActiveUsers"]) + " active users)",
-        { { "Student", static_cast<int>(fleet["StudentCount"]), COLOR_GREEN, "█" }, { "Public", static_cast<int>(fleet["NonStudentCount"]), COLOR_YELLOW, "█" },
-          { "Staff", static_cast<int>(fleet["StaffCount"]), COLOR_ORANGE, "█" }, { "Admin", static_cast<int>(fleet["AdminCount"]), COLOR_CYAN, "█" } });
+        { { "Student", COLOR_GREEN, "█", static_cast<int>(fleet["StudentCount"]) }, { "Public", COLOR_YELLOW, "█", static_cast<int>(fleet["NonStudentCount"]) },
+          { "Staff", COLOR_ORANGE, "█", static_cast<int>(fleet["StaffCount"]) }, { "Admin", COLOR_CYAN, "█", static_cast<int>(fleet["AdminCount"]) } });
 }
 
 void Report::viewDashboard() {
     string body;
-    for (int period = 1; period != 5 && verifySession('A') && runQuery(body, "Failed to generate report", buildReportBody, period); )
+    for (int period = 1; period != 5 && verifySession('A') && runQuery<true>(body, "Failed to generate report", buildReportBody, period); )
         period = Util::selectMenu("System Analytics & Reports", { "All-Time", "Today", "7 Days", "30 Days", "Back" }, -86, body);
 }
