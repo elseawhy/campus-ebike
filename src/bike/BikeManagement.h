@@ -6,8 +6,7 @@
 class BikeManagement {
 public:
     static void menu(Database& db, int currentUserID, char currentRole);
-    static int selectLocation(Database& db, std::string& locationName, const std::string& header,
-                              bool requireFreeSlot = false, int* availableSlots = nullptr);
+    static int selectLocation(Database& db, std::string& locationName, const std::string& header, int* availableSlots = nullptr);
     static std::string getStateDisplayName(char state) {
         switch (state) {
             case 'A': return "Available";    case 'I': return "In Use";
