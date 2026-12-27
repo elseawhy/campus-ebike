@@ -5,7 +5,7 @@
 
 class UI {
 public:
-    static void run(Database& db);
+    static void run();
 };
 
 #endif
