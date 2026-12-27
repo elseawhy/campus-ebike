@@ -12,31 +12,29 @@ static mysqlpp::StoreQueryResult getBikeDetails(int bikeID) {
 }
 
 static int insertBikes(int modelID, int locationID, int quantity) {
-    mysqlpp::Transaction transaction(Database::conn);
     int firstID = Query::checkLocationCapacity(locationID, quantity);
     if (firstID < 0) return firstID;
 
     string row = "(" + to_string(modelID) + ", " + to_string(locationID) + ", 'A')";
     for (int offset = 0; offset < quantity; offset += 500) {
         string sql = "INSERT INTO BIKE (ModelID, LocationID, State) VALUES ";
-        for (int index = 0; index < 500 && offset + index < quantity; ++index) sql += (index > 0 ? ", " : "") + row;
-        if (int insertedID = static_cast<int>(Database::execute(sql + ";").insert_id()); offset == 0) firstID = insertedID;
+        for (int index = 0; index < 500 && offset + index < quantity; ++index)
+            sql += (index > 0 ? ", " : "") + row;
+        int insertedID = static_cast<int>(Database::execute(sql + ";").insert_id());
+        if (offset == 0) firstID = insertedID;
     }
-    transaction.commit();
     return firstID;
 }
 
 static int moveBikeToLocation(int bikeID, int locationID, char recoveredState) {
-    mysqlpp::Transaction transaction(Database::conn);
-    if (int slotStatus = Query::checkLocationCapacity(locationID); slotStatus < 0) return slotStatus;
-    if (((recoveredState != '\0')
+    int slotStatus = Query::checkLocationCapacity(locationID);
+    if (slotStatus < 0) return slotStatus;
+    return ((recoveredState != '\0')
             ? Database::execute("UPDATE BIKE SET State = %0q, LocationID = %1, DeletionReason = NULL, DeletionDate = NULL WHERE BikeID = %2 AND State = 'S';",
                          recoveredState, locationID, bikeID)
             : Database::execute(R"(UPDATE BIKE SET LocationID = %0 WHERE BikeID = %1 AND LocationID != %0 AND State NOT IN ('I', 'R', 'S', 'X')
                          AND NOT EXISTS (SELECT 1 FROM REPAIR WHERE BikeID = %1 AND DateFixed IS NULL);)",
-                         locationID, bikeID)).rows() == 0) return 0;
-    transaction.commit();
-    return 1;
+                         locationID, bikeID)).rows() > 0;
 }
 
 static string formatFleetCell(const string& label, int count, int width = 26) {
@@ -122,7 +120,7 @@ void BikeManagement::menu() {
                     if (!Util::promptNumber("Enter amount of bikes to add (1 - " + to_string(availableSlots) + ", or 0 to cancel): ",
                                             quantity, 1, availableSlots, "Quantity must be between 1 and " + to_string(availableSlots) + " slot(s).")) continue;
                     if (!verifySession(Database::currentRole)) return;
-                    if (!runQuery(firstID, "Failed to insert bikes", insertBikes, page.id, locationID, quantity)) continue;
+                    if (!runQuery<true>(firstID, "Failed to insert bikes", insertBikes, page.id, locationID, quantity)) continue;
                     if (firstID <= 0)
                         Util::showMessage(firstID == -2 ? "[ERROR] Selected location no longer exists." : ("[ERROR] Location no longer has enough free docking slots for " + to_string(quantity) + " bike(s)."));
                     else {
@@ -203,11 +201,12 @@ void BikeManagement::menu() {
                                         + "\nNew State   : " + getStateDisplayName(recoveredState) + " (" + recoveredState + ")\n",
                                         "Recover Bike #" + bikeIDText + " to " + locationName + " as " + getStateDisplayName(recoveredState) + "? (y/n): ") &&
                                     verifySession(Database::currentRole) &&
-                                    runQuery(stolenAction, "Recovery failed", moveBikeToLocation, page.id, stolenAction, recoveredState)) {
+                                    runQuery<true>(stolenAction, "Recovery failed", moveBikeToLocation, page.id, stolenAction, recoveredState)) {
                                     Util::showMessage(stolenAction > 0 ? ("[SUCCESS] Bike #" + bikeIDText + " recovered to " + locationName + " (" + getStateDisplayName(recoveredState) + ")!")
                                         : (stolenAction < 0 ? locationSlotError(stolenAction, "dock location") : ("[ERROR] Bike #" + bikeIDText + " is no longer marked as Stolen.")));
                                     if (stolenAction < 0) continue;
-                                    listNeedsRefresh = true; break;
+                                    listNeedsRefresh = true;
+                                    break;
                                 }
                             } else if (disposeBikePrompt(page.id)) {
                                 listNeedsRefresh = true;
@@ -239,7 +238,7 @@ void BikeManagement::menu() {
                                     + (repairID > 0 ? ("Ticket  : #" + to_string(repairID) + " (" + string(repairResult[0]["StaffName"]) + ")\n") : ""),
                                     "Cancel repair for Bike #" + bikeIDText + (currentState == 'R' ? " and return it to Damaged ('D')" : "") + "? (y/n): ") &&
                                 verifySession(Database::currentRole) &&
-                                runQuery(cancelled, "Failed to cancel repair", Query::finishRepair, -repairID, page.id)) {
+                                runQuery<true>(cancelled, "Failed to cancel repair", Query::finishRepair, -repairID, page.id)) {
                                 Util::showMessage(cancelled
                                     ? (currentState == 'R' ? ("[SUCCESS] Repair cancelled. Bike #" + bikeIDText + " is now Damaged ('D').") : ("[SUCCESS] Open repair ticket cancelled for Bike #" + bikeIDText + "."))
                                     : "[ERROR] Repair ticket or bike state changed externally.");
@@ -258,7 +257,7 @@ void BikeManagement::menu() {
                             if (action == static_cast<int>(row["LocationID"])) {
                                 Util::showMessage("[INFO] Bike #" + bikeIDText + " is already at " + locationName + ".");
                                 needsRefresh = true;
-                            } else if (runQuery(action, "Location update failed", moveBikeToLocation, page.id, action, '\0')) {
+                            } else if (runQuery<true>(action, "Location update failed", moveBikeToLocation, page.id, action, '\0')) {
                                 Util::showMessage(action > 0 ? ("[SUCCESS] Bike #" + bikeIDText + " relocated to " + locationName + "!")
                                     : (action < 0 ? locationSlotError(action) : ("[ERROR] Bike #" + bikeIDText + " cannot be relocated (state changed externally or open repair exists).")));
                                 needsRefresh = listNeedsRefresh = true;
