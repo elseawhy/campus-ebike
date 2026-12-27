@@ -49,19 +49,18 @@ static ssize_t readRetry(void* buffer, size_t size) {
 
 struct RawModeGuard {
     RawModeGuard() {
-        if (isatty(STDIN_FILENO) && tcgetattr(STDIN_FILENO, &originalTerm) == 0) {
-            hasSavedTerm = true;
-            enable();
-        }
+        if (isatty(STDIN_FILENO) && tcgetattr(STDIN_FILENO, &originalTerm) == 0) enable();
     }
     ~RawModeGuard() {
         restore();
     }
-    void enable() {
-        if (hasSavedTerm && !active) {
-            applyTerm(1, 0);
-            active = true;
-        }
+    void enable(cc_t minBytes = 1) {
+        termios mode = originalTerm;
+        mode.c_lflag &= ~(ICANON | ECHO | ISIG);
+        mode.c_cc[VMIN] = minBytes;
+        mode.c_cc[VTIME] = !minBytes;
+        tcsetattr(STDIN_FILENO, TCSANOW, &mode);
+        active = true;
     }
     void restore() {
         clearPending();
@@ -74,29 +73,20 @@ struct RawModeGuard {
         pendingStart = pendingEnd = 0;
     }
     bool readTimedByte(unsigned char& outByte) {
-        applyTerm(0, 1); ssize_t bytesRead = readRetry(&outByte, 1); applyTerm(1, 0);
+        if (pendingStart < pendingEnd) return (outByte = static_cast<unsigned char>(pendingBuffer[pendingStart++]), true);
+        enable(0);
+        ssize_t bytesRead = readRetry(&outByte, 1);
+        enable(1);
         return bytesRead == 1;
-    }
-    bool readPendingOrTimed(unsigned char& outByte) {
-        return (pendingStart < pendingEnd) ? (outByte = static_cast<unsigned char>(pendingBuffer[pendingStart++]), true) : readTimedByte(outByte);
-    }
-    void applyTerm(cc_t minBytes, cc_t timeout) {
-        termios mode = originalTerm;
-        mode.c_lflag &= ~(ICANON | ECHO | ISIG); mode.c_cc[VMIN] = minBytes; mode.c_cc[VTIME] = timeout;
-        tcsetattr(STDIN_FILENO, TCSANOW, &mode);
     }
 
     char pendingBuffer[16] = {};
     ssize_t pendingStart = 0, pendingEnd = 0;
-    bool active = false, hasSavedTerm = false;
+    bool active = false;
     termios originalTerm{};
 };
 
 #endif
-
-static char toLowerChar(char character) {
-    return (character >= 'A' && character <= 'Z') ? static_cast<char>(character + ('a' - 'A')) : character;
-}
 
 string Util::readPassword(const string& prompt) {
     cout << prompt << flush;
@@ -127,17 +117,15 @@ string Util::readPassword(const string& prompt) {
 #endif
         }
         if (character == '\n' || character == '\r' || (character == 4 && !password.empty())) break;
-        if (character == 127 || character == '\b') {
-            if (!password.empty()) {
-                password.pop_back();
-                cout << "\b \b" << flush;
-            }
-        } else if (character == 3 || (character == 4 && password.empty())) throw ExitSignal{};
+        if ((character == 127 || character == '\b') && !password.empty()) {
+            password.pop_back();
+            cout << "\b \b" << flush;
+        } else if (character == 3 || character == 4) throw ExitSignal{};
         else if (character >= 32 && character <= 126) {
             password.push_back(static_cast<char>(character));
             cout << '*' << flush;
         }
-    } else for (unsigned char character : readLine("", false)) if (character >= 32 && character <= 126) password.push_back(static_cast<char>(character));
+    } else for (unsigned char character : readLine()) if (character >= 32 && character <= 126) password.push_back(static_cast<char>(character));
     cout << "\n";
     return password;
 }
@@ -163,39 +151,38 @@ static int readKey(RawModeGuard& rawGuard) {
     if (rawGuard.pendingBuffer[rawGuard.pendingStart] == 27) {
         ++rawGuard.pendingStart;
         bool fromBuffer = (rawGuard.pendingStart < rawGuard.pendingEnd);
-        if (!rawGuard.readPendingOrTimed(firstByte)) {
-            rawGuard.clearPending();
-            return KEY_ESCAPE;
-        }
+        if (!rawGuard.readTimedByte(firstByte)) return KEY_ESCAPE;
         if (firstByte == '[' || firstByte == 'O') {
             int parameterBytes = 0;
-            while (rawGuard.readPendingOrTimed(firstByte) && firstByte >= 0x20 && firstByte <= 0x3F) ++parameterBytes;
+            while (rawGuard.readTimedByte(firstByte) && firstByte >= 0x20 && firstByte <= 0x3F) ++parameterBytes;
             static constexpr int arrowKeys[] = { KEY_UP, KEY_DOWN, KEY_RIGHT, KEY_LEFT };
             return (parameterBytes == 0 && firstByte >= 'A' && firstByte <= 'D') ? arrowKeys[firstByte - 'A'] : 0;
         }
-        if (fromBuffer) --rawGuard.pendingStart;
-        else {
+        if (!fromBuffer) {
             rawGuard.pendingBuffer[0] = static_cast<char>(firstByte);
-            rawGuard.pendingStart = 0;
-            rawGuard.pendingEnd = 1;
+            rawGuard.pendingStart = rawGuard.pendingEnd = 1;
         }
+        --rawGuard.pendingStart;
         return KEY_ESCAPE;
     }
     firstByte = static_cast<unsigned char>(rawGuard.pendingBuffer[rawGuard.pendingStart++]);
 #endif
 
     int mappedKey = 0;
-    switch (toLowerChar(static_cast<char>(firstByte))) {
-        case '\r': case '\n': mappedKey = KEY_ENTER; break;  case 27: mappedKey = KEY_ESCAPE; break;
-        case 's':  case '/':  mappedKey = KEY_SEARCH; break; case 'a': mappedKey = KEY_ADD; break;
-        case 'd':  mappedKey = KEY_DELETE; break;            case 3: case 4: throw Util::ExitSignal{};
+    switch (static_cast<char>(firstByte)) {
+        case '\r': case '\n': mappedKey = KEY_ENTER; break;
+        case 27:   mappedKey = KEY_ESCAPE; break;
+        case 's':  case 'S': case '/': mappedKey = KEY_SEARCH; break;
+        case 'a':  case 'A': mappedKey = KEY_ADD; break;
+        case 'd':  case 'D': mappedKey = KEY_DELETE; break;
+        case 3:    case 4: throw Util::ExitSignal{};
         default:   return 0;
     }
     rawGuard.clearPending();
     return mappedKey;
 }
 
-string Util::readLine(const string& prompt, bool shouldTrim) {
+string Util::readLine(const string& prompt) {
     if (!prompt.empty()) cout << prompt;
     string raw;
     if (!getline(cin, raw)) {
@@ -207,23 +194,16 @@ string Util::readLine(const string& prompt, bool shouldTrim) {
     for (size_t index = 0; index < raw.length(); ++index) {
         unsigned char character = static_cast<unsigned char>(raw[index]);
         if (character == '\t') raw[writeIndex++] = ' ';
-        else if (character == 27 && index + 1 < raw.length() && (raw[index + 1] == '[' || raw[index + 1] == 'O')) {
-            index += 2;
-            while (index < raw.length() && static_cast<unsigned char>(raw[index]) >= 0x20 &&
-                   static_cast<unsigned char>(raw[index]) <= 0x3F) ++index;
-        } else if (character >= 32 && character != 127) raw[writeIndex++] = static_cast<char>(character);
+        else if (character == 27 && index + 1 < raw.length() && (raw[index + 1] == '[' || raw[index + 1] == 'O'))
+            for (index += 2; index < raw.length() && raw[index] >= 0x20 && raw[index] <= 0x3F; ++index);
+        else if (character >= 32 && character != 127) raw[writeIndex++] = static_cast<char>(character);
     }
     raw.resize(writeIndex);
-    return shouldTrim ? trim(raw) : raw;
-}
-
-bool Util::confirm(const string& prompt) {
-    string response = readLine(prompt);
-    return !response.empty() && toLowerChar(response[0]) == 'y';
+    return prompt.empty() ? raw : trim(raw);
 }
 
 void Util::pause() {
-    readLine("Press Enter to continue...", false);
+    readLine("Press Enter to continue...");
     clearScreen();
 }
 void Util::showMessage(const string& message, bool isError) {
@@ -232,35 +212,17 @@ void Util::showMessage(const string& message, bool isError) {
     pause();
 }
 
-static int utf8DisplayLength(const char* text, size_t byteLength) {
-    int count = 0;
-    for (size_t index = 0; index < byteLength; ++index) if ((static_cast<unsigned char>(text[index]) & 0xC0) != 0x80) ++count;
-    return count;
-}
-
-int Util::utf8Length(const string& text) {
-    return utf8DisplayLength(text.data(), text.length());
-}
-
-static string formatHeader(const string& title, int width, char fillChar) {
-    int padding = (std::max)(0, width - Util::utf8Length(title) - 2);
-    return string(padding / 2, fillChar) + " " + title + " " + string(padding - padding / 2, fillChar) + "\n";
+static string formatHeader(const string& title, int width) {
+    int padding = (std::max)(0, (width < 0 ? -width : width) - Util::utf8Length(title) - 2);
+    return string(padding / 2, width < 0 ? '-' : '=') + " " + title + " " + string(padding - padding / 2, width < 0 ? '-' : '=') + "\n";
 }
 
 void Util::showCard(const string& title, const string& body, int width) {
-    clearScreen(); width = (std::max)(width, utf8Length(title) + 4); cout << formatHeader(title, width, '=') << body << string(width, '=') << "\n"; pause();
+    clearScreen(); width = (std::max)(width, utf8Length(title) + 4); cout << formatHeader(title, width) << body << string(width, '=') << "\n"; pause();
 }
 
-void Util::printHeader(const string& title, int width, char fillChar, const string& body, bool showDivider) {
-    cout << formatHeader(title, width, fillChar) << body << (showDivider ? string(width, '-') + "\n" : "");
-}
-
-string Util::truncateUtf8(const string& text, int maxChars) {
-    if (utf8Length(text) <= maxChars) return text;
-    int remaining = (maxChars <= 3) ? maxChars : (maxChars - 3);
-    for (size_t byteCut = 0; byteCut < text.length(); ++byteCut)
-        if ((static_cast<unsigned char>(text[byteCut]) & 0xC0) != 0x80 && remaining-- == 0) return text.substr(0, byteCut) + (maxChars <= 3 ? "" : "...");
-    return text;
+void Util::printHeader(const string& title, int width, const string& body) {
+    cout << formatHeader(title, width) << body << ((!body.empty() && body.rfind("WARNING:", 0) != 0 && body.find("\n\n") == string::npos) ? string(width < 0 ? -width : width, '-') + "\n" : "");
 }
 
 string Util::formatNumber(double value, int decimals) {
@@ -269,61 +231,44 @@ string Util::formatNumber(double value, int decimals) {
     static constexpr long long scales[] = { 1, 10, 100, 1000, 10000 };
     long long scale = scales[fixedDecimals], scaled = static_cast<long long>((value < 0.0 ? -value : value) * scale + 0.5);
     string text = ((value < 0.0 && scaled > 0) ? "-" : "") + to_string(scaled / scale);
-    if (fixedDecimals > 0) {
+    if (fixedDecimals > 0 && (decimals >= 0 || scaled % scale > 0)) {
         string fraction = to_string(scaled % scale);
         text += "." + string(static_cast<size_t>(fixedDecimals) - fraction.length(), '0') + fraction;
-        if (decimals < 0) {
-            while (text.back() == '0') text.pop_back();
-            if (text.back() == '.') text.pop_back();
-        }
+        if (decimals < 0) while (text.back() == '0') text.pop_back();
     }
     return text;
 }
 
-string Util::promptTextUpdate(const string& header, const string& currentLabel,
-                              const string& currentValue, const string& prompt,
-                              bool allowZeroCancel, int maxLength, char fillChar) {
-    if (!header.empty()) printHeader(header, 55, fillChar, currentValue.empty() ? "" : ("Current " + currentLabel + ": " + currentValue + "\n\n"));
-    string newValue = readLine(prompt);
-    if (newValue.empty() || (allowZeroCancel && newValue == "0") || newValue == currentValue) return "";
-    if (utf8Length(newValue) > maxLength) {
-        showMessage("[ERROR] " + currentLabel + " must be at most " + to_string(maxLength) + " characters.");
-        return "";
-    }
-    return newValue;
-}
-
 // --- Interactive Select Menu ---
 
-int Util::selectMenuItems(const string& title, const MenuItem items[], int itemCount,
-                          int width, const string& headerText, bool horizontal) {
-    const MenuItem* activeItems[16];
+static int selectMenuItems(const string& title, const Util::MenuItem items[], int itemCount, int width, const string& headerText) {
+    const Util::MenuItem* activeItems[16];
     int optionCount = 0;
     for (int index = 0; index < itemCount && optionCount < 16; ++index) if (!items[index].label.empty()) activeItems[optionCount++] = &items[index];
     if (optionCount == 0) return 0;
 
     RawModeGuard rawGuard;
+    bool horizontal = (width < 0);
     int selected = rawGuard.active ? 0 : -1;
-    if (!title.empty()) width = (std::max)(width, utf8Length(title) + 4);
+    width = (std::max)(horizontal ? -width : width, title.empty() ? 0 : Util::utf8Length(title) + 4);
     while (true) {
-        string frame = (title.empty() ? "" : formatHeader(title, width, '='))
-                     + (headerText.empty() ? "" : (headerText + string(width, title.empty() ? '=' : '-') + "\n"));
-        if (horizontal) {
-            string buttonRow;
-            for (int index = 0; index < optionCount; ++index) {
-                const string& label = activeItems[index]->label;
-                buttonRow += (index > 0 ? "    " : "") + ((selected < 0) ? (to_string(index + 1) + ". " + label)
-                                                                         : (index == selected ? "[> " + label + " <]" : " [ " + label + " ] "));
-            }
-            frame += string((std::max)(0, width - utf8Length(buttonRow)) / 2, ' ') + buttonRow + "\n";
-        } else
-            for (int index = 0; index < optionCount; ++index)
-                frame += string(selected < 0 ? "" : (index == selected ? "  > " : "    ")) + to_string(index + 1) + ". " + activeItems[index]->label + "\n";
-        frame += string(width, '=') + "\n" + (selected < 0 ? "" : (horizontal ? "[Left/Right] Navigate  [Enter] Select\n" : "[Arrows] Navigate  [Enter] Select\n"));
-        clearScreen(); cout << frame << flush;
+        string menuBody;
+        for (int index = 0; index < optionCount; ++index) {
+            const string& label = activeItems[index]->label;
+            if (horizontal)
+                menuBody += (index > 0 ? "    " : "") + ((selected < 0) ? (to_string(index + 1) + ". " + label)
+                                                                        : (index == selected ? "[> " + label + " <]" : " [ " + label + " ] "));
+            else menuBody += string(selected < 0 ? "" : (index == selected ? "  > " : "    ")) + to_string(index + 1) + ". " + label + "\n";
+        }
+        clearScreen();
+        cout << (title.empty() ? "" : formatHeader(title, width))
+             << (headerText.empty() ? "" : (headerText + string(width, title.empty() ? '=' : '-') + "\n"))
+             << (horizontal ? (string((std::max)(0, width - Util::utf8Length(menuBody)) / 2, ' ') + menuBody + "\n") : menuBody)
+             << string(width, '=') << "\n"
+             << (selected < 0 ? "" : (horizontal ? "[Left/Right] Navigate  [Enter] Select\n" : "[Arrows] Navigate  [Enter] Select\n")) << flush;
 
         if (selected < 0) {
-            if (int choice = -1; parseNumber(readLine("Enter your choice: "), choice) && choice >= 1 && choice <= optionCount) {
+            if (int choice = 0; Util::parseBounded(Util::readLine("Enter your choice: "), choice, 1, optionCount)) {
                 clearScreen();
                 return activeItems[choice - 1]->action;
             }
@@ -342,6 +287,17 @@ int Util::selectMenuItems(const string& title, const MenuItem items[], int itemC
     }
 }
 
+int Util::selectMenu(const string& title, initializer_list<MenuItem> items, int width, const string& headerText) {
+    return selectMenuItems(title, items.begin(), static_cast<int>(items.size()), width, headerText);
+}
+
+int Util::selectMenu(const string& title, initializer_list<string> options, int width, const string& headerText) {
+    MenuItem items[16];
+    int count = (std::min)(16, static_cast<int>(options.size()));
+    for (int index = 0; index < count; ++index) items[index] = { index + 1, options.begin()[index] };
+    return selectMenuItems(title, items, count, width, headerText);
+}
+
 // --- Paginated Table ---
 
 struct SavedPageState { string title; int page = 0, selected = 0; string searchQuery; };
@@ -349,79 +305,57 @@ struct SavedPageState { string title; int page = 0, selected = 0; string searchQ
 static vector<SavedPageState> savedPageStates;
 
 static string toLowerText(string text) {
-    for (char& character : text) character = toLowerChar(character);
+    for (char& character : text) if (character >= 'A' && character <= 'Z') character += 'a' - 'A';
     return text;
 }
 
-static bool matchLowerChar(char leftChar, char rightChar) {
-    return toLowerChar(leftChar) == rightChar;
-}
-
 static void rebuildMatches(const mysqlpp::StoreQueryResult& result, int displayColumns,
-                           const string& rawQuery, SavedPageState& state, vector<int>& matchedRows,
-                           bool resetCursor = false) {
-    state.searchQuery = Util::trim(rawQuery);
+                           const string& rawQuery, SavedPageState& state, vector<int>& matchedRows) {
+    if (&rawQuery != &state.searchQuery) {
+        state.searchQuery = Util::trim(rawQuery);
+        state.page = state.selected = 0;
+    }
     string lowerQuery = toLowerText(state.searchQuery);
     matchedRows.clear();
 
     for (int row = 0, totalRows = static_cast<int>(result.size()); row < totalRows; ++row) {
         bool matched = lowerQuery.empty();
-        for (int column = 0; !matched && column < displayColumns; ++column) {
-            const mysqlpp::String& cell = result[row][column];
-            if (cell.is_null() || cell.length() < lowerQuery.length()) continue;
-            const char *cellText = cell.c_str(), *cellEnd = cellText + cell.length();
-            matched = (std::search(cellText, cellEnd, lowerQuery.begin(), lowerQuery.end(), matchLowerChar) != cellEnd);
-        }
+        for (int column = 0; !matched && column < displayColumns; ++column)
+            if (const mysqlpp::String& cell = result[row][column]; !cell.is_null())
+                matched = (toLowerText(string(cell)).find(lowerQuery) != string::npos);
         if (matched) matchedRows.push_back(row);
     }
-    if (resetCursor) state.page = state.selected = 0;
 }
 
-static void appendPadded(string& target, const char* text, size_t textLength, int width) {
-    target.append(text, textLength);
-    if (int displayLength = utf8DisplayLength(text, textLength); displayLength < width) target.append(static_cast<size_t>(width - displayLength), ' ');
-}
-
-static string formatTableBody(const mysqlpp::StoreQueryResult& result, const int* rows,
-                              int rowCount, int displayColumns, int selected,
-                              int& minWidth, const string& emptyText = "") {
-    int columnWidths[16] = {0}, tableWidth = 2;
+string Util::formatTableBody(const mysqlpp::StoreQueryResult& result, int& minWidth, const int* rows,
+                             int rowCount, int displayColumns, int selected, const string& emptyText) {
+    bool isPreview = (rowCount < 0);
+    int totalRows = static_cast<int>(result.size()), columnWidths[16] = {0}, tableWidth = 2;
+    if (isPreview) rowCount = (std::min)(totalRows, std::clamp(Settings::pageSize, 1, 100));
+    displayColumns = (std::min)(displayColumns, static_cast<int>(result.num_fields()));
     for (int column = 0; column < displayColumns; ++column) {
-        columnWidths[column] = Util::utf8Length(result.field_name(column));
-        for (int index = 0; index < rowCount; ++index) {
-            const mysqlpp::String& cell = result[(rows != nullptr) ? rows[index] : index][column];
-            columnWidths[column] = (std::max)(columnWidths[column], cell.is_null() ? 1 : utf8DisplayLength(cell.c_str(), cell.length()));
-        }
+        columnWidths[column] = (std::max)(1, utf8Length(result.field_name(column)));
+        for (int index = 0; index < rowCount; ++index)
+            if (const mysqlpp::String& cell = result[(rows != nullptr) ? rows[index] : index][column]; !cell.is_null())
+                columnWidths[column] = (std::max)(columnWidths[column], utf8Length(string(cell)));
         tableWidth += columnWidths[column] + 2;
     }
-    if (rowCount == 0) tableWidth = (std::max)(tableWidth, Util::utf8Length(emptyText) + 4);
-    minWidth = (std::max)(minWidth, tableWidth);
+    minWidth = (std::max)({ minWidth, tableWidth, rowCount == 0 ? utf8Length(emptyText) + 4 : 0 });
 
     string body = "  ";
-    for (int column = 0; column < displayColumns; ++column) {
-        const string& fieldName = result.field_name(column);
-        appendPadded(body, fieldName.data(), fieldName.length(), columnWidths[column] + 2);
-    }
+    for (int column = 0; column < displayColumns; ++column)
+        body += pad(result.field_name(column), columnWidths[column] + 2);
     body += "\n" + string(static_cast<size_t>(minWidth), '-') + "\n";
 
     if (rowCount == 0) body += "  " + emptyText + "\n";
     else for (int index = 0; index < rowCount; ++index) {
         const mysqlpp::Row& row = result[(rows != nullptr) ? rows[index] : index];
         body += (index == selected) ? "> " : "  ";
-        for (int column = 0; column < displayColumns; ++column) {
-            const mysqlpp::String& cell = row[column];
-            appendPadded(body, cell.is_null() ? "-" : cell.c_str(), cell.is_null() ? 1 : cell.length(), columnWidths[column] + 2);
-        }
+        for (int column = 0; column < displayColumns; ++column)
+            body += pad(row[column].is_null() ? "-" : string(row[column]), columnWidths[column] + 2);
         body += "\n";
     }
-    return body;
-}
-
-string Util::formatTablePreview(const mysqlpp::StoreQueryResult& result, int displayColumns, int& minWidth) {
-    int totalRows = static_cast<int>(result.size()), shownRows = (std::min)(totalRows, std::clamp(Settings::pageSize, 1, 100));
-    string body = formatTableBody(result, nullptr, shownRows, std::clamp(displayColumns, 0, (std::min)(16, static_cast<int>(result.num_fields()))), -1, minWidth);
-    if (shownRows < totalRows) body += "  ... and " + to_string(totalRows - shownRows) + " more bike(s)\n";
-    return body;
+    return body + (isPreview && rowCount < totalRows ? ("  ... and " + to_string(totalRows - rowCount) + " more bike(s)\n") : "");
 }
 
 void Util::clearPageState(const string& title) {
@@ -433,10 +367,10 @@ void Util::clearPageState(const string& title) {
         }
 }
 
-static Util::PageChoice finishPaginate(SavedPageState& state, int action, int rowIndex = -1, int returnID = 0) {
-    if (action == Util::PAGE_CANCEL) Util::clearPageState(string(state.title));
+static Util::PageChoice finishPaginate(SavedPageState& state, Util::PageChoice choice = {}) {
+    if (choice.action == Util::PAGE_CANCEL) Util::clearPageState(state.title);
     clearScreen();
-    return { action, returnID, rowIndex };
+    return choice;
 }
 
 Util::PageChoice Util::paginate(const mysqlpp::StoreQueryResult& result, const PageConfig& config) {
@@ -448,85 +382,78 @@ Util::PageChoice Util::paginate(const mysqlpp::StoreQueryResult& result, const P
     }
 
     bool isReadOnly = config.actionLabel.empty();
-    SavedPageState localState = { config.title, 0, isReadOnly ? -1 : 0, "" }, *statePtr = &localState;
+    SavedPageState localState = { config.title, 0, 0, "" }, *state = &localState;
     if (!isReadOnly && !config.resetOnSelect) {
         for (SavedPageState& entry : savedPageStates)
             if (entry.title == config.title) {
-                statePtr = &entry;
+                state = &entry;
                 break;
             }
-        if (statePtr == &localState) {
-            savedPageStates.push_back(localState);
-            statePtr = &savedPageStates.back();
-        }
+        if (state == &localState) state = &savedPageStates.emplace_back(localState);
     }
-    SavedPageState& state = *statePtr;
-    if (result.empty()) state = { state.title, 0, 0, "" };
+    if (result.empty()) *state = localState;
 
     int displayColumns = (std::min)({ 16, static_cast<int>(result.num_fields()), config.columnCount > 0 ? config.columnCount : 16 }),
         pageSize = std::clamp(Settings::pageSize, 1, 100);
     vector<int> matchedRows; matchedRows.reserve(result.size());
-    rebuildMatches(result, displayColumns, state.searchQuery, state, matchedRows);
+    rebuildMatches(result, displayColumns, state->searchQuery, *state, matchedRows);
 
     RawModeGuard rawGuard;
     const char* separator = rawGuard.active ? "  " : " | ";
     while (true) {
         int matchCount = static_cast<int>(matchedRows.size()), totalPages = (std::max)(1, (matchCount + pageSize - 1) / pageSize);
-        state.page = std::clamp(state.page, 0, totalPages - 1);
-        int startIndex = state.page * pageSize, rowsOnPage = std::clamp(matchCount - startIndex, 0, pageSize);
+        state->page = std::clamp(state->page, 0, totalPages - 1);
+        int startIndex = state->page * pageSize, rowsOnPage = std::clamp(matchCount - startIndex, 0, pageSize);
         const int* pageRows = (rowsOnPage > 0) ? (matchedRows.data() + startIndex) : nullptr;
-        state.selected = (!rawGuard.active || isReadOnly) ? -1 : (rowsOnPage == 0 ? 0 : std::clamp(state.selected, 0, rowsOnPage - 1));
+        state->selected = (!rawGuard.active || isReadOnly) ? -1 : (rowsOnPage == 0 ? 0 : std::clamp(state->selected, 0, rowsOnPage - 1));
         string footer = (!rawGuard.active ? (totalPages > 1 ? "[1] Prev | [2] Next | " : "") : (isReadOnly ? (totalPages > 1 ? "[Arrows] Page  " : "") : (rowsOnPage > 0 ? "[Arrows] Navigate  " : "")))
                       + (!result.empty() ? (string("[S] Search") + separator) : "")
-                      + (isReadOnly ? (!rawGuard.active ? "[0/Enter] Back" : (state.searchQuery.empty() ? "[Enter/Esc] Back" : "[Enter] Back  [Esc] Clear Search"))
+                      + (isReadOnly ? (!rawGuard.active ? "[0/Enter] Back" : (state->searchQuery.empty() ? "[Enter/Esc] Back" : "[Enter] Back  [Esc] Clear Search"))
                                     : ((config.allowAdd ? ("[A] " + config.addLabel + separator) : "")
                                        + (rowsOnPage > 0 ? (string(rawGuard.active ? "[Enter] " : "[E] ") + config.actionLabel + separator) : "")
                                        + (config.allowDelete && rowsOnPage > 0 ? (string("[D] Delete") + separator) : "")
-                                       + (!rawGuard.active ? "[0] Cancel" : (string("[Esc] ") + (state.searchQuery.empty() ? "Cancel" : "Clear Search")))));
+                                       + (!rawGuard.active ? "[0] Cancel" : (string("[Esc] ") + (state->searchQuery.empty() ? "Cancel" : "Clear Search")))));
 
-        string headerTitle = (totalPages > 1) ? (config.title + " (Page " + to_string(state.page + 1) + "/" + to_string(totalPages) + ")") : config.title;
-        string filterBanner = state.searchQuery.empty() ? "" : ("  Search: \"" + state.searchQuery + "\" (" + to_string(matchCount) + " match(es))");
+        string headerTitle = (totalPages > 1) ? (config.title + " (Page " + to_string(state->page + 1) + "/" + to_string(totalPages) + ")") : config.title;
+        string filterBanner = state->searchQuery.empty() ? "" : ("  Search: \"" + state->searchQuery + "\" (" + to_string(matchCount) + " match(es))");
         int totalWidth = (std::max)({ rawGuard.active ? 60 : 74, static_cast<int>(footer.length()), utf8Length(headerTitle) + 4,
                                       filterBanner.empty() ? 0 : utf8Length(filterBanner) + 2 });
-        string tableBody = formatTableBody(result, pageRows, rowsOnPage, displayColumns, state.selected, totalWidth,
-            !state.searchQuery.empty() ? ("No matching records found for \"" + state.searchQuery + "\".") : (!config.emptyMessage.empty() ? config.emptyMessage : "No records found."));
+        string tableBody = formatTableBody(result, totalWidth, pageRows, rowsOnPage, displayColumns, state->selected,
+            !state->searchQuery.empty() ? ("No matching records found for \"" + state->searchQuery + "\".") : (!config.emptyMessage.empty() ? config.emptyMessage : "No records found."));
         clearScreen();
-        cout << formatHeader(headerTitle, totalWidth, '=') << (filterBanner.empty() ? "" : (filterBanner + "\n" + string(totalWidth, '-') + "\n"))
+        cout << formatHeader(headerTitle, totalWidth) << (filterBanner.empty() ? "" : (filterBanner + "\n" + string(totalWidth, '-') + "\n"))
              << tableBody << string(totalWidth, rawGuard.active ? '=' : '-') << "\n" << footer << "\n" << (rawGuard.active ? "" : (string(totalWidth, '=') + "\n")) << flush;
 
         if (!rawGuard.active) {
             string command = toLowerText(readLine("Enter your choice: "));
-            if (command == "1" && state.page > 0) state.page--;
-            else if (command == "2" && state.page + 1 < totalPages) state.page++;
-            else if (command == "s" && !result.empty()) rebuildMatches(result, displayColumns, readLine("Enter search keyword (leave blank to clear): "), state, matchedRows, true);
-            else if (command == "0" || (isReadOnly && command.empty())) return finishPaginate(state, PAGE_CANCEL);
-            else if (!isReadOnly && command == "a" && config.allowAdd) return finishPaginate(state, PAGE_ADD);
+            if (command == "1" && state->page > 0) state->page--;
+            else if (command == "2" && state->page + 1 < totalPages) state->page++;
+            else if (command == "s" && !result.empty()) rebuildMatches(result, displayColumns, readLine("Enter search keyword (leave blank to clear): "), *state, matchedRows);
+            else if (command == "0" || (isReadOnly && command.empty())) return finishPaginate(*state);
+            else if (!isReadOnly && command == "a" && config.allowAdd) return finishPaginate(*state, { PAGE_ADD });
             else if (!isReadOnly && (command == "e" || (command == "d" && config.allowDelete)) && rowsOnPage > 0) {
                 int action = (command == "d") ? PAGE_DELETE : PAGE_SELECT, targetID = 0;
                 if ((command = readLine("Enter ID (or 0 to cancel): ")).empty() || command == "0") continue;
-                if (!parseNumber(command, targetID) || targetID <= 0) {
-                    showMessage("[ERROR] Invalid ID.");
-                    continue;
-                }
-                for (int index = 0; index < matchCount; ++index)
-                    if (static_cast<int>(result[matchedRows[index]][0]) == targetID) return finishPaginate(state, action, matchedRows[index], targetID);
-                showMessage("[ERROR] ID #" + to_string(targetID) + " does not exist in the current list.");
+                if (parseNumber(command, targetID) && targetID > 0)
+                    for (int rowIndex : matchedRows)
+                        if (static_cast<int>(result[rowIndex][0]) == targetID) return finishPaginate(*state, { action, targetID, rowIndex });
+                showMessage(targetID > 0 ? ("[ERROR] ID #" + to_string(targetID) + " does not exist in the current list.") : "[ERROR] Invalid ID.");
             }
         } else while (true) {
             int key = readKey(rawGuard);
             if (!isReadOnly && (key == KEY_UP || key == KEY_DOWN) && rowsOnPage > 0) {
-                int nextGlobalIndex = (startIndex + state.selected + (key == KEY_DOWN ? 1 : matchCount - 1)) % matchCount;
-                state.page = nextGlobalIndex / pageSize; state.selected = nextGlobalIndex % pageSize; break;
+                int nextGlobalIndex = (startIndex + state->selected + (key == KEY_DOWN ? 1 : matchCount - 1)) % matchCount;
+                state->page = nextGlobalIndex / pageSize; state->selected = nextGlobalIndex % pageSize; break;
             } else if ((key == KEY_LEFT || key == KEY_RIGHT || (isReadOnly && (key == KEY_UP || key == KEY_DOWN))) && totalPages > 1) {
-                state.page = (state.page + ((key == KEY_RIGHT || key == KEY_DOWN) ? 1 : totalPages - 1)) % totalPages; state.selected = isReadOnly ? -1 : 0; break;
+                state->page = (state->page + ((key == KEY_RIGHT || key == KEY_DOWN) ? 1 : totalPages - 1)) % totalPages; state->selected = 0; break;
             } else if (key == KEY_SEARCH && !result.empty()) {
-                rawGuard.restore(); rebuildMatches(result, displayColumns, readLine("\nSearch keyword (leave blank to clear): "), state, matchedRows, true); rawGuard.enable(); break;
-            } else if (!isReadOnly && key == KEY_ADD && config.allowAdd) return finishPaginate(state, PAGE_ADD);
-            else if ((key == KEY_ENTER && isReadOnly) || (key == KEY_ESCAPE && state.searchQuery.empty())) return finishPaginate(state, PAGE_CANCEL);
+                rawGuard.restore(); rebuildMatches(result, displayColumns, readLine("\nSearch keyword (leave blank to clear): "), *state, matchedRows); rawGuard.enable(); break;
+            } else if (!isReadOnly && key == KEY_ADD && config.allowAdd) return finishPaginate(*state, { PAGE_ADD });
+            else if ((key == KEY_ENTER && isReadOnly) || (key == KEY_ESCAPE && state->searchQuery.empty())) return finishPaginate(*state);
             else if (!isReadOnly && (key == KEY_ENTER || (key == KEY_DELETE && config.allowDelete)) && rowsOnPage > 0)
-                return finishPaginate(state, key == KEY_DELETE ? PAGE_DELETE : PAGE_SELECT, pageRows[state.selected], static_cast<int>(result[pageRows[state.selected]][0]));
+                return finishPaginate(*state, { key == KEY_DELETE ? PAGE_DELETE : PAGE_SELECT, static_cast<int>(result[pageRows[state->selected]][0]), pageRows[state->selected] });
             else if (key == KEY_ESCAPE) {
-                rawGuard.clearPending(); rebuildMatches(result, displayColumns, "", state, matchedRows, true); break;
+                rawGuard.clearPending(); rebuildMatches(result, displayColumns, "", *state, matchedRows); break;
             }
         }
     }
