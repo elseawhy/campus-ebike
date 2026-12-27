@@ -7,8 +7,8 @@ class RentalManagement {
 public:
     struct RentalCost { int billableMinutes; double standardFee, discount, totalPayable; };
 
-    static void handleRental(Database& db, int currentUserID, char currentRole);
-    static void viewRentals(Database& db, int currentUserID, char manageRole = '\0');
+    static void handleRental();
+    static void viewRentals(bool manageAll = false);
     static RentalCost calculateCost(long long elapsedSeconds, double hourlyRate, double discountPercent) {
         long long billableMinutes = (elapsedSeconds > 0) ? ((elapsedSeconds + 59) / 60) : 1,
                   rateCents = static_cast<long long>(hourlyRate * 100.0 + 0.5),
