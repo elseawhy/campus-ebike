@@ -25,21 +25,16 @@ public:
         return Database::execute(column[0] == 'M' ? "UPDATE MODEL SET ModelName = %0q WHERE ModelID = %1;" : (column[0] == 'L' ? "UPDATE LOCATION SET LocationName = %0q WHERE LocationID = %1;" : (column[0] == 'R' ? "UPDATE REPAIR SET RepairCost = %0q WHERE RepairID = %1 AND DateFixed IS NULL;" : (std::string("UPDATE USER SET ") + column + " = %0q WHERE UserID = %1 AND DeletionDate IS NULL;"))), value, id).rows() > 0;
     }
     static int checkLocationCapacity(int locationID, int slotsOrCapacity = 1) {
-        mysqlpp::StoreQueryResult result = Database::query("SELECT Capacity FROM LOCATION WHERE LocationID = %0 FOR UPDATE;", locationID);
-        if (result.empty()) return -2;
-        int parked = Database::query("SELECT COUNT(*) FROM BIKE WHERE LocationID = %0 AND State NOT IN ('I', 'S', 'X') FOR UPDATE;", locationID)[0][0];
-        return ((slotsOrCapacity < 0 ? -slotsOrCapacity : static_cast<int>(result[0]["Capacity"]) - slotsOrCapacity) >= parked) ? 1 : -1;
+        if (mysqlpp::StoreQueryResult result = Database::query("SELECT Capacity FROM LOCATION WHERE LocationID = %0 FOR UPDATE;", locationID); result.empty()) return -2;
+        else return ((slotsOrCapacity < 0 ? -slotsOrCapacity : static_cast<int>(result[0]["Capacity"]) - slotsOrCapacity) >= static_cast<int>(Database::query("SELECT COUNT(*) FROM BIKE WHERE LocationID = %0 AND State NOT IN ('I', 'S', 'X') FOR UPDATE;", locationID)[0][0])) ? 1 : -1;
     }
 
     // User queries
     static bool canModifyPrivilegedRole(int userID, char targetRole = '\0') {
-        mysqlpp::StoreQueryResult userRow = Database::query("SELECT Role FROM USER WHERE UserID = %0 AND DeletionDate IS NULL FOR UPDATE;", userID < 0 ? -userID : userID);
-        if (userRow.empty()) return false;
-        char currentRole = userRow[0]["Role"].at(0);
-        return !(targetRole != '\0' && currentRole == 'S')
-            && (userID > 0 || (currentRole != 'E' && currentRole != 'A'))
-            && !(currentRole == 'A' && targetRole != 'A' &&
-                 Database::query("SELECT UserID FROM USER WHERE Role = 'A' AND DeletionDate IS NULL AND UserID != %0 LIMIT 1 FOR UPDATE;", userID).empty());
+        if (mysqlpp::StoreQueryResult userRow = Database::query("SELECT Role FROM USER WHERE UserID = %0 AND DeletionDate IS NULL FOR UPDATE;", userID < 0 ? -userID : userID); userRow.empty()) return false;
+        else if (char currentRole = userRow[0]["Role"].at(0); (targetRole != '\0' && currentRole == 'S') || (userID <= 0 && (currentRole == 'E' || currentRole == 'A'))) return false;
+        else return !(currentRole == 'A' && targetRole != 'A' &&
+                      Database::query("SELECT UserID FROM USER WHERE Role = 'A' AND DeletionDate IS NULL AND UserID != %0 LIMIT 1 FOR UPDATE;", userID).empty());
     }
     static bool deactivateUserInTx(int userID, const std::string& reason) {
         return canModifyPrivilegedRole(userID) &&
