@@ -239,6 +239,31 @@ string Util::formatNumber(double value, int decimals) {
 
 // --- Interactive Select Menu ---
 
+struct SavedMenuState {
+    string title;
+    int lastAction = 0;
+};
+
+static vector<SavedMenuState> savedMenuStates;
+
+static void saveMenuState(const string& title, int action) {
+    for (SavedMenuState& entry : savedMenuStates)
+        if (entry.title == title) {
+            entry.lastAction = action;
+            return;
+        }
+    savedMenuStates.push_back({ title, action });
+}
+
+static void clearMenuState(const string& title = "") {
+    if (title.empty()) savedMenuStates.clear();
+    else for (auto entry = savedMenuStates.begin(); entry != savedMenuStates.end(); ++entry)
+        if (entry->title == title) {
+            savedMenuStates.erase(entry);
+            return;
+        }
+}
+
 static int selectMenuItems(const string& title, const Util::MenuItem items[], int itemCount, int width, const string& headerText, const string& escapeLabel) {
     const Util::MenuItem* activeItems[16];
     int optionCount = 0;
@@ -249,6 +274,16 @@ static int selectMenuItems(const string& title, const Util::MenuItem items[], in
     RawModeGuard rawGuard;
     bool horizontal = (width < 0);
     int selected = rawGuard.active ? 0 : -1, maxQuickKey = (std::min)(optionCount, 9);
+    if (selected >= 0 && !title.empty())
+        for (const SavedMenuState& entry : savedMenuStates)
+            if (entry.title == title) {
+                for (int index = 0; index < optionCount; ++index)
+                    if (activeItems[index]->action == entry.lastAction) {
+                        selected = index;
+                        break;
+                    }
+                break;
+            }
     string footer = (selected < 0) ? ""
                   : ((optionCount > 1 ? (string(horizontal ? "[Left/Right]" : "[Arrows]") + " Navigate  ") : "")
                      + "[1" + (maxQuickKey > 1 ? ("-" + to_string(maxQuickKey)) : "") + "/Enter] Select"
@@ -284,10 +319,16 @@ static int selectMenuItems(const string& title, const Util::MenuItem items[], in
                 break;
             }
             if (key == KEY_ENTER || (key >= '1' && key <= '9' && (key - '1') < optionCount)) {
+                int chosenAction = activeItems[key == KEY_ENTER ? selected : (key - '1')]->action;
+                if (!title.empty()) saveMenuState(title, chosenAction);
                 clearScreen();
-                return activeItems[key == KEY_ENTER ? selected : (key - '1')]->action;
+                return chosenAction;
             }
             if (key == KEY_ESCAPE && !escapeLabel.empty()) {
+                if (!title.empty()) {
+                    if (escapeLabel == "Logout") saveMenuState(title, activeItems[selected]->action);
+                    else clearMenuState(title);
+                }
                 clearScreen();
                 return 0;
             }
@@ -371,8 +412,10 @@ string Util::formatTableBody(const mysqlpp::StoreQueryResult& result, int& minWi
 }
 
 void Util::clearPageState(const string& title) {
-    if (title.empty()) savedPageStates.clear();
-    else for (auto entry = savedPageStates.begin(); entry != savedPageStates.end(); ++entry)
+    if (title.empty()) {
+        savedPageStates.clear();
+        savedMenuStates.clear();
+    } else for (auto entry = savedPageStates.begin(); entry != savedPageStates.end(); ++entry)
         if (entry->title == title) {
             savedPageStates.erase(entry);
             return;
