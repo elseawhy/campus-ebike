@@ -189,8 +189,7 @@ string Util::readLine(const string& prompt) {
         unsigned char character = static_cast<unsigned char>(raw[index]);
         if (character == '\t') raw[writeIndex++] = ' ';
         else if (character == 27 && index + 1 < raw.length() && (raw[index + 1] == '[' || raw[index + 1] == 'O'))
-            for (index += 2; index < raw.length() && raw[index] >= 0x20 && raw[index] <= 0x3F; ++index)
-                continue;
+            for (index += 2; index < raw.length() && raw[index] >= 0x20 && raw[index] <= 0x3F; ++index) continue;
         else if (character >= 32 && character != 127) raw[writeIndex++] = static_cast<char>(character);
     }
     raw.resize(writeIndex);
@@ -237,32 +236,22 @@ string Util::formatNumber(double value, int decimals) {
     return text;
 }
 
-// --- Interactive Select Menu ---
+// --- Saved UI State ---
 
-struct SavedMenuState {
-    string title;
-    int lastAction = 0;
+struct SavedPageState {
+    string title, searchQuery = "";
+    int page = 0, selected = 0;
 };
 
-static vector<SavedMenuState> savedMenuStates;
+static vector<SavedPageState> savedPageStates;
 
-static void saveMenuState(const string& title, int action) {
-    for (SavedMenuState& entry : savedMenuStates)
-        if (entry.title == title) {
-            entry.lastAction = action;
-            return;
-        }
-    savedMenuStates.push_back({ title, action });
+static SavedPageState& findSavedState(const string& title) {
+    for (SavedPageState& entry : savedPageStates)
+        if (entry.title == title) return entry;
+    return savedPageStates.emplace_back(SavedPageState{ title });
 }
 
-static void clearMenuState(const string& title = "") {
-    if (title.empty()) savedMenuStates.clear();
-    else for (auto entry = savedMenuStates.begin(); entry != savedMenuStates.end(); ++entry)
-        if (entry->title == title) {
-            savedMenuStates.erase(entry);
-            return;
-        }
-}
+// --- Interactive Select Menu ---
 
 static int selectMenuItems(const string& title, const Util::MenuItem items[], int itemCount, int width, const string& headerText) {
     const Util::MenuItem* activeItems[16];
@@ -275,15 +264,8 @@ static int selectMenuItems(const string& title, const Util::MenuItem items[], in
     bool horizontal = (width < 0);
     int selected = rawGuard.active ? 0 : -1, maxQuickKey = (std::min)(optionCount, 9);
     if (selected >= 0 && !title.empty())
-        for (const SavedMenuState& entry : savedMenuStates)
-            if (entry.title == title) {
-                for (int index = 0; index < optionCount; ++index)
-                    if (activeItems[index]->action == entry.lastAction) {
-                        selected = index;
-                        break;
-                    }
-                break;
-            }
+        for (int index = 0, lastAction = findSavedState("\n" + title).selected; index < optionCount; ++index)
+            if (activeItems[index]->action == lastAction) selected = index;
     string escapeLabel = title.empty() ? "Exit" : ((title[0] == 'C' && title[1] == 'a') ? "Logout" : ((title[0] == 'A' || title[0] == 'U' || title[0] == 'C' || title.rfind("Select ", 0) == 0) ? "Cancel" : "Back")),
            footer = (selected < 0) ? "" : ((optionCount > 1 ? (string(horizontal ? "[Left/Right]" : "[Arrows]") + " Navigate  ") : "")
                     + "[1" + (maxQuickKey > 1 ? ("-" + to_string(maxQuickKey)) : "") + "/Enter] Select  [Esc] " + escapeLabel + "\n");
@@ -305,29 +287,22 @@ static int selectMenuItems(const string& title, const Util::MenuItem items[], in
              << string(width, '=') << "\n" << footer << flush;
 
         if (selected < 0) {
-            string prompt = "Enter your choice (or 0 to " + escapeLabel + "): ";
-            if (int choice = 0; Util::parseBounded(Util::readLine(prompt), choice, 0, optionCount)) {
+            if (int choice = 0; Util::parseBounded(Util::readLine("Enter your choice (or 0 to " + escapeLabel + "): "), choice, 0, optionCount)) {
                 clearScreen();
                 return choice == 0 ? 0 : activeItems[choice - 1]->action;
             }
         } else while (true) {
-            int key = readKey(rawGuard);
-            bool isNext = (key == KEY_DOWN || (horizontal && key == KEY_RIGHT));
-            if (optionCount > 1 && (isNext || key == KEY_UP || (horizontal && key == KEY_LEFT))) {
-                selected = (selected + (isNext ? 1 : optionCount - 1)) % optionCount;
+            if (int key = readKey(rawGuard); optionCount > 1 && (key == KEY_DOWN || key == KEY_UP || (horizontal && (key == KEY_RIGHT || key == KEY_LEFT)))) {
+                selected = (selected + ((key == KEY_DOWN || (horizontal && key == KEY_RIGHT)) ? 1 : optionCount - 1)) % optionCount;
                 break;
-            }
-            if (key == KEY_ENTER || (key >= '1' && key <= '9' && (key - '1') < optionCount)) {
+            } else if (key == KEY_ENTER || (key >= '1' && key <= '9' && (key - '1') < optionCount)) {
                 int chosenAction = activeItems[key == KEY_ENTER ? selected : (key - '1')]->action;
-                if (!title.empty()) saveMenuState(title, chosenAction);
+                if (!title.empty()) findSavedState("\n" + title).selected = chosenAction;
                 clearScreen();
                 return chosenAction;
-            }
-            if (key == KEY_ESCAPE) {
-                if (!title.empty()) {
-                    if (escapeLabel == "Logout") saveMenuState(title, activeItems[selected]->action);
-                    else clearMenuState(title);
-                }
+            } else if (key == KEY_ESCAPE) {
+                if (!title.empty() && escapeLabel == "Logout") findSavedState("\n" + title).selected = activeItems[selected]->action;
+                else if (!title.empty()) Util::clearPageState("\n" + title);
                 clearScreen();
                 return 0;
             }
@@ -348,13 +323,6 @@ int Util::selectMenu(const string& title, initializer_list<string> options, int 
 }
 
 // --- Paginated Table ---
-
-struct SavedPageState {
-    string title, searchQuery = "";
-    int page = 0, selected = 0;
-};
-
-static vector<SavedPageState> savedPageStates;
 
 static string toLowerText(string text) {
     for (char& character : text) if (character >= 'A' && character <= 'Z') character += 'a' - 'A';
@@ -411,10 +379,8 @@ string Util::formatTableBody(const mysqlpp::StoreQueryResult& result, int& minWi
 }
 
 void Util::clearPageState(const string& title) {
-    if (title.empty()) {
-        savedPageStates.clear();
-        savedMenuStates.clear();
-    } else for (auto entry = savedPageStates.begin(); entry != savedPageStates.end(); ++entry)
+    if (title.empty()) savedPageStates.clear();
+    else for (auto entry = savedPageStates.begin(); entry != savedPageStates.end(); ++entry)
         if (entry->title == title) {
             savedPageStates.erase(entry);
             return;
@@ -436,15 +402,7 @@ Util::PageChoice Util::paginate(const mysqlpp::StoreQueryResult& result, const P
         return {};
     }
 
-    SavedPageState localState = { config.title }, *state = &localState;
-    if (!isReadOnly && config.columnCount >= 0) {
-        for (SavedPageState& entry : savedPageStates)
-            if (entry.title == config.title) {
-                state = &entry;
-                break;
-            }
-        if (state == &localState) state = &savedPageStates.emplace_back(localState);
-    }
+    SavedPageState localState = { config.title }, *state = (!isReadOnly && config.columnCount >= 0) ? &findSavedState(config.title) : &localState;
     if (result.empty()) *state = localState;
 
     int displayColumns = (std::min)({ 16, static_cast<int>(result.num_fields()), config.columnCount != 0 ? (config.columnCount < 0 ? -config.columnCount : config.columnCount) : 16 }),
@@ -479,8 +437,7 @@ Util::PageChoice Util::paginate(const mysqlpp::StoreQueryResult& result, const P
              << tableBody << string(totalWidth, rawGuard.active ? '=' : '-') << "\n" << footer << "\n" << (rawGuard.active ? "" : (string(totalWidth, '=') + "\n")) << flush;
 
         if (!rawGuard.active) {
-            string command = toLowerText(readLine("Enter your choice: "));
-            if (command == "1" && state->page > 0) state->page--;
+            if (string command = toLowerText(readLine("Enter your choice: ")); command == "1" && state->page > 0) state->page--;
             else if (command == "2" && state->page + 1 < totalPages) state->page++;
             else if (command == "s" && !result.empty()) rebuildMatches(result, displayColumns, readLine("Enter search keyword (leave blank to clear): "), *state, matchedRows);
             else if (command == "0" || (isReadOnly && command.empty())) return finishPaginate(*state);
@@ -494,8 +451,7 @@ Util::PageChoice Util::paginate(const mysqlpp::StoreQueryResult& result, const P
                 showMessage(targetID > 0 ? ("[ERROR] ID #" + to_string(targetID) + " does not exist in the current list.") : "[ERROR] Invalid ID.");
             }
         } else while (true) {
-            int key = readKey(rawGuard);
-            if (!isReadOnly && (key == KEY_UP || key == KEY_DOWN) && rowsOnPage > 0) {
+            if (int key = readKey(rawGuard); !isReadOnly && (key == KEY_UP || key == KEY_DOWN) && rowsOnPage > 0) {
                 int nextGlobalIndex = (startIndex + state->selected + (key == KEY_DOWN ? 1 : matchCount - 1)) % matchCount;
                 state->page = nextGlobalIndex / pageSize;
                 state->selected = nextGlobalIndex % pageSize;

@@ -45,19 +45,16 @@ public:
 
     template <typename ValueType>
     static bool parseBounded(const std::string& text, ValueType& outValue, ValueType minValue, ValueType maxValue) {
-        ValueType parsed{};
-        if (!parseNumber(text, parsed) || parsed < minValue || parsed > maxValue) return false;
-        outValue = (ValueType{1} / ValueType{2} != ValueType{0}) ? static_cast<ValueType>(static_cast<long long>(parsed * 100.0 + 0.5) / 100.0) : parsed;
+        if (ValueType parsed{}; !parseNumber(text, parsed) || parsed < minValue || parsed > maxValue) return false;
+        else outValue = (ValueType{1} / ValueType{2} != ValueType{0}) ? static_cast<ValueType>(static_cast<long long>(parsed * 100.0 + 0.5) / 100.0) : parsed;
         return true;
     }
 
     template <typename ValueType>
     static bool promptNumber(const std::string& prompt, ValueType& outValue, ValueType minValue, ValueType maxValue,
                              const std::string& rangeError) {
-        std::string rawInput = readLine(prompt);
-        ValueType parsed{};
-        if (rawInput.empty()) return false;
-        if (!parseNumber(rawInput, parsed)) showMessage("[ERROR] Invalid number. " + rangeError);
+        if (std::string rawInput = readLine(prompt); rawInput.empty()) return false;
+        else if (ValueType parsed{}; !parseNumber(rawInput, parsed)) showMessage("[ERROR] Invalid number. " + rangeError);
         else if ((minValue == ValueType{0}) ? (rawInput[0] == '-' || parsed < ValueType{0}) : (parsed == ValueType{0})) return false;
         else if (parseBounded(rawInput, outValue, minValue, maxValue)) return true;
         else showMessage("[ERROR] " + rangeError);
@@ -94,8 +91,7 @@ public:
 
     static bool confirm(const std::string& header, const std::string& body = "", const std::string& prompt = "") {
         if (!prompt.empty()) printHeader(header, (header[0] == 'M' && header.length() > 16) ? -64 : ((header[0] == 'R' || header[8] == 'T') ? 60 : ((header[8] == 'R' || header[8] == 'F') ? -60 : -55)), body);
-        char answer = readLine(prompt.empty() ? header : prompt)[0];
-        return answer == 'y' || answer == 'Y';
+        return (readLine(prompt.empty() ? header : prompt)[0] | 32) == 'y';
     }
     static void pause();
     static void showMessage(const std::string& message, bool isError = false);
@@ -107,9 +103,8 @@ public:
     static std::string promptTextUpdate(const std::string& header, const std::string& currentValue, const std::string& prompt) {
         std::string currentLabel = header.empty() ? "Reason" : (header[0] == 'C' ? header.substr(7, header.find(" (") - 7) : (header[0] == 'U' ? "Name" : (header.back() == 'n' ? "Location" : "Model")));
         if (!header.empty()) printHeader(header, currentValue.empty() ? 55 : -55, currentValue.empty() ? "" : ("Current " + currentLabel + ": " + currentValue + "\n\n"));
-        std::string newValue = readLine(prompt);
-        if (newValue.empty() || (newValue == "0" && prompt.find("0 to cancel") != std::string::npos) || newValue == currentValue) return "";
-        if (int maxLength = (currentLabel[0] == 'R' || (currentLabel[0] == 'D' && currentLabel[9] == 'H')) ? 255 : (currentLabel[0] == 'D' ? (currentLabel[9] == 'N' ? 64 : 32) : ((currentLabel[0] == 'E' || (currentLabel[0] == 'N' && header[0] == 'C')) ? 100 : ((currentLabel[0] == 'U' || currentLabel[0] == 'P') ? 20 : 50))); utf8Length(newValue) <= maxLength) return newValue;
+        if (std::string newValue = readLine(prompt); newValue.empty() || (newValue == "0" && prompt.find("0 to cancel") != std::string::npos) || newValue == currentValue) return "";
+        else if (int maxLength = (currentLabel[0] == 'R' || (currentLabel[0] == 'D' && currentLabel[9] == 'H')) ? 255 : (currentLabel[0] == 'D' ? (currentLabel[9] == 'N' ? 64 : 32) : ((currentLabel[0] == 'E' || (currentLabel[0] == 'N' && header[0] == 'C')) ? 100 : ((currentLabel[0] == 'U' || currentLabel[0] == 'P') ? 20 : 50))); utf8Length(newValue) <= maxLength) return newValue;
         else showMessage("[ERROR] " + currentLabel + " must be at most " + std::to_string(maxLength) + " characters.");
         return "";
     }
