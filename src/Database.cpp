@@ -8,10 +8,9 @@ using namespace std;
 
 static void promptDefault(string& target) {
     for (string input, label = (&target == &Settings::dbHost) ? "Database Host" : ((&target == &Settings::dbName) ? "Database Name" : "Database User"); !(input = Util::readLine(label + " [" + target + "]: ")).empty(); )
-        if (size_t maxLength = (&target == &Settings::dbHost) ? 255 : ((&target == &Settings::dbName) ? 64 : 32); Settings::isValidDbText(input, maxLength)) {
-            target = input;
-            return;
-        } else cout << "[ERROR] " << label << " must use printable ASCII without spaces (max " << maxLength << " chars).\n";
+        if (size_t maxLength = (&target == &Settings::dbHost) ? 255 : ((&target == &Settings::dbName) ? 64 : 32); !Settings::isValidDbText(input, maxLength))
+            cout << "[ERROR] " << label << " must use printable ASCII without spaces (max " << maxLength << " chars).\n";
+        else if (!(target = input).empty()) return;
 }
 
 int Database::init() {
