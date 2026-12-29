@@ -82,6 +82,21 @@ On the first launch (when `settings.ini` is missing), the application launches a
 4. Seeds the initial **40.00%** student discount in `DISCOUNT_HISTORY`.
 5. Creates the default **Admin** account (`admin` / `admin123`) when the `USER` table is empty.
 
+### Importing the Seeded Database (`campus_ebike_db.sql`)
+
+To pre-populate all 8 tables with demo locations, real e-bike brand models, pricing history, users, rentals, and repairs, import the bundled SQL dump before running the app:
+
+- **Linux / macOS (MariaDB or MySQL CLI):**
+  ```bash
+  mariadb -u root -p < campus_ebike_db.sql
+  # or: mysql -u root -p < campus_ebike_db.sql
+  ```
+- **Windows (Command Prompt / XAMPP / MySQL Workbench):**
+  Open `campus_ebike_db.sql` in MySQL Workbench or phpMyAdmin and execute it, or run:
+  ```cmd
+  mysql -u root -p < campus_ebike_db.sql
+  ```
+
 ### Sample `settings.ini`
 
 You can also create `settings.ini` manually next to the executable (replace the password placeholder with your own database password):
@@ -168,6 +183,7 @@ campus-ebike/
 ├── Makefile                    # Linux g++ build configuration (C++17)
 ├── campus-ebike.sln            # Visual Studio solution
 ├── campus-ebike.vcxproj        # Visual Studio project file
+├── campus_ebike_db.sql         # Portable MariaDB/MySQL schema + seeded demo data
 ├── deps/                       # Bundled Windows headers, libs, and DLLs (see deps/README.md)
 └── src/
     ├── main.cpp                # Application entry point & top-level exception boundary
