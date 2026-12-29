@@ -11,12 +11,9 @@ bool Settings::load() {
     for (string line; getline(file, line); ) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
         size_t equalsIndex = line.find('=');
-        string key = (equalsIndex == string::npos) ? "" : Util::trim(line.substr(0, equalsIndex));
-        if (key.empty() || key[0] == '#' || key[0] == ';' || key[0] == '[') continue;
-        line.erase(0, equalsIndex + 1 + (line[equalsIndex + 1] == ' '));
-        if (key != "password") line = Util::trim(line);
-        if (key == "password") dbPass = line;
-        else if (key == "host" && isValidDbText(line, 255)) dbHost = line;
+        if (string key = (equalsIndex == string::npos) ? "" : Util::trim(line.substr(0, equalsIndex)); key.empty() || key[0] == '#' || key[0] == ';' || key[0] == '[') continue;
+        else if (line.erase(0, equalsIndex + 1 + (line[equalsIndex + 1] == ' ')); key == "password") dbPass = line;
+        else if (line = Util::trim(line); key == "host" && isValidDbText(line, 255)) dbHost = line;
         else if (key == "port")         Util::parseBounded(line, dbPort, 1, 65535);
         else if (key == "database" && isValidDbText(line, 64)) dbName = line;
         else if (key == "username" && isValidDbText(line, 32)) dbUser = line;
