@@ -31,19 +31,18 @@ static string renderBarCell(double value, double rowStep, int rowNumber) {
 }
 
 static string renderStackedSection(const string& headerLine, initializer_list<StackedSegment> segments) {
-    static constexpr int BAR_WIDTH = 74;
     const StackedSegment* segmentList = segments.begin();
-    int segmentCount = static_cast<int>(segments.size()), totalCount = 0;
+    int barWidth = 74, segmentCount = static_cast<int>(segments.size()), totalCount = 0;
     for (const StackedSegment& segment : segments) totalCount += segment.count;
     string section = headerLine + "\n    [";
-    if (totalCount <= 0) section += colorText(COLOR_DIM, repeatSymbol("░", BAR_WIDTH));
+    if (totalCount <= 0) section += colorText(COLOR_DIM, repeatSymbol("░", barWidth));
     else {
         int widths[8] = {}, usedWidth = 0;
         for (int index = 0; index < segmentCount; ++index)
             if (segmentList[index].count > 0)
-                usedWidth += (widths[index] = (segmentList[index].count * 2.0 * BAR_WIDTH < totalCount) ? 1 : static_cast<int>((segmentList[index].count * static_cast<double>(BAR_WIDTH)) / totalCount + 0.5));
-        while (usedWidth != BAR_WIDTH) {
-            int chosen = -1, delta = (usedWidth > BAR_WIDTH) ? -1 : 1, bestMetric = (delta < 0);
+                usedWidth += (widths[index] = (segmentList[index].count * 2.0 * barWidth < totalCount) ? 1 : static_cast<int>((segmentList[index].count * static_cast<double>(barWidth)) / totalCount + 0.5));
+        while (usedWidth != barWidth) {
+            int chosen = -1, delta = (usedWidth > barWidth) ? -1 : 1, bestMetric = (delta < 0);
             for (int index = 0; index < segmentCount; ++index)
                 if (int metric = (delta < 0) ? widths[index] : segmentList[index].count; metric > bestMetric) {
                     chosen = index;
@@ -87,8 +86,7 @@ static string buildReportBody(int period) {
     double grossRevenue = 0.0, trendRevenue[7] = {}, trendRepairCost[7] = {}, maxAmount = 0.0, rowStep = 10.0;
     long long completedTrips = 0, totalTripMinutes = 0;
 
-    mysqlpp::StoreQueryResult fleetResult = Query::getBikeDashboardStats();
-    const mysqlpp::Row& fleet = fleetResult[0];
+    mysqlpp::Row fleet = Query::getBikeDashboardStats()[0];
     mysqlpp::StoreQueryResult modelResult = Database::query(
         "SELECT ModelName, COUNT(*) AS Trips, SUM(BillableMinutes) AS TotalMinutes, SUM(" + string(Query::billedAmountSql) + R"() AS Revenue
         FROM (SELECT m.ModelID, m.ModelName, )" + rentalPricingCore + ") trips GROUP BY ModelID, ModelName ORDER BY Trips DESC, Revenue DESC;");
@@ -105,7 +103,6 @@ static string buildReportBody(int period) {
         + (cutoff.empty() ? "" : (" WHERE rep.DateFixed IS NULL OR rep.DateFixed >= " + cutoff)) + ";");
     double repairCosts = static_cast<double>(queryResult[0]["TotalCost"]), netProfit = grossRevenue - repairCosts,
            margin = (grossRevenue > 0.0001) ? (netProfit / grossRevenue) * 100.0 : 0.0;
-    int ongoingRepairs = queryResult[0]["OngoingCount"];
     bool isLoss = (netProfit <= -0.005);
 
     string body =
@@ -115,7 +112,7 @@ static string buildReportBody(int period) {
         + " (" + to_string(completedTrips) + " trips, " + to_string(totalTripMinutes) + "m)  |  "
         + "Cost: " + colorText(COLOR_RED, "-RM " + Util::formatNumber(repairCosts))
         + " (" + string(queryResult[0]["TotalCount"]) + " fixes"
-        + (ongoingRepairs > 0 ? (", " + colorText(COLOR_ORANGE, to_string(ongoingRepairs) + " open")) : "") + ")\n"
+        + (static_cast<int>(queryResult[0]["OngoingCount"]) > 0 ? (", " + colorText(COLOR_ORANGE, string(queryResult[0]["OngoingCount"]) + " open")) : "") + ")\n"
         + "    Net Profit: " + colorText(isLoss ? COLOR_RED : COLOR_GREEN,
             string(isLoss ? "-RM " : "RM ") + Util::formatNumber(netProfit < 0.0 ? -netProfit : netProfit)
             + " (" + (grossRevenue > 0.0001 ? ((margin >= 0.05 ? "+" : "") + Util::formatNumber(margin, 1) + "%") : "N/A") + ")") + "\n\n";
@@ -155,9 +152,8 @@ static string buildReportBody(int period) {
         if ((trendRepairCost[bucket] = static_cast<double>(row["RepairCost"])) > maxAmount) maxAmount = trendRepairCost[bucket];
     }
 
-    if (maxAmount > 0.0) {
+    if (double magnitude = 0.1; maxAmount > 0.0) {
         rowStep = maxAmount / 6;
-        double magnitude = 0.1;
         while (rowStep > magnitude * 10.0) magnitude *= 10.0;
         rowStep = (rowStep <= magnitude) ? magnitude : ((rowStep <= magnitude * 2.0) ? magnitude * 2.0 : ((rowStep <= magnitude * 5.0) ? magnitude * 5.0 : magnitude * 10.0));
     }
@@ -165,12 +161,11 @@ static string buildReportBody(int period) {
     body += "  " + colorText(COLOR_BOLD, "FINANCIAL TREND") + " (" + spec.trendSubtitle + ")   "
           + colorText(COLOR_GREEN, "■") + " Revenue  " + colorText(COLOR_RED, "■") + " Maintenance\n";
     for (int row = 6; row >= 1; --row) {
-        bool showGrid = (row % 2 == 0);
-        string edgePad = showGrid ? colorText(COLOR_DIM, "··") : "  ";
+        string edgePad = (row % 2 == 0) ? colorText(COLOR_DIM, "··") : "  ";
         body += "  " + colorText(COLOR_DIM, "RM " + Util::pad(Util::formatNumber(rowStep * row, rowStep < 1.0 ? 1 : 0), -6) + " ┤");
         for (int index = 0; index < spec.trendCount; ++index)
             body += edgePad + renderBarCell(trendRevenue[index], rowStep, row)
-                  + (showGrid ? colorText(COLOR_DIM, "·") : " ")
+                  + ((row % 2 == 0) ? colorText(COLOR_DIM, "·") : " ")
                   + renderBarCell(trendRepairCost[index], rowStep, -row) + edgePad;
         body += "\n";
     }
@@ -182,8 +177,7 @@ static string buildReportBody(int period) {
     if (modelResult.empty()) body += "    " + colorText(COLOR_DIM, "(No completed rentals recorded in this period)") + "\n";
     else {
         static const char* rankColors[5] = { COLOR_YELLOW, COLOR_GREEN, COLOR_ORANGE, COLOR_CYAN, COLOR_CYAN };
-        int topTrips = modelResult[0]["Trips"];
-        for (int index = 0; index < static_cast<int>(modelResult.size()) && index < 5; ++index) {
+        for (int index = 0, topTrips = modelResult[0]["Trips"]; index < static_cast<int>(modelResult.size()) && index < 5; ++index) {
             int trips = modelResult[index]["Trips"], filled = (trips * 52 < topTrips) ? 1 : static_cast<int>((trips * 26.0) / topTrips + 0.5);
             body += "    " + colorText(rankColors[index], to_string(index + 1) + ".") + " "
                   + Util::pad(Util::truncateUtf8(string(modelResult[index]["ModelName"]), 19), 20) + " "
