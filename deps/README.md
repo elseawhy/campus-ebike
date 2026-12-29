@@ -35,7 +35,7 @@ When configuring your Visual Studio C++ project (`campus_ebike.vcxproj`):
 2. **C++ Language Standard:** `ISO C++17 Standard (/std:c++17)`
 3. **Additional Include Directories (All Configurations):**
    ```text
-   $(ProjectDir)deps\include\mysql;$(ProjectDir)deps\include\mysql++;$(ProjectDir)deps\include;$(ProjectDir)src;%(AdditionalIncludeDirectories)
+   $(ProjectDir)src;$(ProjectDir)deps\include\mysql;$(ProjectDir)deps\include\mysql++;$(ProjectDir)deps\include;%(AdditionalIncludeDirectories)
    ```
 4. **Additional Library Directories (All Configurations):**
    ```text
@@ -48,7 +48,6 @@ When configuring your Visual Studio C++ project (`campus_ebike.vcxproj`):
    ```
 6. **Post-Build Event (Command Line - All Configurations):**
    ```cmd
-   xcopy /y /d "$(ProjectDir)deps\bin\x64\$(Configuration)\*.dll" "$(OutDir)"
+   xcopy /y "$(ProjectDir)deps\bin\x64\$(Configuration)\*.dll" "$(OutDir)"
    ```
-   *(Or `xcopy /y /d "$(ProjectDir)deps\bin\x64\*.dll" "$(OutDir)"`)*
-   *This automatically copies the required DLLs to the output executable directory so running and debugging works immediately without "missing DLL" errors.*
+   *This automatically copies the matching Debug/Release DLLs to the output executable directory so running and debugging works immediately without CRT mismatches or "missing DLL" errors.*
