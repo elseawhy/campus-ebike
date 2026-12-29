@@ -24,10 +24,10 @@ static string repeatSymbol(const char* symbol, int count) {
     return output;
 }
 
-static string renderBarCell(double value, double rowStep, int rowNumber) {
-    if (int row = (rowNumber < 0 ? -rowNumber : rowNumber); value >= (row - 0.25) * rowStep) return colorText(rowNumber < 0 ? COLOR_RED : COLOR_GREEN, "██");
-    else if (value >= (row - 0.75) * rowStep || (row == 1 && value > 0.0)) return colorText(rowNumber < 0 ? COLOR_RED : COLOR_GREEN, "▄▄");
-    return (rowNumber % 2 == 0) ? colorText(COLOR_DIM, "··") : "  ";
+static string renderBarCell(double value, double rowStep, int row, const char* color) {
+    if (value >= (row - 0.25) * rowStep) return colorText(color, "██");
+    else if (value >= (row - 0.75) * rowStep || (row == 1 && value > 0.0)) return colorText(color, "▄▄");
+    return (row % 2 == 0) ? colorText(COLOR_DIM, "··") : "  ";
 }
 
 static string renderStackedSection(const string& headerLine, initializer_list<StackedSegment> segments) {
@@ -164,9 +164,9 @@ static string buildReportBody(int period) {
         string edgePad = (row % 2 == 0) ? colorText(COLOR_DIM, "··") : "  ";
         body += "  " + colorText(COLOR_DIM, "RM " + Util::pad(Util::formatNumber(rowStep * row, rowStep < 1.0 ? 1 : 0), -6) + " ┤");
         for (int index = 0; index < spec.trendCount; ++index)
-            body += edgePad + renderBarCell(trendRevenue[index], rowStep, row)
+            body += edgePad + renderBarCell(trendRevenue[index], rowStep, row, COLOR_GREEN)
                   + ((row % 2 == 0) ? colorText(COLOR_DIM, "·") : " ")
-                  + renderBarCell(trendRepairCost[index], rowStep, -row) + edgePad;
+                  + renderBarCell(trendRepairCost[index], rowStep, row, COLOR_RED) + edgePad;
         body += "\n";
     }
     body += "  " + colorText(COLOR_DIM, "RM " + Util::pad("0", -6) + " └" + repeatSymbol("────┴────", spec.trendCount) + "─>") + "\n             ";

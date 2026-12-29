@@ -6,11 +6,12 @@
 
 using namespace std;
 
-static void promptDefault(string& target) {
-    for (string input, label = (&target == &Settings::dbHost) ? "Database Host" : ((&target == &Settings::dbName) ? "Database Name" : "Database User"); !(input = Util::readLine(label + " [" + target + "]: ")).empty(); )
-        if (size_t maxLength = (&target == &Settings::dbHost) ? 255 : ((&target == &Settings::dbName) ? 64 : 32); !Settings::isValidDbText(input, maxLength))
-            cout << "[ERROR] " << label << " must use printable ASCII without spaces (max " << maxLength << " chars).\n";
-        else if (!(target = input).empty()) return;
+static void promptDefault(const string& label, string& target, size_t maxLength) {
+    for (string input; !(input = Util::readLine(label + " [" + target + "]: ")).empty(); )
+        if (Settings::isValidDbText(input, maxLength)) {
+            target = input;
+            return;
+        } else cout << "[ERROR] " << label << " must use printable ASCII without spaces (max " << maxLength << " chars).\n";
 }
 
 int Database::init() {
@@ -19,12 +20,12 @@ int Database::init() {
         if (isFirstSetup) {
             cout << "=====================================================\n       CAMPUS E-BIKE SYSTEM - FIRST BOOT SETUP       \n"
                     "=====================================================\nNo configuration found. Please enter database details\n(Press Enter to accept [defaults]):\n\n";
-            promptDefault(Settings::dbHost);
+            promptDefault("Database Host", Settings::dbHost, 255);
             for (string input; !(input = Util::readLine("Database Port [" + to_string(Settings::dbPort) + "]: ")).empty(); )
                 if (Util::parseBounded(input, Settings::dbPort, 1, 65535)) break;
                 else cout << "[ERROR] Port must be a number between 1 and 65535.\n";
-            promptDefault(Settings::dbName);
-            promptDefault(Settings::dbUser);
+            promptDefault("Database Name", Settings::dbName, 64);
+            promptDefault("Database User", Settings::dbUser, 32);
             Settings::dbPass = Util::readPassword("Database Password: ");
             cout << "=====================================================\n\n";
         }
@@ -70,7 +71,7 @@ int Database::init() {
         };
         for (const char* schema : tableSchemas) execute(string("CREATE TABLE IF NOT EXISTS ") + schema + " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
 
-        if (double activeDiscount = Query::getActiveDiscount(); activeDiscount < 0.0)
+        if (double activeDiscount = Query::getActiveDiscount(-1.0); activeDiscount < 0.0)
             execute("INSERT INTO DISCOUNT_HISTORY (DiscountPercent, StartDate, EndDate) VALUES (%0, NOW(), NULL);", Settings::discount);
         else Settings::discount = activeDiscount;
 

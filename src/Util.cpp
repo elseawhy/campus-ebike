@@ -211,9 +211,9 @@ static string formatHeader(const string& title, int width) {
     return string(padding / 2, width < 0 ? '-' : '=') + " " + title + " " + string(padding - padding / 2, width < 0 ? '-' : '=') + "\n";
 }
 
-void Util::showCard(const string& title, const string& body) {
+void Util::showCard(const string& title, const string& body, int width) {
     clearScreen();
-    int width = (std::max)((title[0] == 'A' || title[0] == 'D') ? 55 : ((title[0] == 'B' && title[5] == 'I') ? 62 : ((title[0] == 'B' && (title[5] == 'U' || title[5] == 'W')) ? 64 : 60)), utf8Length(title) + 4);
+    width = (std::max)(width, utf8Length(title) + 4);
     cout << formatHeader(title, width) << body << string(width, '=') << "\n";
     pause();
 }
@@ -253,7 +253,7 @@ static SavedPageState& findSavedState(const string& title) {
 
 // --- Interactive Select Menu ---
 
-static int selectMenuItems(const string& title, const Util::MenuItem items[], int itemCount, int width, const string& headerText) {
+static int selectMenuItems(const string& title, const Util::MenuItem items[], int itemCount, int width, const string& headerText, const string& escapeLabel) {
     const Util::MenuItem* activeItems[16];
     int optionCount = 0;
     for (int index = 0; index < itemCount && optionCount < 16; ++index)
@@ -263,11 +263,11 @@ static int selectMenuItems(const string& title, const Util::MenuItem items[], in
     RawModeGuard rawGuard;
     bool horizontal = (width < 0);
     int selected = rawGuard.active ? 0 : -1, maxQuickKey = (std::min)(optionCount, 9);
+    // "\n" prefix isolates menu cursor entries from table page entries.
     if (selected >= 0 && !title.empty())
         for (int index = 0, lastAction = findSavedState("\n" + title).selected; index < optionCount; ++index)
             if (activeItems[index]->action == lastAction) selected = index;
-    string escapeLabel = title.empty() ? "Exit" : ((title[0] == 'C' && title[1] == 'a') ? "Logout" : ((title[0] == 'A' || title[0] == 'U' || title[0] == 'C' || title.rfind("Select ", 0) == 0) ? "Cancel" : "Back")),
-           footer = (selected < 0) ? "" : ((optionCount > 1 ? (string(horizontal ? "[Left/Right]" : "[Arrows]") + " Navigate  ") : "")
+    string footer = (selected < 0) ? "" : ((optionCount > 1 ? (string(horizontal ? "[Left/Right]" : "[Arrows]") + " Navigate  ") : "")
                     + "[1" + (maxQuickKey > 1 ? ("-" + to_string(maxQuickKey)) : "") + "/Enter] Select  [Esc] " + escapeLabel + "\n");
     width = (std::max)({ horizontal ? -width : width, title.empty() ? 0 : Util::utf8Length(title) + 4,
                          footer.empty() ? 0 : static_cast<int>(footer.length()) - 1 });
@@ -310,16 +310,16 @@ static int selectMenuItems(const string& title, const Util::MenuItem items[], in
     }
 }
 
-int Util::selectMenu(const string& title, initializer_list<MenuItem> items, int width, const string& headerText) {
-    return selectMenuItems(title, items.begin(), static_cast<int>(items.size()), width, headerText);
+int Util::selectMenu(const string& title, initializer_list<MenuItem> items, int width, const string& headerText, const string& escapeLabel) {
+    return selectMenuItems(title, items.begin(), static_cast<int>(items.size()), width, headerText, escapeLabel);
 }
 
-int Util::selectMenu(const string& title, initializer_list<string> options, int width, const string& headerText) {
+int Util::selectMenu(const string& title, initializer_list<string> options, int width, const string& headerText, const string& escapeLabel) {
     MenuItem items[16];
     int count = (std::min)(16, static_cast<int>(options.size()));
     for (int index = 0; index < count; ++index)
         items[index] = { index + 1, options.begin()[index] };
-    return selectMenuItems(title, items, count, width, headerText);
+    return selectMenuItems(title, items, count, width, headerText, escapeLabel);
 }
 
 // --- Paginated Table ---
@@ -444,8 +444,9 @@ Util::PageChoice Util::paginate(const mysqlpp::StoreQueryResult& result, const P
             else if (!isReadOnly && command == "a" && allowAdd) return finishPaginate(*state, { PAGE_ADD });
             else if (!isReadOnly && (command == "e" || (command == "d" && config.allowDelete)) && rowsOnPage > 0) {
                 int action = (command == "d") ? PAGE_DELETE : PAGE_SELECT, targetID = 0;
-                if ((command = readLine("Enter ID (or 0 to cancel): ")).empty() || command == "0") continue;
-                if (parseNumber(command, targetID) && targetID > 0)
+                string idInput = readLine("Enter ID (or 0 to cancel): ");
+                if (idInput.empty() || idInput == "0") continue;
+                if (parseNumber(idInput, targetID) && targetID > 0)
                     for (int rowIndex : matchedRows)
                         if (static_cast<int>(result[rowIndex][0]) == targetID) return finishPaginate(*state, { action, targetID, rowIndex });
                 showMessage(targetID > 0 ? ("[ERROR] ID #" + to_string(targetID) + " does not exist in the current list.") : "[ERROR] Invalid ID.");

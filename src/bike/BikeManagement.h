@@ -13,8 +13,8 @@ public:
             if (codes[index] == state) return names[index];
         return std::string(1, state);
     }
-    static std::string locationSlotError(int status) {
-        return std::string("[ERROR] Selected ") + (status < -4 ? "dock " : (status < -2 ? "drop-off " : "")) + "location" + (status % 2 == 0 ? " no longer exists" : " is now full") + ". Please choose another location.";
+    static std::string locationSlotError(int status, const char* label = "location") {
+        return std::string("[ERROR] Selected ") + label + (status == -2 ? " no longer exists" : " is now full") + ". Please choose another location.";
     }
 
 private:

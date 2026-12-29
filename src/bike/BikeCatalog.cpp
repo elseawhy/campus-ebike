@@ -14,51 +14,53 @@ static mysqlpp::StoreQueryResult getStationsWithCounts() {
 }
 
 static int updateLocationCapacity(int locationID, int newCapacity) {
-    if (int status = Query::checkLocationCapacity(locationID, -newCapacity); status < 0) return status;
+    if (int status = Query::checkLocationCapacity(locationID, 0, newCapacity); status < 0) return status;
     Database::execute("UPDATE LOCATION SET Capacity = %0 WHERE LocationID = %1;", newCapacity, locationID);
     return 1;
 }
 
-static int addCatalogEntity(const string& name, double initialValue) {
-    if (initialValue < 0.0) return static_cast<int>(Database::execute("INSERT INTO LOCATION (LocationName, Capacity) VALUES (%0q, %1);", name, static_cast<int>(-initialValue)).insert_id());
+static int addCatalogEntity(bool isLocation, const string& name, double initialValue) {
+    if (isLocation) return static_cast<int>(Database::execute("INSERT INTO LOCATION (LocationName, Capacity) VALUES (%0q, %1);", name, static_cast<int>(initialValue)).insert_id());
     int newModelID = static_cast<int>(Database::execute("INSERT INTO MODEL (ModelName) VALUES (%0q);", name).insert_id());
     Database::execute("INSERT INTO RATE_HISTORY (ModelID, HourlyRate, StartDate, EndDate) VALUES (%0, %1, NOW(), NULL);", newModelID, initialValue);
     return newModelID;
 }
 
 struct CatalogEntity {
-    const char *label, *nameColumn;
+    const char *label, *table, *idColumn, *nameColumn;
 };
 
-static const CatalogEntity CATALOG_ENTITIES[2] = { { "Model", "ModelName" }, { "Location", "LocationName" } };
+static const CatalogEntity CATALOG_ENTITIES[2] = {
+    { "Model", "MODEL", "ModelID", "ModelName" },
+    { "Location", "LOCATION", "LocationID", "LocationName" }
+};
 
-static int refreshCatalogRow(mysqlpp::StoreQueryResult& result, int& rowIndex) {
+static int refreshCatalogRow(bool isLocation, mysqlpp::StoreQueryResult& result, int& rowIndex) {
     int selectedID = static_cast<int>(result[rowIndex][0]);
-    if (!runQuery(result, "Query failed", result.field_name(0)[0] == 'L' ? getStationsWithCounts : Query::getModelsWithRates)) return -1;
+    if (!runQuery(result, "Query failed", isLocation ? getStationsWithCounts : Query::getModelsWithRates)) return -1;
     for (int index = 0, count = static_cast<int>(result.size()); index < count; ++index)
         if (static_cast<int>(result[index][0]) == selectedID) return (rowIndex = index, 1);
-    Util::showMessage(string("[ERROR] ") + CATALOG_ENTITIES[result.field_name(0)[0] == 'L'].label
-                      + " ID #" + to_string(selectedID) + " no longer exists.");
+    Util::showMessage(string("[ERROR] ") + CATALOG_ENTITIES[isLocation].label + " ID #" + to_string(selectedID) + " no longer exists.");
     return 0;
 }
 
-static bool promptEntityName(string& outName, int excludeID) {
-    bool isUpdate = !outName.empty(), isLocation = (excludeID < 0), alreadyExists = false;
+static bool promptEntityName(bool isLocation, string& outName, int excludeID = 0) {
+    bool isUpdate = !outName.empty(), alreadyExists = false;
     const CatalogEntity& entity = CATALOG_ENTITIES[isLocation];
-    outName = Util::promptTextUpdate(isUpdate ? (string("Update ") + entity.label + " Name") : (isLocation ? "Add New Campus Location" : "Add New Bike Model"), outName, string("Enter ") + (isUpdate ? "new " : "") + entity.label + " Name (or 0 to cancel): ");
-    if (outName.empty() || !runQuery(alreadyExists, "Query failed", Query::recordExists, entity.nameColumn, outName, isUpdate ? (isLocation ? -excludeID : excludeID) : 0)) return false;
+    outName = Util::promptTextUpdate(isUpdate ? (string("Update ") + entity.label + " Name") : (isLocation ? "Add New Campus Location" : "Add New Bike Model"),
+        entity.label, outName, string("Enter ") + (isUpdate ? "new " : "") + entity.label + " Name (or 0 to cancel): ", 50);
+    if (outName.empty() || !runQuery(alreadyExists, "Query failed", Query::recordExists, entity.table, entity.idColumn, entity.nameColumn, outName, isUpdate ? excludeID : 0)) return false;
     if (!alreadyExists) return true;
     Util::showMessage(string("[ERROR] A ") + entity.label + " named '" + outName + "' already exists" + (isUpdate ? "." : " in the system."));
     return false;
 }
 
-static bool deleteCatalogItem(mysqlpp::StoreQueryResult& result, int& rowIndex) {
-    if (int status = static_cast<int>(result[rowIndex]["TotalBikes"]) > 0 ? refreshCatalogRow(result, rowIndex) : 1; status <= 0) return status == 0;
-    const CatalogEntity& entity = CATALOG_ENTITIES[result.field_name(0)[0] == 'L'];
+static bool deleteCatalogItem(bool isLocations, mysqlpp::StoreQueryResult& result, int& rowIndex) {
+    if (int status = static_cast<int>(result[rowIndex]["TotalBikes"]) > 0 ? refreshCatalogRow(isLocations, result, rowIndex) : 1; status <= 0) return status == 0;
+    const CatalogEntity& entity = CATALOG_ENTITIES[isLocations];
     const mysqlpp::Row& row = result[rowIndex];
     int entityID = static_cast<int>(row[0]), totalBikes = static_cast<int>(row["TotalBikes"]);
     string entityName = string(row[1]);
-    bool isLocations = (entity.label[0] == 'L');
     if (int parkedBikes = isLocations ? static_cast<int>(row["Parked Bikes"]) : 0; totalBikes > 0) {
         Util::showMessage(isLocations
             ? ("[ERROR] Cannot delete location '" + entityName + "':\n"
@@ -111,21 +113,21 @@ void BikeManagement::manageCatalog(bool isLocations) {
         else if (page.action == Util::PAGE_ADD) {
             int capacity = 0, newEntityID = 0;
             double hourlyRate = 0.0;
-            if (string entityName; promptEntityName(entityName, isLocations ? -1 : 0) &&
+            if (string entityName; promptEntityName(isLocations, entityName) &&
                 (isLocations ? Util::promptNumber("Enter Docking Capacity (1-10000, or 0 to cancel): ", capacity, 1, 10000, "Capacity must be between 1 and 10000.")
                              : Util::promptNumber("Enter Initial Hourly Rate in RM (e.g., 3.50, or 0 to cancel): ", hourlyRate, 0.01, 999.99, "Hourly rate must be between RM 0.01 and RM 999.99.")) &&
                 verifySession('A') &&
-                runQuery<true>(newEntityID, isLocations ? "Failed to add location" : "Failed to add model", addCatalogEntity, entityName, isLocations ? static_cast<double>(-capacity) : hourlyRate)) {
+                runQuery<true>(newEntityID, isLocations ? "Failed to add location" : "Failed to add model", addCatalogEntity, isLocations, entityName, isLocations ? static_cast<double>(capacity) : hourlyRate)) {
                 Util::showCard(isLocations ? "Campus Location Added" : "Bike Model Added",
                     string("[SUCCESS] ") + (isLocations ? "Location '" : "Bike Model '") + entityName + "' (ID #" + to_string(newEntityID) + ") added successfully!\n"
                     + (isLocations ? ("Docking Bay Capacity: " + to_string(capacity) + " bike(s)\n") : ("Initial Rate: RM " + Util::formatNumber(hourlyRate) + " / hour (Active)\n")));
                 needsRefresh = true;
             }
         } else if (page.id <= 0 || page.rowIndex < 0) continue;
-        else if (page.action == Util::PAGE_DELETE) needsRefresh = deleteCatalogItem(result, page.rowIndex);
+        else if (page.action == Util::PAGE_DELETE) needsRefresh = deleteCatalogItem(isLocations, result, page.rowIndex);
         else for (bool itemNeedsRefresh = false; ; ) {
             if (!verifySession(Database::currentRole)) return;
-            if (int status = itemNeedsRefresh ? refreshCatalogRow(result, page.rowIndex) : 1; status != 1) {
+            if (int status = itemNeedsRefresh ? refreshCatalogRow(isLocations, result, page.rowIndex) : 1; status != 1) {
                 if (status < 0) needsRefresh = true;
                 break;
             }
@@ -146,9 +148,9 @@ void BikeManagement::manageCatalog(bool isLocations) {
                        + " / hour\n  Effective Date: " + (row["StartDate"].is_null() ? "N/A" : string(row["StartDate"])) + "\n")); choice == 0) break;
             else if (!verifySession(Database::currentRole)) return;
             else if (choice == 1) {
-                if (bool updated = false; promptEntityName(entityName, isLocations ? -page.id : page.id) &&
+                if (bool updated = false; promptEntityName(isLocations, entityName, page.id) &&
                     verifySession('A') &&
-                    runQuery(updated, "Update failed", Query::updateField, page.id, entity.nameColumn, entityName)) {
+                    runQuery(updated, "Update failed", Query::updateField, entity.table, entity.idColumn, page.id, entity.nameColumn, entityName)) {
                     Util::showMessage(updated
                         ? (string("[SUCCESS] ") + entity.label + " name updated to '" + entityName + "'!")
                         : (string("[ERROR] ") + entity.label + " #" + to_string(page.id) + " no longer exists."));
@@ -156,14 +158,14 @@ void BikeManagement::manageCatalog(bool isLocations) {
                 }
             } else if (choice == 2 && isLocations) {
                 int capacity = static_cast<int>(row["Capacity"]), parkedBikes = static_cast<int>(row["Parked Bikes"]),
-                    minCapacity = (parkedBikes > 1) ? parkedBikes : 1, maxCapacity = (parkedBikes > 10000) ? parkedBikes : 10000, newCapacity = 0;
+                    minCapacity = (parkedBikes > 1) ? parkedBikes : 1, maxCapacity = (parkedBikes > 10000) ? parkedBikes : 10000, newCapacity = 0, updateStatus = 0;
                 Util::printHeader("Update Docking Capacity", -55, "Location: " + entityName + "\nCurrent Capacity: " + to_string(capacity) + " bike(s) (" + to_string(parkedBikes) + " currently parked)\n\n");
                 if (Util::promptNumber("Enter new Capacity (" + to_string(minCapacity) + "-" + to_string(maxCapacity) + ", or 0 to cancel): ", newCapacity, minCapacity, maxCapacity,
                                        "Capacity must be between " + to_string(minCapacity) + " and " + to_string(maxCapacity) + " bike(s).") &&
                     newCapacity != capacity && verifySession('A') &&
-                    runQuery<true>(capacity, "Update failed", updateLocationCapacity, page.id, newCapacity)) {
-                    Util::showMessage(capacity > 0 ? ("[SUCCESS] Capacity updated to " + to_string(newCapacity) + " bikes!")
-                        : (capacity == -1 ? "[ERROR] Cannot set capacity below the number of currently parked bikes." : ("[ERROR] Location #" + to_string(page.id) + " no longer exists.")));
+                    runQuery<true>(updateStatus, "Update failed", updateLocationCapacity, page.id, newCapacity)) {
+                    Util::showMessage(updateStatus > 0 ? ("[SUCCESS] Capacity updated to " + to_string(newCapacity) + " bikes!")
+                        : (updateStatus == -1 ? "[ERROR] Cannot set capacity below the number of currently parked bikes." : ("[ERROR] Location #" + to_string(page.id) + " no longer exists.")));
                     itemNeedsRefresh = true;
                 }
             } else if (choice == 2) {
@@ -188,7 +190,7 @@ void BikeManagement::manageCatalog(bool isLocations) {
                     COALESCE(DATE_FORMAT(EndDate, '%%Y-%%m-%%d %%H:%%i:%%s'), 'Active Now') AS 'End Date'
                     FROM RATE_HISTORY WHERE ModelID = %0 ORDER BY StartDate DESC, RateID DESC;)", page.id);
                 itemNeedsRefresh = isLocations;
-            } else if (deleteCatalogItem(result, page.rowIndex)) {
+            } else if (deleteCatalogItem(isLocations, result, page.rowIndex)) {
                 needsRefresh = true;
                 break;
             }

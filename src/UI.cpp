@@ -11,19 +11,17 @@
 using namespace std;
 
 static void showDeactivatedCard(const mysqlpp::Row& row) {
-    Util::showCard("Account Deactivated", "[ERROR] This account has been deactivated.\nReason : " + string(row["DeletionReason"]) + "\nDate   : " + string(row["DeletionDate"]) + "\n\n");
+    Util::showCard("Account Deactivated", "[ERROR] This account has been deactivated.\nReason : " + string(row["DeletionReason"]) + "\nDate   : " + string(row["DeletionDate"]) + "\n\n", 55);
 }
 
 template <typename ValueType>
-static bool persistSetting(ValueType& field, ValueType value) {
+static bool persistSetting(const char* label, ValueType& field, ValueType value) {
     if (!verifySession('A')) return false;
-    const void* fieldAddress = &field;
-    string label = (fieldAddress == &Settings::dbHost) ? "Database Host" : ((fieldAddress == &Settings::dbName) ? "Database Name" : ((fieldAddress == &Settings::dbUser) ? "Database Username" : ((fieldAddress == &Settings::dbPass) ? "Database Password" : ((fieldAddress == &Settings::dbPort) ? "Database Port" : ((fieldAddress == &Settings::pageSize) ? "Page Size" : "Stolen Threshold")))));
     swap(field, value);
     bool requiresRestart = (label[0] == 'D'), saved = Settings::save();
     if (!saved && requiresRestart) field = value;
-    Util::showMessage(saved ? ("[SUCCESS] " + label + (field == ValueType{} ? " cleared" : " updated") + (requiresRestart ? "! (Restart required to apply)" : " successfully!"))
-                            : (requiresRestart ? ("[ERROR] Failed to save settings.ini to disk. " + label + " was not changed.") : "[ERROR] Updated for this session, but failed to save settings.ini to disk."), !saved);
+    Util::showMessage(saved ? (string("[SUCCESS] ") + label + (field == ValueType{} ? " cleared" : " updated") + (requiresRestart ? "! (Restart required to apply)" : " successfully!"))
+                            : (requiresRestart ? (string("[ERROR] Failed to save settings.ini to disk. ") + label + " was not changed.") : "[ERROR] Updated for this session, but failed to save settings.ini to disk."), !saved);
     return true;
 }
 
@@ -41,7 +39,7 @@ void UI::run() {
                 R"(                    /_/            __o   Campus E-Bike Rental System)" "\n"
                 R"(                                 _ \<,_)" "\n"
                 R"(                                (_)/ (_))" "\n"
-                "  Connected: " + Settings::dbName + " (" + Settings::dbHost + ":" + to_string(Settings::dbPort) + ")\n"); authChoice == 2) UserManagement::addUser();
+                "  Connected: " + Settings::dbName + " (" + Settings::dbHost + ":" + to_string(Settings::dbPort) + ")\n", "Exit"); authChoice == 2) UserManagement::addUser();
             else if (authChoice == 0) {
                 cout << "Exiting the program. Goodbye!\n";
                 return;
@@ -130,7 +128,7 @@ void UI::run() {
             { 1, "Manage Profile" }, { 2, activeBikeID > 0 ? ("Active Rental (Bike #" + to_string(activeBikeID) + ")") : "Rent a Bike" },
             { 3, "Rental History" }, { 4, isStaffOrAdmin ? "Bike Management" : "" }, { 5, isAdmin ? "User Management" : "" },
             { 6, isStaffOrAdmin ? "Rental Management" : "" }, { 7, isAdmin ? "Analytics & Reports" : "" }, { 8, isAdmin ? "System Settings" : "" }
-        }, 64, info); menuChoice == 1) UserManagement::editUser();
+        }, 64, info, "Logout"); menuChoice == 1) UserManagement::editUser();
         else if (menuChoice == 2) RentalManagement::handleRental();
         else if (menuChoice == 3 || menuChoice == 6) RentalManagement::viewRentals(menuChoice == 6);
         else if (menuChoice == 4) BikeManagement::menu();
@@ -142,37 +140,57 @@ void UI::run() {
             Util::clearPageState();
             Database::currentUserID = -1;
         } else if (menuChoice == 8) while (verifySession('A')) {
-            runQuery(Settings::discount, "Failed to load student discount", Query::getActiveDiscount);
+            runQuery(Settings::discount, "Failed to load student discount", Query::getActiveDiscount, 0.0);
             string passwordDisplay = Settings::dbPass.empty() ? "(not set)" : "********";
-            if ((menuChoice = Util::selectMenu("System Settings", {
+            int settingsChoice = Util::selectMenu("System Settings", {
                 "Database Host:        " + Settings::dbHost, "Database Port:        " + to_string(Settings::dbPort),
                 "Database Name:        " + Settings::dbName, "Database Username:    " + Settings::dbUser,
                 "Database Password:    " + passwordDisplay,  "Page Size:            " + to_string(Settings::pageSize),
                 "Student Discount (%): " + Util::formatNumber(Settings::discount, -1) + "%", "View Discount History",
                 "Stolen Threshold (h): " + to_string(Settings::stolenHours) + " hr(s)"
-            }, 72)) == 0 || !verifySession('A')) break;
+            }, 72);
+            if (settingsChoice == 0 || !verifySession('A')) break;
 
-            if (menuChoice == 1 || menuChoice == 3 || menuChoice == 4) {
-                const char* label = (menuChoice == 1) ? "Database Host" : ((menuChoice == 3) ? "Database Name" : "Database Username");
-                string& field = (menuChoice == 1) ? Settings::dbHost : ((menuChoice == 3) ? Settings::dbName : Settings::dbUser);
-                if (string newValue = Util::promptTextUpdate(string("Change ") + label, field,
-                        string("Enter new ") + label + " (or press Enter to cancel): "); newValue.empty()) continue;
-                else if (!Settings::isValidDbText(newValue, 255))
-                    Util::showMessage(string("[ERROR] ") + label + " must use printable ASCII characters without spaces.");
-                else if (!persistSetting(field, newValue)) break;
-            } else if (menuChoice == 2 || menuChoice == 6 || menuChoice == 9) {
-                const char *label = (menuChoice == 2) ? "Database Port" : ((menuChoice == 6) ? "Page Size" : "Stolen Threshold"), *unit = (menuChoice == 9) ? " hr(s)" : "";
-                int &field = (menuChoice == 2) ? Settings::dbPort : ((menuChoice == 6) ? Settings::pageSize : Settings::stolenHours), maxValue = (menuChoice == 2) ? 65535 : ((menuChoice == 6) ? 100 : 168);
-                string maxText = to_string(maxValue);
-                Util::printHeader(string("Change ") + label, -55, string("Current ") + label + ": " + to_string(field) + unit + "\n\n");
-                if (int newValue = 0; Util::promptNumber(string("Enter new ") + label + " (1-" + maxText + ", or 0 to cancel): ", newValue, 1, maxValue,
-                        string(label) + " must be between 1" + unit + " and " + maxText + unit + ".") &&
-                    newValue != field && !persistSetting(field, newValue)) break;
-            } else if (menuChoice == 5) {
+            if (settingsChoice == 1 || settingsChoice == 3 || settingsChoice == 4) {
+                struct TextSetting {
+                    const char* label;
+                    string* field;
+                    int maxLength;
+                };
+                static const TextSetting textSettings[] = {
+                    { "Database Host", &Settings::dbHost, 255 },
+                    { "Database Name", &Settings::dbName, 64 },
+                    { "Database Username", &Settings::dbUser, 32 }
+                };
+                const TextSetting& setting = textSettings[(settingsChoice == 1) ? 0 : (settingsChoice - 2)];
+                if (string newValue = Util::promptTextUpdate(string("Change ") + setting.label, setting.label, *setting.field,
+                        string("Enter new ") + setting.label + " (or press Enter to cancel): ", setting.maxLength); newValue.empty()) continue;
+                else if (!Settings::isValidDbText(newValue, static_cast<size_t>(setting.maxLength)))
+                    Util::showMessage(string("[ERROR] ") + setting.label + " must use printable ASCII characters without spaces.");
+                else if (!persistSetting(setting.label, *setting.field, newValue)) break;
+            } else if (settingsChoice == 2 || settingsChoice == 6 || settingsChoice == 9) {
+                struct IntSetting {
+                    const char* label;
+                    int* field;
+                    int maxValue;
+                    const char* unit;
+                };
+                static const IntSetting intSettings[] = {
+                    { "Database Port", &Settings::dbPort, 65535, "" },
+                    { "Page Size", &Settings::pageSize, 100, "" },
+                    { "Stolen Threshold", &Settings::stolenHours, 168, " hr(s)" }
+                };
+                const IntSetting& setting = intSettings[(settingsChoice == 2) ? 0 : ((settingsChoice == 6) ? 1 : 2)];
+                string maxText = to_string(setting.maxValue);
+                Util::printHeader(string("Change ") + setting.label, -55, string("Current ") + setting.label + ": " + to_string(*setting.field) + setting.unit + "\n\n");
+                if (int newValue = 0; Util::promptNumber(string("Enter new ") + setting.label + " (1-" + maxText + ", or 0 to cancel): ", newValue, 1, setting.maxValue,
+                        string(setting.label) + " must be between 1" + setting.unit + " and " + maxText + setting.unit + ".") &&
+                    newValue != *setting.field && !persistSetting(setting.label, *setting.field, newValue)) break;
+            } else if (settingsChoice == 5) {
                 Util::printHeader("Change Database Password", -55, "Current Database Password: " + passwordDisplay + "\n\n(Enter new password, type 'CLEAR' to unset, or 0 to cancel)\n");
                 if (string newPassword = Util::readPassword("Enter new password: "); !newPassword.empty() && newPassword != "0" &&
-                    !persistSetting(Settings::dbPass, newPassword == "CLEAR" ? string() : newPassword)) break;
-            } else if (menuChoice == 7) {
+                    !persistSetting("Database Password", Settings::dbPass, newPassword == "CLEAR" ? string() : newPassword)) break;
+            } else if (settingsChoice == 7) {
                 Util::printHeader("Change Student Discount", -55, "Current Student Discount: " + Util::formatNumber(Settings::discount, -1) + "%\n\n");
                 if (double newDiscount = 0.0; !Util::promptNumber("Enter new Student Discount (0-100, or negative to cancel): ", newDiscount, 0.0, 100.0,
                         "Student Discount must be between 0% and 100%.") || newDiscount == Settings::discount) continue;
