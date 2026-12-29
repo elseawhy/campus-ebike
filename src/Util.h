@@ -125,6 +125,7 @@ inline bool runQuery(ResultType& outResult, const std::string& errorContext, con
             mysqlpp::Transaction transaction(Database::conn);
             outResult = func(args...);
             if constexpr (!std::is_arithmetic_v<ResultType>) transaction.commit();
+            else if constexpr (std::is_same_v<ResultType, bool>) { if (outResult) transaction.commit(); }
             else if (outResult > 0) transaction.commit();
         } else if constexpr (std::is_convertible_v<const Func&, std::string>)
             outResult = Database::execute<!std::is_same_v<ResultType, mysqlpp::SimpleResult>>(func, args...);
