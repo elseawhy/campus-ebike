@@ -42,23 +42,19 @@ void BikeManagement::chargeBike() {
                 break;
             }
 
-            Util::PageChoice bikePage = Util::paginate(bikes, { hubTitle, "Toggle", 3, "", "Batch" });
-            if (bikePage.action == Util::PAGE_CANCEL) break;
-            if (!verifySession(Database::currentRole)) return;
-
             int chargeStatus = 0;
-            if (bikePage.action == Util::PAGE_SELECT && bikePage.id > 0 && bikePage.rowIndex >= 0)
+            if (Util::PageChoice bikePage = Util::paginate(bikes, { hubTitle, "Toggle", 3, "", "Batch" }); bikePage.action == Util::PAGE_CANCEL) break;
+            else if (!verifySession(Database::currentRole)) return;
+            else if (bikePage.action == Util::PAGE_SELECT && bikePage.id > 0 && bikePage.rowIndex >= 0)
                 chargeStatus = applyChargeUpdate(bikes[bikePage.rowIndex]["RawState"].at(0) == 'L' ? stationPage.id : -stationPage.id, bikePage.id);
             else if (bikePage.action == Util::PAGE_ADD) {
                 int lowBatteryCount = 0, chargingCount = 0, menuWidth = 70;
                 for (const mysqlpp::Row& bike : bikes) ++(bike["RawState"].at(0) == 'L' ? lowBatteryCount : chargingCount);
                 string previewBody = Util::formatTableBody(bikes, menuWidth);
-                if (int batchChoice = Util::selectMenu(hubTitle, { "Plug In All (" + to_string(lowBatteryCount) + ")", "Unplug All (" + to_string(chargingCount) + ")" }, -menuWidth, previewBody); batchChoice != 0) {
-                    if (!verifySession(Database::currentRole)) return;
-                    bool isPlugIn = (batchChoice == 1);
-                    if ((isPlugIn ? lowBatteryCount : chargingCount) == 0) Util::showMessage(string("[NOTICE] No ") + (isPlugIn ? "low-battery" : "charging") + " bikes currently at " + stationName + ".");
-                    else chargeStatus = applyChargeUpdate(isPlugIn ? stationPage.id : -stationPage.id);
-                }
+                if (int batchChoice = Util::selectMenu(hubTitle, { "Plug In All (" + to_string(lowBatteryCount) + ")", "Unplug All (" + to_string(chargingCount) + ")" }, -menuWidth, previewBody); batchChoice == 0) continue;
+                else if (!verifySession(Database::currentRole)) return;
+                else if (bool isPlugIn = (batchChoice == 1); (isPlugIn ? lowBatteryCount : chargingCount) == 0) Util::showMessage(string("[NOTICE] No ") + (isPlugIn ? "low-battery" : "charging") + " bikes currently at " + stationName + ".");
+                else chargeStatus = applyChargeUpdate(isPlugIn ? stationPage.id : -stationPage.id);
             }
             if (chargeStatus > 0) {
                 stationsNeedRefresh = bikesNeedRefresh = true;
@@ -95,13 +91,11 @@ void BikeManagement::repairBike() {
             string modelName = string(ticket["ModelName"]), locationName = string(ticket["LocationName"]);
             bool hasRepairCost = !ticket["RepairCost"].is_null();
             double repairCost = hasRepairCost ? static_cast<double>(ticket["RepairCost"]) : 0.0;
-            int repairChoice = Util::selectMenu("Ongoing Bike Repair", { hasRepairCost ? "Update Repair Cost" : "Input Repair Cost", "Finish Repair", "Cancel Repair (Return to Damaged)" }, 58,
+            if (int repairChoice = Util::selectMenu("Ongoing Bike Repair", { hasRepairCost ? "Update Repair Cost" : "Input Repair Cost", "Finish Repair", "Cancel Repair (Return to Damaged)" }, 58,
                 "Repair ID        : #" + to_string(repairID) + "\nBike ID          : #" + to_string(bikeID) + " (" + modelName + ")\nLocation         : " + locationName
                 + "\nBike State       : " + getStateDisplayName(ticket["State"].at(0)) + "\nDate Reported    : " + string(ticket["DateReported"])
-                + "\nIssue Description: " + string(ticket["Description"]) + "\nRepair Cost      : " + (hasRepairCost ? ("RM " + Util::formatNumber(repairCost)) : "Not entered yet") + "\n");
-            if (repairChoice == 0 || !verifySession(Database::currentRole)) return;
-
-            if (repairChoice == 1) {
+                + "\nIssue Description: " + string(ticket["Description"]) + "\nRepair Cost      : " + (hasRepairCost ? ("RM " + Util::formatNumber(repairCost)) : "Not entered yet") + "\n"); repairChoice == 0 || !verifySession(Database::currentRole)) return;
+            else if (repairChoice == 1) {
                 Util::printHeader("Enter Repair Cost", -50, hasRepairCost ? ("Current Cost: RM " + Util::formatNumber(repairCost) + "\n\n") : "");
                 if (double inputCost = 0.0; !Util::promptNumber("Enter repair cost in RM (0 - 9999.99, or negative to cancel): ", inputCost, 0.0, 9999.99, "Repair cost must be between RM 0.00 and RM 9999.99.") ||
                     (hasRepairCost && inputCost == repairCost)) continue;
@@ -153,15 +147,10 @@ void BikeManagement::repairBike() {
                     + (existingRepairID > 0 ? ("Issue   : " + string(selectedBike[2]) + "\n") : ""),
                     "Are you sure you want to start repairing Bike #" + to_string(bikePage.id) + " (" + string(selectedBike[1]) + ")? (y/n): ")) continue;
 
-            string description;
-            if (existingRepairID <= 0 && (description = Util::readLine("Enter reported issue (Enter for default, or 0 to cancel): ")) == "0") continue;
-            if (Util::utf8Length(description) > 255) {
-                Util::showMessage("[ERROR] Reported issue must be at most 255 characters.");
-                continue;
-            }
-
-            if (!verifySession(Database::currentRole)) return;
-            if (runQuery<true>(existingRepairID, "Failed to start repair", startRepair, bikePage.id, existingRepairID > 0 ? mysqlpp::SQLTypeAdapter(existingRepairID) : mysqlpp::SQLTypeAdapter(description))) {
+            if (string description; existingRepairID <= 0 && (description = Util::readLine("Enter reported issue (Enter for default, or 0 to cancel): ")) == "0") continue;
+            else if (Util::utf8Length(description) > 255) Util::showMessage("[ERROR] Reported issue must be at most 255 characters.");
+            else if (!verifySession(Database::currentRole)) return;
+            else if (runQuery<true>(existingRepairID, "Failed to start repair", startRepair, bikePage.id, existingRepairID > 0 ? mysqlpp::SQLTypeAdapter(existingRepairID) : mysqlpp::SQLTypeAdapter(description))) {
                 if (existingRepairID < 0) return;
                 if (existingRepairID > 0) Util::clearPageState(listTitle);
                 Util::showMessage(existingRepairID > 0
