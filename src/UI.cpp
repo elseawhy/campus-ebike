@@ -32,7 +32,7 @@ void UI::run() {
     mysqlpp::StoreQueryResult queryResult;
     while (true) {
         if (Database::currentUserID <= 0) {
-            int authChoice = Util::selectMenu("", { "Login", "Register", "Exit" }, -68,
+            int authChoice = Util::selectMenu("", { "Login", "Register" }, -68,
                 R"(   ______                                ______   ____  _ __)" "\n"
                 R"(  / ____/___ _____ ___  ____  __  ______/ ____/  / __ )(_) /_____)" "\n"
                 R"( / /   / __ `/ __ `__ \/ __ \/ / / / ___/ __/___/ __  / / //_/ _ \)" "\n"
@@ -41,9 +41,9 @@ void UI::run() {
                 R"(                    /_/            __o   Campus E-Bike Rental System)" "\n"
                 R"(                                 _ \<,_)" "\n"
                 R"(                                (_)/ (_))" "\n"
-                "  Connected: " + Settings::dbName + " (" + Settings::dbHost + ":" + to_string(Settings::dbPort) + ")\n");
+                "  Connected: " + Settings::dbName + " (" + Settings::dbHost + ":" + to_string(Settings::dbPort) + ")\n", "Exit");
             if (authChoice == 2) UserManagement::addUser();
-            else if (authChoice == 3) {
+            else if (authChoice == 0) {
                 cout << "Exiting the program. Goodbye!\n";
                 return;
             } else for (int attempts = 0; attempts < 3; ++attempts) {
@@ -82,7 +82,8 @@ void UI::run() {
         bool isAdmin = (Database::currentRole == 'A'), isStaffOrAdmin = (Database::currentRole == 'E' || isAdmin);
         int activeBikeID = 0;
 
-        string info = Util::pad("  Logged in as: " + Util::truncateUtf8(string(queryResult[0]["Name"]), 35), 53) + "   __o\n"
+        string currentUserName = string(queryResult[0]["Name"]);
+        string info = Util::pad("  Logged in as: " + Util::truncateUtf8(currentUserName, 35), 53) + "   __o\n"
                     + Util::pad("  Role:         " + UserManagement::getRoleDisplayName(Database::currentRole), 53) + " _ \\<,_\n"
                     + string(52, '-') + " (_)/ (_) --\n";
         if (isStaffOrAdmin) {
@@ -130,17 +131,21 @@ void UI::run() {
         int menuChoice = Util::selectMenu("Campus E-Bike Rental System", {
             { 1, "Manage Profile" }, { 2, activeBikeID > 0 ? ("Active Rental (Bike #" + to_string(activeBikeID) + ")") : "Rent a Bike" },
             { 3, "Rental History" }, { 4, isStaffOrAdmin ? "Bike Management" : "" }, { 5, isAdmin ? "User Management" : "" },
-            { 6, isStaffOrAdmin ? "Rental Management" : "" }, { 7, isAdmin ? "Analytics & Reports" : "" }, { 8, isAdmin ? "System Settings" : "" }, { 9, "Logout" }
-        }, 64, info);
+            { 6, isStaffOrAdmin ? "Rental Management" : "" }, { 7, isAdmin ? "Analytics & Reports" : "" }, { 8, isAdmin ? "System Settings" : "" }
+        }, 64, info, "Logout");
         if (menuChoice == 1) UserManagement::editUser();
         else if (menuChoice == 2) RentalManagement::handleRental();
         else if (menuChoice == 3 || menuChoice == 6) RentalManagement::viewRentals(menuChoice == 6);
         else if (menuChoice == 4) BikeManagement::menu();
         else if (menuChoice == 5) UserManagement::menu();
         else if (menuChoice == 7) Report::viewDashboard();
-        else if (menuChoice == 9) {
-            Util::clearPageState();
-            Database::currentUserID = -1;
+        else if (menuChoice == 0) {
+            if (Util::confirm("Confirm Logout",
+                    "Logged in as: " + currentUserName + " (" + UserManagement::getRoleDisplayName(Database::currentRole) + ")\n",
+                    "Are you sure you want to logout? (y/n): ")) {
+                Util::clearPageState();
+                Database::currentUserID = -1;
+            }
         } else if (menuChoice == 8) while (verifySession('A')) {
             runQuery(Settings::discount, "Failed to load student discount", Query::getActiveDiscount, 0.0);
             string passwordDisplay = Settings::dbPass.empty() ? "(not set)" : "********";
@@ -149,8 +154,8 @@ void UI::run() {
                 "Database Name:        " + Settings::dbName, "Database Username:    " + Settings::dbUser,
                 "Database Password:    " + passwordDisplay,  "Page Size:            " + to_string(Settings::pageSize),
                 "Student Discount (%): " + Util::formatNumber(Settings::discount, -1) + "%", "View Discount History",
-                "Stolen Threshold (h): " + to_string(Settings::stolenHours) + " hr(s)", "Return to Main Menu"
-            }, 72)) == 10 || !verifySession('A')) break;
+                "Stolen Threshold (h): " + to_string(Settings::stolenHours) + " hr(s)"
+            }, 72)) == 0 || !verifySession('A')) break;
 
             if (menuChoice == 1 || menuChoice == 3 || menuChoice == 4) {
                 const char* labels[] = { "Database Host", "Database Name", "Database Username" };

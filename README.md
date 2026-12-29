@@ -9,7 +9,7 @@ A keyboard-driven C++17 Command-Line Interface (CLI) application backed by Maria
 - **Role-Based Access Control (RBAC):** Supports four roles—**Admin**, **Staff**, **Student**, and **Non-Student**—with salted SHA-256 password hashing and live session/role verification.
 - **Fleet, Charging & Repair Workflows:** Manage bike models, docking locations, batch bike insertion (chunked in groups of 500), battery charging queues, repair tickets with cost tracking, and stolen/disposed bike states guarded by transactional station capacity locks.
 - **Atomic Rentals & Dynamic Pricing:** Enforces one active rental per user, snapshots the active `RateID` and student `DiscountID` at checkout, computes exact integer-cent fees, supports temporal rate/discount history versioning, and enforces stolen-bike threshold auto-bans (respecting Staff/Admin privilege rules).
-- **Interactive CLI & Paginated Listings:** Raw-mode arrow-key navigation with live case-insensitive search (`S`), quick hotkeys (`A`/`D`/`Enter`/`Esc`), and automatic numeric-prompt fallback in non-interactive terminals.
+- **Interactive CLI & Paginated Listings:** Raw-mode arrow-key navigation with direct `1`–`9` menu selection, live case-insensitive search (`S`), quick hotkeys (`A`/`D`/`Enter`/`Esc` back & confirmed logout), and automatic numeric-prompt fallback in non-interactive terminals.
 - **Terminal Analytics Dashboard:** Displays ANSI color-coded financial trend charts, top bike model rankings, fleet health, and user demographics across four windows (**All-Time**, **Today**, **7 Days**, and **30 Days**).
 
 ---
@@ -151,11 +151,12 @@ x64\Release\campus-ebike.exe
 | Key | Action |
 | :--- | :--- |
 | `↑` / `↓` / `←` / `→` | Navigate menus, pages, or table rows |
+| `1`–`9` | Directly select numbered menu options 1–9 |
 | `Enter` | Select highlighted option or record |
 | `S` | Case-insensitive search in paginated listings |
 | `A` | Add a new record (when available) |
 | `D` | Delete / dispose highlighted record (when available) |
-| `Esc` | Clear active search, or go back / cancel |
+| `Esc` | Clear active search, go back / cancel, confirm logout, or exit |
 
 In non-interactive terminals where raw mode is unavailable, menus and tables automatically fall back to numbered text prompts.
 

@@ -76,7 +76,7 @@ void BikeManagement::menu() {
         int choice = Util::selectMenu("Bike Management", {
             { 1, "Manage Bikes" }, { 2, "Charge Bike" },
             { 3, activeRepairBikeID > 0 ? ("Active Repair (Bike #" + to_string(activeRepairBikeID) + ")") : "Repair Bike" },
-            { 4, isAdmin ? "Manage Models" : "View Bike Models" }, { 5, isAdmin ? "Manage Locations" : "View Locations" }, { 6, "Return to Main Menu" }
+            { 4, isAdmin ? "Manage Models" : "View Bike Models" }, { 5, isAdmin ? "Manage Locations" : "View Locations" }
         }, 75,
             " Total Inventory: " + string(stats["TotalBikes"]) + " Bikes across " + string(stats["TotalLocations"]) + " Locations (" + string(stats["TotalCapacity"]) + " Docking Slots)\n"
             + string(75, '-') + "\n  [READY TO RIDE]           [BIKE HEALTH]             [MAINTENANCE]\n"
@@ -86,7 +86,7 @@ void BikeManagement::menu() {
             + (activeRepairBikeID > 0 ? (string(75, '-') + "\n Notice: You have an ongoing repair ticket for Bike #" + to_string(activeRepairBikeID) + "!\n")
                 : (static_cast<int>(stats["TotalBikes"]) + static_cast<int>(stats["StolenCount"]) + static_cast<int>(stats["DisposedCount"]) == 0
                     ? (string(75, '-') + "\n Notice: No bikes currently in the system. Select 'Manage Bikes' and press [A] to add bikes.\n") : "")));
-        if (choice == 6 || !verifySession(Database::currentRole)) return;
+        if (choice == 0 || !verifySession(Database::currentRole)) return;
 
         if (choice == 2) chargeBike();
         else if (choice == 3) repairBike();
@@ -181,18 +181,18 @@ void BikeManagement::menu() {
                         }
 
                         if (currentState == 'S') {
-                            int stolenAction = Util::selectMenu("Stolen Bike #" + bikeIDText, { { 1, "Recover Bike" }, { 2, isAdmin ? "Dispose Bike Permanently" : "" }, { 3, "Return to Bike List" } }, 55,
+                            int stolenAction = Util::selectMenu("Stolen Bike #" + bikeIDText, { { 1, "Recover Bike" }, { 2, isAdmin ? "Dispose Bike Permanently" : "" } }, 55,
                                 "  Model:          " + modelName + "\n  Last Location:  " + locationName + "\n  Last User:      " + string(row["LastUser"])
                                 + "\n  Stolen Date:    " + string(row["DeletionDate"]) + "\n" + formatStolenHistory(stolenHistory));
-                            if (stolenAction == 3) break;
+                            if (stolenAction == 0) break;
                             if (!verifySession(Database::currentRole)) return;
                             if (stolenAction == 1) {
                                 if ((stolenAction = selectLocation(locationName, "Recover Bike #" + bikeIDText + " - Select Dock Location")) <= 0) continue;
                                 if (!verifySession(Database::currentRole)) return;
 
                                 char recoveredState = static_cast<char>(Util::selectMenu("Select Recovered Condition",
-                                    { { 'A', "Available (A)" }, { 'L', "Low Battery (L)" }, { 'D', "Damaged (D)" }, { 0, "Cancel" } }, 55,
-                                    "  Bike: #" + bikeIDText + " (" + modelName + ")\n  Dock: " + locationName + "\n"));
+                                    { { 'A', "Available (A)" }, { 'L', "Low Battery (L)" }, { 'D', "Damaged (D)" } }, 55,
+                                    "  Bike: #" + bikeIDText + " (" + modelName + ")\n  Dock: " + locationName + "\n", "Cancel"));
                                 if (recoveredState == '\0') continue;
                                 if (!verifySession(Database::currentRole)) return;
 
@@ -229,9 +229,12 @@ void BikeManagement::menu() {
                             } else bikeHeader += "  Assigned Staff:   Unassigned\n";
                             bikeHeader += formatStolenHistory(stolenHistory);
 
-                            if (Util::selectMenu((currentState == 'R' ? "Bike Under Repair #" : "Bike With Open Repair #") + bikeIDText, {
-                                { 1, (isAdmin || (repairID > 0 && static_cast<int>(repairResult[0]["UserID"]) == Database::currentUserID)) ? (currentState == 'R' ? "Cancel Repair (Return to Damaged)" : "Cancel Open Repair Ticket") : "" }, { 2, "Return to Bike List" }
-                            }, 64, bikeHeader) != 1) break;
+                            string repairTitle = (currentState == 'R' ? "Bike Under Repair #" : "Bike With Open Repair #") + bikeIDText;
+                            if (!(isAdmin || (repairID > 0 && static_cast<int>(repairResult[0]["UserID"]) == Database::currentUserID))) {
+                                Util::showCard(repairTitle, bikeHeader, 64);
+                                break;
+                            }
+                            if (Util::selectMenu(repairTitle, { { 1, currentState == 'R' ? "Cancel Repair (Return to Damaged)" : "Cancel Open Repair Ticket" } }, 64, bikeHeader) != 1) break;
                             if (!verifySession(Database::currentRole)) return;
                             if (bool cancelled = false; Util::confirm("Cancel Repair Confirmation",
                                     "Bike    : #" + bikeIDText + " (" + modelName + ")\nLocation: " + locationName + "\n"
@@ -247,8 +250,8 @@ void BikeManagement::menu() {
                             continue;
                         }
 
-                        int action = Util::selectMenu("Selected Bike #" + bikeIDText, { { 1, "Change Location" }, { 2, "Change Bike State" }, { 3, isAdmin ? "Delete Bike" : "" }, { 4, "Return to Bike List" } }, 62, bikeHeader + formatStolenHistory(stolenHistory));
-                        if (action == 4) break;
+                        int action = Util::selectMenu("Selected Bike #" + bikeIDText, { { 1, "Change Location" }, { 2, "Change Bike State" }, { 3, isAdmin ? "Delete Bike" : "" } }, 62, bikeHeader + formatStolenHistory(stolenHistory));
+                        if (action == 0) break;
                         if (!verifySession(Database::currentRole)) return;
 
                         if (action == 1) {
@@ -264,8 +267,8 @@ void BikeManagement::menu() {
                             }
                         } else if (action == 2) {
                             char newState = static_cast<char>(Util::selectMenu("Change State - Bike #" + bikeIDText,
-                                { { 'A', "Available (A)" }, { 'L', "Low Battery (L)" }, { 'C', "Charging (C)" }, { 'D', "Damaged (D)" }, { 'S', "Stolen (S)" }, { 0, "Cancel" } }, 55,
-                                "  Current State: " + getStateDisplayName(currentState) + " (" + currentState + ")\n"));
+                                { { 'A', "Available (A)" }, { 'L', "Low Battery (L)" }, { 'C', "Charging (C)" }, { 'D', "Damaged (D)" }, { 'S', "Stolen (S)" } }, 55,
+                                "  Current State: " + getStateDisplayName(currentState) + " (" + currentState + ")\n", "Cancel"));
                             if (newState == '\0' || newState == currentState) continue;
                             if (newState == 'S' && !Util::confirm("Mark Bike Stolen", "Bike    : #" + bikeIDText + " (" + modelName + ")\nLocation: " + locationName + "\n",
                                     "Are you sure you want to mark Bike #" + bikeIDText + " as Stolen (S)? (y/n): ")) continue;

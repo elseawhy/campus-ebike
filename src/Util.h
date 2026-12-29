@@ -89,8 +89,8 @@ public:
         return (total > 0) ? static_cast<int>((part * 100.0) / total + 0.5) : 0;
     }
 
-    static int selectMenu(const std::string& title, std::initializer_list<MenuItem> items, int width = 60, const std::string& headerText = "");
-    static int selectMenu(const std::string& title, std::initializer_list<std::string> options, int width = 60, const std::string& headerText = "");
+    static int selectMenu(const std::string& title, std::initializer_list<MenuItem> items, int width = 60, const std::string& headerText = "", const std::string& escapeLabel = "Back");
+    static int selectMenu(const std::string& title, std::initializer_list<std::string> options, int width = 60, const std::string& headerText = "", const std::string& escapeLabel = "Back");
 
     static bool confirm(const std::string& header, const std::string& body = "", const std::string& prompt = "", int width = -55) {
         if (!prompt.empty()) printHeader(header, width, body);

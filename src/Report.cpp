@@ -208,6 +208,6 @@ static string buildReportBody(int period) {
 
 void Report::viewDashboard() {
     string body;
-    for (int period = 1; period != 5 && verifySession('A') && runQuery<true>(body, "Failed to generate report", buildReportBody, period); )
-        period = Util::selectMenu("System Analytics & Reports", { "All-Time", "Today", "7 Days", "30 Days", "Back" }, -86, body);
+    for (int period = 1; period != 0 && verifySession('A') && runQuery<true>(body, "Failed to generate report", buildReportBody, period); )
+        period = Util::selectMenu("System Analytics & Reports", { "All-Time", "Today", "7 Days", "30 Days" }, -86, body);
 }

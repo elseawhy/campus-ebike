@@ -53,7 +53,7 @@ void BikeManagement::chargeBike() {
                 int lowBatteryCount = 0, chargingCount = 0, menuWidth = 70;
                 for (const mysqlpp::Row& bike : bikes) ++(bike["RawState"].at(0) == 'L' ? lowBatteryCount : chargingCount);
                 string previewBody = Util::formatTableBody(bikes, menuWidth);
-                if (int batchChoice = Util::selectMenu(hubTitle, { "Plug In All (" + to_string(lowBatteryCount) + ")", "Unplug All (" + to_string(chargingCount) + ")", "Cancel" }, -menuWidth, previewBody); batchChoice != 3) {
+                if (int batchChoice = Util::selectMenu(hubTitle, { "Plug In All (" + to_string(lowBatteryCount) + ")", "Unplug All (" + to_string(chargingCount) + ")" }, -menuWidth, previewBody, "Cancel"); batchChoice != 0) {
                     if (!verifySession(Database::currentRole)) return;
                     bool isPlugIn = (batchChoice == 1);
                     if ((isPlugIn ? lowBatteryCount : chargingCount) == 0) Util::showMessage(string("[NOTICE] No ") + (isPlugIn ? "low-battery" : "charging") + " bikes currently at " + stationName + ".");
@@ -95,11 +95,11 @@ void BikeManagement::repairBike() {
             string modelName = string(ticket["ModelName"]), locationName = string(ticket["LocationName"]);
             bool hasRepairCost = !ticket["RepairCost"].is_null();
             double repairCost = hasRepairCost ? static_cast<double>(ticket["RepairCost"]) : 0.0;
-            int repairChoice = Util::selectMenu("Ongoing Bike Repair", { hasRepairCost ? "Update Repair Cost" : "Input Repair Cost", "Finish Repair", "Cancel Repair (Return to Damaged)", "Go Back" }, 58,
+            int repairChoice = Util::selectMenu("Ongoing Bike Repair", { hasRepairCost ? "Update Repair Cost" : "Input Repair Cost", "Finish Repair", "Cancel Repair (Return to Damaged)" }, 58,
                 "Repair ID        : #" + to_string(repairID) + "\nBike ID          : #" + to_string(bikeID) + " (" + modelName + ")\nLocation         : " + locationName
                 + "\nBike State       : " + getStateDisplayName(ticket["State"].at(0)) + "\nDate Reported    : " + string(ticket["DateReported"])
                 + "\nIssue Description: " + string(ticket["Description"]) + "\nRepair Cost      : " + (hasRepairCost ? ("RM " + Util::formatNumber(repairCost)) : "Not entered yet") + "\n");
-            if (repairChoice == 4 || !verifySession(Database::currentRole)) return;
+            if (repairChoice == 0 || !verifySession(Database::currentRole)) return;
 
             if (repairChoice == 1) {
                 Util::printHeader("Enter Repair Cost", -50, hasRepairCost ? ("Current Cost: RM " + Util::formatNumber(repairCost) + "\n\n") : "");

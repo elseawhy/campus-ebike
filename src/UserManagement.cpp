@@ -24,8 +24,8 @@ static int updateUserRole(int userID, char newRole) {
 static char selectRoleMenu(const string& title, const string& headerText) {
     return static_cast<char>(Util::selectMenu(title, {
         { 'S', title[0] == 'A' ? "Student (S)" : "" },
-        { 'N', "Non-Student (N)" }, { 'E', "Staff (E)" }, { 'A', "Admin (A)" }, { 0, "Cancel" }
-    }, title[0] == 'A' ? 55 : 60, headerText));
+        { 'N', "Non-Student (N)" }, { 'E', "Staff (E)" }, { 'A', "Admin (A)" }
+    }, title[0] == 'A' ? 55 : 60, headerText, "Cancel"));
 }
 
 static int checkUserUnique(const char* column, const string& value, int excludeID = 0) {
@@ -183,12 +183,12 @@ bool UserManagement::editUser(int targetUserID) {
             { 2, "Full Name:      " + string(row["Name"]) }, { 3, "Username:       " + currentUsername },
             { 4, "Email Address:  " + string(row["Email"]) + (readOnlyEmail ? " (Read Only)" : "") }, { 5, "Phone Number:   " + string(row["PhoneNumber"]) },
             { 6, isAdminView ? "Reset Password: ********" : "Password:       ********" },
-            { 7, isAdminView ? "Delete User Account" : "" }, { 8, isAdminView ? "Return to User List" : "Return to Main Menu" }
+            { 7, isAdminView ? "Delete User Account" : "" }
         }, isAdminView ? 68 : 76,
             "  User ID:        " + string(row["UserID"]) + "\n"
             + (isAdminView ? ("  Active Rentals: " + string(row["ActiveRentals"]) + " bike(s)\n  Open Repairs:   " + string(row["ActiveRepairs"]) + " repair job(s)\n")
                            : ("  Role:           " + getRoleDisplayName(currentRole) + " (" + currentRole + ")\n")));
-        if (choice == 8 || !verifySession(viewerRole)) return hasMutated;
+        if (choice == 0 || !verifySession(viewerRole)) return hasMutated;
 
         if ((choice == 1 && readOnlyRole) || (choice == 4 && readOnlyEmail)) {
             Util::showMessage(string("[ERROR] Institutional ") + (choice == 1 ? "student account roles" : "email addresses") + " cannot be modified.");

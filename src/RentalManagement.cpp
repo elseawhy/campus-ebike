@@ -109,12 +109,12 @@ void RentalManagement::handleRental() {
         double hourlyRate = static_cast<double>(rental["HourlyRate"]), discountPercent = rental["DiscountID"].is_null() ? -1.0 : static_cast<double>(rental["DiscountPercent"]);
         RentalCost cost = calculateCost(rental);
 
-        if (Util::selectMenu("Ongoing Bike Rental", { "Return Bike & End Trip", "Return to Main Menu" }, 60,
+        if (Util::selectMenu("Ongoing Bike Rental", { "Return Bike & End Trip" }, 60,
                 "Rental ID       : #" + to_string(rentalID) + "\nBike ID         : #" + to_string(bikeID) + " (" + modelName + ")\nPick-up Location: " + pickUpStationName
                 + "\nStart Time      : " + startTime + "\nElapsed Time    : " + formatDuration(seconds) + " (" + to_string(cost.billableMinutes) + " minute(s) billable)\n"
                 + "Hourly Rate     : RM " + Util::formatNumber(hourlyRate) + " / hour\n" + formatPricingTier(discountPercent, "Discount Applied")
                 + "Estimated Cost  : RM " + Util::formatNumber(cost.totalPayable)
-                + (discountPercent >= 0.0 ? (" (Standard: RM " + Util::formatNumber(cost.standardFee) + ", Discount: -RM " + Util::formatNumber(cost.discount) + ")\n") : "\n")) == 2 ||
+                + (discountPercent >= 0.0 ? (" (Standard: RM " + Util::formatNumber(cost.standardFee) + ", Discount: -RM " + Util::formatNumber(cost.discount) + ")\n") : "\n")) == 0 ||
             !verifySession()) return;
 
         string dropOffStationName;
@@ -214,14 +214,14 @@ void RentalManagement::viewRentals(bool manageAll) {
                  canBanRider = (riderUserID != Database::currentUserID) && (manageRole == 'A' || !riderIsPrivileged) && (static_cast<int>(activeRow["RiderOpenRepairs"]) == 0),
                  canMarkStolen = (activeElapsedSeconds >= static_cast<long long>(Settings::stolenHours) * 3600LL);
             int choice = Util::selectMenu("Manage Active Rental #" + rentalIDText, {
-                { 1, "Force Return Bike" }, { 2, canMarkStolen ? (canBanRider ? "Mark Bike Stolen (& Ban User)" : "Mark Bike Stolen") : "" }, { 3, "Return to Rentals" }
+                { 1, "Force Return Bike" }, { 2, canMarkStolen ? (canBanRider ? "Mark Bike Stolen (& Ban User)" : "Mark Bike Stolen") : "" }
             }, 66,
                 "  Rider           : " + riderName + " (" + riderUsername + " - " + UserManagement::getRoleDisplayName(activeRiderRole) + ")\n"
                 + "  Bike            : #" + bikeIDText + " (" + modelName + ")\n  Last Location   : " + string(activeRow["CurrentLocation"])
                 + "\n  Start Time      : " + string(activeRow["StartTime"]) + "\n  Elapsed Time    : " + formatDuration(activeElapsedSeconds) + " (" + to_string(activeCost.billableMinutes) + " min billable)\n"
                 + "  Estimated Fee   : RM " + Util::formatNumber(activeCost.totalPayable) + "\n"
                 + (!canMarkStolen ? ("  Mark Stolen     : Available after " + to_string(Settings::stolenHours) + " hr(s) elapsed\n") : ""));
-            if (choice == 3) break;
+            if (choice == 0) break;
             if (!verifySession(manageRole)) return;
 
             if (choice == 1) {

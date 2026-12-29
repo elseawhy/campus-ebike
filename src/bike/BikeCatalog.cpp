@@ -146,14 +146,14 @@ void BikeManagement::manageCatalog(bool isLocations) {
                 { isLocations ? 3 : 1, isLocations ? "View Bikes at Location" : (isAdmin ? "Update Model Name" : "") },
                 { isLocations ? 1 : 2, isAdmin ? (isLocations ? "Update Location Name" : "Update Hourly Rate") : "" },
                 { isLocations ? 2 : 3, isLocations ? (isAdmin ? "Update Capacity" : "") : "View Rate History" },
-                { 4, isAdmin ? (string("Delete ") + entity.label) : "" }, { 5, string("Return to ") + entity.label + " List" }
+                { 4, isAdmin ? (string("Delete ") + entity.label) : "" }
             }, isLocations ? 65 : 62,
                 isLocations
                     ? ("  Location ID:   #" + to_string(page.id) + "\n  Location Name: " + entityName + "\n  Dock Capacity: " + string(row["Capacity"])
                        + " bike(s)\n  Parked Bikes:  " + string(row["Parked Bikes"]) + " bike(s)\n  Free Slots:    " + string(row["Free Slots"]) + " slot(s)\n")
                     : ("  Model ID:       #" + to_string(page.id) + "\n  Model Name:     " + entityName + "\n  Current Rate:   RM " + Util::formatNumber(static_cast<double>(row["HourlyRate"]))
                        + " / hour\n  Effective Date: " + (row["StartDate"].is_null() ? "N/A" : string(row["StartDate"])) + "\n"));
-            if (choice == 5) break;
+            if (choice == 0) break;
             if (!verifySession(Database::currentRole)) return;
 
             if (choice == 1) {

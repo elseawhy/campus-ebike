@@ -170,7 +170,8 @@ static int readKey(RawModeGuard& rawGuard) {
                   : (firstByte == 27) ? KEY_ESCAPE
                   : (firstByte == 's' || firstByte == 'S' || firstByte == '/') ? KEY_SEARCH
                   : (firstByte == 'a' || firstByte == 'A') ? KEY_ADD
-                  : (firstByte == 'd' || firstByte == 'D') ? KEY_DELETE : 0;
+                  : (firstByte == 'd' || firstByte == 'D') ? KEY_DELETE
+                  : (firstByte >= '1' && firstByte <= '9') ? firstByte : 0;
     if (mappedKey != 0) rawGuard.clearPending();
     return mappedKey;
 }
@@ -238,7 +239,7 @@ string Util::formatNumber(double value, int decimals) {
 
 // --- Interactive Select Menu ---
 
-static int selectMenuItems(const string& title, const Util::MenuItem items[], int itemCount, int width, const string& headerText) {
+static int selectMenuItems(const string& title, const Util::MenuItem items[], int itemCount, int width, const string& headerText, const string& escapeLabel) {
     const Util::MenuItem* activeItems[16];
     int optionCount = 0;
     for (int index = 0; index < itemCount && optionCount < 16; ++index)
@@ -247,54 +248,63 @@ static int selectMenuItems(const string& title, const Util::MenuItem items[], in
 
     RawModeGuard rawGuard;
     bool horizontal = (width < 0);
-    int selected = rawGuard.active ? 0 : -1;
-    width = (std::max)(horizontal ? -width : width, title.empty() ? 0 : Util::utf8Length(title) + 4);
+    int selected = rawGuard.active ? 0 : -1, maxQuickKey = (std::min)(optionCount, 9);
+    string footer = (selected < 0) ? ""
+                  : ((optionCount > 1 ? (string(horizontal ? "[Left/Right]" : "[Arrows]") + " Navigate  ") : "")
+                     + "[1" + (maxQuickKey > 1 ? ("-" + to_string(maxQuickKey)) : "") + "/Enter] Select"
+                     + (escapeLabel.empty() ? "" : ("  [Esc] " + escapeLabel)) + "\n");
+    width = (std::max)({ horizontal ? -width : width, title.empty() ? 0 : Util::utf8Length(title) + 4,
+                         footer.empty() ? 0 : static_cast<int>(footer.length()) - 1 });
     while (true) {
         string menuBody;
         for (int index = 0; index < optionCount; ++index) {
-            const string& label = activeItems[index]->label;
+            string numberedLabel = to_string(index + 1) + ". " + activeItems[index]->label;
             if (horizontal)
-                menuBody += (index > 0 ? "    " : "") + ((selected < 0) ? (to_string(index + 1) + ". " + label)
-                                                                        : (index == selected ? "[> " + label + " <]" : " [ " + label + " ] "));
-            else menuBody += string(selected < 0 ? "" : (index == selected ? "  > " : "    ")) + to_string(index + 1) + ". " + label + "\n";
+                menuBody += (index > 0 ? "    " : "") + ((selected < 0) ? numberedLabel
+                                                                        : (index == selected ? "[> " + numberedLabel + " <]" : " [ " + numberedLabel + " ] "));
+            else menuBody += string(selected < 0 ? "" : (index == selected ? "  > " : "    ")) + numberedLabel + "\n";
         }
         clearScreen();
         cout << (title.empty() ? "" : formatHeader(title, width))
              << (headerText.empty() ? "" : (headerText + string(width, title.empty() ? '=' : '-') + "\n"))
              << (horizontal ? (string((std::max)(0, width - Util::utf8Length(menuBody)) / 2, ' ') + menuBody + "\n") : menuBody)
-             << string(width, '=') << "\n"
-             << (selected < 0 ? "" : (horizontal ? "[Left/Right] Navigate  [Enter] Select\n" : "[Arrows] Navigate  [Enter] Select\n")) << flush;
+             << string(width, '=') << "\n" << footer << flush;
 
         if (selected < 0) {
-            if (int choice = 0; Util::parseBounded(Util::readLine("Enter your choice: "), choice, 1, optionCount)) {
+            string prompt = "Enter your choice" + (escapeLabel.empty() ? "" : (" (or 0 to " + escapeLabel + ")")) + ": ";
+            if (int choice = 0; Util::parseBounded(Util::readLine(prompt), choice, escapeLabel.empty() ? 1 : 0, optionCount)) {
                 clearScreen();
-                return activeItems[choice - 1]->action;
+                return choice == 0 ? 0 : activeItems[choice - 1]->action;
             }
         } else while (true) {
             int key = readKey(rawGuard);
             bool isNext = (key == KEY_DOWN || (horizontal && key == KEY_RIGHT));
-            if (isNext || key == KEY_UP || (horizontal && key == KEY_LEFT)) {
+            if (optionCount > 1 && (isNext || key == KEY_UP || (horizontal && key == KEY_LEFT))) {
                 selected = (selected + (isNext ? 1 : optionCount - 1)) % optionCount;
                 break;
             }
-            if (key == KEY_ENTER) {
+            if (key == KEY_ENTER || (key >= '1' && key <= '9' && (key - '1') < optionCount)) {
                 clearScreen();
-                return activeItems[selected]->action;
+                return activeItems[key == KEY_ENTER ? selected : (key - '1')]->action;
+            }
+            if (key == KEY_ESCAPE && !escapeLabel.empty()) {
+                clearScreen();
+                return 0;
             }
         }
     }
 }
 
-int Util::selectMenu(const string& title, initializer_list<MenuItem> items, int width, const string& headerText) {
-    return selectMenuItems(title, items.begin(), static_cast<int>(items.size()), width, headerText);
+int Util::selectMenu(const string& title, initializer_list<MenuItem> items, int width, const string& headerText, const string& escapeLabel) {
+    return selectMenuItems(title, items.begin(), static_cast<int>(items.size()), width, headerText, escapeLabel);
 }
 
-int Util::selectMenu(const string& title, initializer_list<string> options, int width, const string& headerText) {
+int Util::selectMenu(const string& title, initializer_list<string> options, int width, const string& headerText, const string& escapeLabel) {
     MenuItem items[16];
     int count = (std::min)(16, static_cast<int>(options.size()));
     for (int index = 0; index < count; ++index)
         items[index] = { index + 1, options.begin()[index] };
-    return selectMenuItems(title, items, count, width, headerText);
+    return selectMenuItems(title, items, count, width, headerText, escapeLabel);
 }
 
 // --- Paginated Table ---
