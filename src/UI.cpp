@@ -32,7 +32,7 @@ void UI::run() {
     mysqlpp::StoreQueryResult queryResult;
     while (true) {
         if (Database::currentUserID <= 0) {
-            int authChoice = Util::selectMenu("", { "Login", "Register" }, -68,
+            if (int authChoice = Util::selectMenu("", { "Login", "Register" }, -68,
                 R"(   ______                                ______   ____  _ __)" "\n"
                 R"(  / ____/___ _____ ___  ____  __  ______/ ____/  / __ )(_) /_____)" "\n"
                 R"( / /   / __ `/ __ `__ \/ __ \/ / / / ___/ __/___/ __  / / //_/ _ \)" "\n"
@@ -41,8 +41,7 @@ void UI::run() {
                 R"(                    /_/            __o   Campus E-Bike Rental System)" "\n"
                 R"(                                 _ \<,_)" "\n"
                 R"(                                (_)/ (_))" "\n"
-                "  Connected: " + Settings::dbName + " (" + Settings::dbHost + ":" + to_string(Settings::dbPort) + ")\n");
-            if (authChoice == 2) UserManagement::addUser();
+                "  Connected: " + Settings::dbName + " (" + Settings::dbHost + ":" + to_string(Settings::dbPort) + ")\n"); authChoice == 2) UserManagement::addUser();
             else if (authChoice == 0) {
                 cout << "Exiting the program. Goodbye!\n";
                 return;
@@ -68,8 +67,7 @@ void UI::run() {
             continue;
         }
 
-        bool sessionLoaded = runQuery(queryResult, "Failed to verify session", Query::getUserAuth, Database::currentUserID, string());
-        if (!sessionLoaded || queryResult.empty() || !queryResult[0]["DeletionDate"].is_null()) {
+        if (bool sessionLoaded = runQuery(queryResult, "Failed to verify session", Query::getUserAuth, Database::currentUserID, string()); !sessionLoaded || queryResult.empty() || !queryResult[0]["DeletionDate"].is_null()) {
             if (sessionLoaded && !queryResult.empty()) showDeactivatedCard(queryResult[0]);
             else if (sessionLoaded) Util::showMessage("[ERROR] Your account no longer exists. Logging out.");
             Util::clearPageState();
@@ -128,24 +126,21 @@ void UI::run() {
                   + " [CAMPUS]     " + string(statsRow["AvailableBikes"]) + " bike(s) available across " + string(statsRow["TotalLocations"]) + " location(s)\n";
         }
 
-        int menuChoice = Util::selectMenu("Campus E-Bike Rental System", {
+        if (int menuChoice = Util::selectMenu("Campus E-Bike Rental System", {
             { 1, "Manage Profile" }, { 2, activeBikeID > 0 ? ("Active Rental (Bike #" + to_string(activeBikeID) + ")") : "Rent a Bike" },
             { 3, "Rental History" }, { 4, isStaffOrAdmin ? "Bike Management" : "" }, { 5, isAdmin ? "User Management" : "" },
             { 6, isStaffOrAdmin ? "Rental Management" : "" }, { 7, isAdmin ? "Analytics & Reports" : "" }, { 8, isAdmin ? "System Settings" : "" }
-        }, 64, info);
-        if (menuChoice == 1) UserManagement::editUser();
+        }, 64, info); menuChoice == 1) UserManagement::editUser();
         else if (menuChoice == 2) RentalManagement::handleRental();
         else if (menuChoice == 3 || menuChoice == 6) RentalManagement::viewRentals(menuChoice == 6);
         else if (menuChoice == 4) BikeManagement::menu();
         else if (menuChoice == 5) UserManagement::menu();
         else if (menuChoice == 7) Report::viewDashboard();
-        else if (menuChoice == 0) {
-            if (Util::confirm("Confirm Logout",
+        else if (menuChoice == 0 && Util::confirm("Confirm Logout",
                     "Logged in as: " + currentUserName + " (" + UserManagement::getRoleDisplayName(Database::currentRole) + ")\n",
                     "Are you sure you want to logout? (y/n): ")) {
-                Util::clearPageState();
-                Database::currentUserID = -1;
-            }
+            Util::clearPageState();
+            Database::currentUserID = -1;
         } else if (menuChoice == 8) while (verifySession('A')) {
             runQuery(Settings::discount, "Failed to load student discount", Query::getActiveDiscount);
             string passwordDisplay = Settings::dbPass.empty() ? "(not set)" : "********";
@@ -158,25 +153,21 @@ void UI::run() {
             }, 72)) == 0 || !verifySession('A')) break;
 
             if (menuChoice == 1 || menuChoice == 3 || menuChoice == 4) {
-                const char* labels[] = { "Database Host", "Database Name", "Database Username" };
-                string* fields[] = { &Settings::dbHost, &Settings::dbName, &Settings::dbUser };
-                int maxLengths[] = { 255, 64, 32 }, index = (menuChoice == 1) ? 0 : menuChoice - 2;
-                string newValue = Util::promptTextUpdate(string("Change ") + labels[index], *fields[index],
-                    string("Enter new ") + labels[index] + " (or press Enter to cancel): ");
-                if (newValue.empty()) continue;
-                if (!Settings::isValidDbText(newValue, static_cast<size_t>(maxLengths[index])))
-                    Util::showMessage(string("[ERROR] ") + labels[index] + " must use printable ASCII characters without spaces.");
-                else if (!persistSetting(*fields[index], newValue)) break;
+                const char* label = (menuChoice == 1) ? "Database Host" : ((menuChoice == 3) ? "Database Name" : "Database Username");
+                string& field = (menuChoice == 1) ? Settings::dbHost : ((menuChoice == 3) ? Settings::dbName : Settings::dbUser);
+                if (string newValue = Util::promptTextUpdate(string("Change ") + label, field,
+                        string("Enter new ") + label + " (or press Enter to cancel): "); newValue.empty()) continue;
+                else if (!Settings::isValidDbText(newValue, 255))
+                    Util::showMessage(string("[ERROR] ") + label + " must use printable ASCII characters without spaces.");
+                else if (!persistSetting(field, newValue)) break;
             } else if (menuChoice == 2 || menuChoice == 6 || menuChoice == 9) {
-                const char* labels[] = { "Database Port", "Page Size", "Stolen Threshold" };
-                int* fields[] = { &Settings::dbPort, &Settings::pageSize, &Settings::stolenHours };
-                int maxValues[] = { 65535, 100, 168 }, index = (menuChoice == 2) ? 0 : ((menuChoice == 6) ? 1 : 2);
-                const char* unit = (index == 2) ? " hr(s)" : "";
-                string maxText = to_string(maxValues[index]);
-                Util::printHeader(string("Change ") + labels[index], -55, string("Current ") + labels[index] + ": " + to_string(*fields[index]) + unit + "\n\n");
-                if (int newValue = 0; Util::promptNumber(string("Enter new ") + labels[index] + " (1-" + maxText + ", or 0 to cancel): ", newValue, 1, maxValues[index],
-                        string(labels[index]) + " must be between 1" + unit + " and " + maxText + unit + ".") &&
-                    newValue != *fields[index] && !persistSetting(*fields[index], newValue)) break;
+                const char *label = (menuChoice == 2) ? "Database Port" : ((menuChoice == 6) ? "Page Size" : "Stolen Threshold"), *unit = (menuChoice == 9) ? " hr(s)" : "";
+                int &field = (menuChoice == 2) ? Settings::dbPort : ((menuChoice == 6) ? Settings::pageSize : Settings::stolenHours), maxValue = (menuChoice == 2) ? 65535 : ((menuChoice == 6) ? 100 : 168);
+                string maxText = to_string(maxValue);
+                Util::printHeader(string("Change ") + label, -55, string("Current ") + label + ": " + to_string(field) + unit + "\n\n");
+                if (int newValue = 0; Util::promptNumber(string("Enter new ") + label + " (1-" + maxText + ", or 0 to cancel): ", newValue, 1, maxValue,
+                        string(label) + " must be between 1" + unit + " and " + maxText + unit + ".") &&
+                    newValue != field && !persistSetting(field, newValue)) break;
             } else if (menuChoice == 5) {
                 Util::printHeader("Change Database Password", -55, "Current Database Password: " + passwordDisplay + "\n\n(Enter new password, type 'CLEAR' to unset, or 0 to cancel)\n");
                 if (string newPassword = Util::readPassword("Enter new password: "); !newPassword.empty() && newPassword != "0" &&
