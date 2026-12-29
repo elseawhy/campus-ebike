@@ -14,8 +14,7 @@ static mysqlpp::StoreQueryResult getStationsWithCounts() {
 }
 
 static int updateLocationCapacity(int locationID, int newCapacity) {
-    int status = Query::checkLocationCapacity(locationID, -newCapacity);
-    if (status < 0) return status;
+    if (int status = Query::checkLocationCapacity(locationID, -newCapacity); status < 0) return status;
     Database::execute("UPDATE LOCATION SET Capacity = %0 WHERE LocationID = %1;", newCapacity, locationID);
     return 1;
 }
@@ -37,10 +36,7 @@ static int refreshCatalogRow(mysqlpp::StoreQueryResult& result, int& rowIndex) {
     int selectedID = static_cast<int>(result[rowIndex][0]);
     if (!runQuery(result, "Query failed", result.field_name(0)[0] == 'L' ? getStationsWithCounts : Query::getModelsWithRates)) return -1;
     for (int index = 0, count = static_cast<int>(result.size()); index < count; ++index)
-        if (static_cast<int>(result[index][0]) == selectedID) {
-            rowIndex = index;
-            return 1;
-        }
+        if (static_cast<int>(result[index][0]) == selectedID) return (rowIndex = index, 1);
     Util::showMessage(string("[ERROR] ") + CATALOG_ENTITIES[result.field_name(0)[0] == 'L'].label
                       + " ID #" + to_string(selectedID) + " no longer exists.");
     return 0;
@@ -57,15 +53,13 @@ static bool promptEntityName(string& outName, int excludeID) {
 }
 
 static bool deleteCatalogItem(mysqlpp::StoreQueryResult& result, int& rowIndex) {
-    int status = static_cast<int>(result[rowIndex]["TotalBikes"]) > 0 ? refreshCatalogRow(result, rowIndex) : 1;
-    if (status <= 0) return status == 0;
+    if (int status = static_cast<int>(result[rowIndex]["TotalBikes"]) > 0 ? refreshCatalogRow(result, rowIndex) : 1; status <= 0) return status == 0;
     const CatalogEntity& entity = CATALOG_ENTITIES[result.field_name(0)[0] == 'L'];
     const mysqlpp::Row& row = result[rowIndex];
     int entityID = static_cast<int>(row[0]), totalBikes = static_cast<int>(row["TotalBikes"]);
     string entityName = string(row[1]);
     bool isLocations = (entity.label[0] == 'L');
-    if (totalBikes > 0) {
-        int parkedBikes = isLocations ? static_cast<int>(row["Parked Bikes"]) : 0;
+    if (int parkedBikes = isLocations ? static_cast<int>(row["Parked Bikes"]) : 0; totalBikes > 0) {
         Util::showMessage(isLocations
             ? ("[ERROR] Cannot delete location '" + entityName + "':\n"
                + (parkedBikes > 0 ? ("There are currently " + to_string(parkedBikes) + " bike(s) parked at this location.\nPlease move or reassign those bikes before deleting this location.")
@@ -93,14 +87,13 @@ int BikeManagement::selectLocation(string& locationName, const string& header, i
             { header, "Select Location", -6, "No campus locations currently configured in the system." }, getStationsWithCounts);
         if (page.id <= 0 || page.rowIndex < 0) return 0;
         locationName = string(result[page.rowIndex]["Location Name"]);
-        int freeSlots = static_cast<int>(result[page.rowIndex]["Free Slots"]);
-        if (header.find("Pick-up") == string::npos && freeSlots <= 0) {
+        if (int freeSlots = static_cast<int>(result[page.rowIndex]["Free Slots"]); header.find("Pick-up") == string::npos && freeSlots <= 0) {
             Util::showMessage("[ERROR] Location '" + locationName + "' has no free docking slots.\nPlease choose another location.");
             needsRefresh = true;
-            continue;
+        } else {
+            if (availableSlots != nullptr) *availableSlots = freeSlots;
+            return page.id;
         }
-        if (availableSlots != nullptr) *availableSlots = freeSlots;
-        return page.id;
     }
 }
 
@@ -109,14 +102,13 @@ void BikeManagement::manageCatalog(bool isLocations) {
     bool isAdmin = (Database::currentRole == 'A'), needsRefresh = true;
     mysqlpp::StoreQueryResult result;
     while (verifySession(Database::currentRole)) {
-        Util::PageChoice page = paginate(needsRefresh, result,
+        if (Util::PageChoice page = paginate(needsRefresh, result,
             { isLocations ? (isAdmin ? "MANAGE LOCATIONS" : "CAMPUS LOCATIONS") : (isAdmin ? "MANAGE MODELS" : "BIKE MODELS"),
               isAdmin ? "Update" : "View", isLocations ? 6 : 4,
               isLocations ? (isAdmin ? "No campus locations configured. Press [A] to add a location." : "No campus locations currently configured in the system.")
                           : (isAdmin ? "No bike models in the system. Press [A] to add a model." : "No bike models currently in the system."),
-              isAdmin ? "Add" : "", isAdmin }, isLocations ? getStationsWithCounts : Query::getModelsWithRates);
-        if (page.action == Util::PAGE_CANCEL || !verifySession(Database::currentRole)) return;
-        if (page.action == Util::PAGE_ADD) {
+              isAdmin ? "Add" : "", isAdmin }, isLocations ? getStationsWithCounts : Query::getModelsWithRates); page.action == Util::PAGE_CANCEL || !verifySession(Database::currentRole)) return;
+        else if (page.action == Util::PAGE_ADD) {
             int capacity = 0, newEntityID = 0;
             double hourlyRate = 0.0;
             if (string entityName; promptEntityName(entityName, isLocations ? -1 : 0) &&
@@ -141,7 +133,7 @@ void BikeManagement::manageCatalog(bool isLocations) {
 
             const mysqlpp::Row& row = result[page.rowIndex];
             string entityName = string(row[1]);
-            int choice = Util::selectMenu(string("Selected ") + entity.label + ": " + entityName, {
+            if (int choice = Util::selectMenu(string("Selected ") + entity.label + ": " + entityName, {
                 { isLocations ? 3 : 1, isLocations ? "View Bikes at Location" : (isAdmin ? "Update Model Name" : "") },
                 { isLocations ? 1 : 2, isAdmin ? (isLocations ? "Update Location Name" : "Update Hourly Rate") : "" },
                 { isLocations ? 2 : 3, isLocations ? (isAdmin ? "Update Capacity" : "") : "View Rate History" },
@@ -151,11 +143,9 @@ void BikeManagement::manageCatalog(bool isLocations) {
                     ? ("  Location ID:   #" + to_string(page.id) + "\n  Location Name: " + entityName + "\n  Dock Capacity: " + string(row["Capacity"])
                        + " bike(s)\n  Parked Bikes:  " + string(row["Parked Bikes"]) + " bike(s)\n  Free Slots:    " + string(row["Free Slots"]) + " slot(s)\n")
                     : ("  Model ID:       #" + to_string(page.id) + "\n  Model Name:     " + entityName + "\n  Current Rate:   RM " + Util::formatNumber(static_cast<double>(row["HourlyRate"]))
-                       + " / hour\n  Effective Date: " + (row["StartDate"].is_null() ? "N/A" : string(row["StartDate"])) + "\n"));
-            if (choice == 0) break;
-            if (!verifySession(Database::currentRole)) return;
-
-            if (choice == 1) {
+                       + " / hour\n  Effective Date: " + (row["StartDate"].is_null() ? "N/A" : string(row["StartDate"])) + "\n")); choice == 0) break;
+            else if (!verifySession(Database::currentRole)) return;
+            else if (choice == 1) {
                 if (bool updated = false; promptEntityName(entityName, isLocations ? -page.id : page.id) &&
                     verifySession('A') &&
                     runQuery(updated, "Update failed", Query::updateField, page.id, entity.nameColumn, entityName)) {
