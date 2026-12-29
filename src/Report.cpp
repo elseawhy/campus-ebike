@@ -24,9 +24,9 @@ static string repeatSymbol(const char* symbol, int count) {
     return output;
 }
 
-static string renderBarCell(double value, double rowStep, int rowNumber, const char* color) {
-    if (value >= (rowNumber - 0.25) * rowStep) return colorText(color, "██");
-    if (value >= (rowNumber - 0.75) * rowStep || (rowNumber == 1 && value > 0.0)) return colorText(color, "▄▄");
+static string renderBarCell(double value, double rowStep, int rowNumber) {
+    if (int row = (rowNumber < 0 ? -rowNumber : rowNumber); value >= (row - 0.25) * rowStep) return colorText(rowNumber < 0 ? COLOR_RED : COLOR_GREEN, "██");
+    else if (value >= (row - 0.75) * rowStep || (row == 1 && value > 0.0)) return colorText(rowNumber < 0 ? COLOR_RED : COLOR_GREEN, "▄▄");
     return (rowNumber % 2 == 0) ? colorText(COLOR_DIM, "··") : "  ";
 }
 
@@ -169,9 +169,9 @@ static string buildReportBody(int period) {
         string edgePad = showGrid ? colorText(COLOR_DIM, "··") : "  ";
         body += "  " + colorText(COLOR_DIM, "RM " + Util::pad(Util::formatNumber(rowStep * row, rowStep < 1.0 ? 1 : 0), -6) + " ┤");
         for (int index = 0; index < spec.trendCount; ++index)
-            body += edgePad + renderBarCell(trendRevenue[index], rowStep, row, COLOR_GREEN)
+            body += edgePad + renderBarCell(trendRevenue[index], rowStep, row)
                   + (showGrid ? colorText(COLOR_DIM, "·") : " ")
-                  + renderBarCell(trendRepairCost[index], rowStep, row, COLOR_RED) + edgePad;
+                  + renderBarCell(trendRepairCost[index], rowStep, -row) + edgePad;
         body += "\n";
     }
     body += "  " + colorText(COLOR_DIM, "RM " + Util::pad("0", -6) + " └" + repeatSymbol("────┴────", spec.trendCount) + "─>") + "\n             ";

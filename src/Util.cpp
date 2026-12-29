@@ -212,9 +212,9 @@ static string formatHeader(const string& title, int width) {
     return string(padding / 2, width < 0 ? '-' : '=') + " " + title + " " + string(padding - padding / 2, width < 0 ? '-' : '=') + "\n";
 }
 
-void Util::showCard(const string& title, const string& body, int width) {
+void Util::showCard(const string& title, const string& body) {
     clearScreen();
-    width = (std::max)(width, utf8Length(title) + 4);
+    int width = (std::max)((title[0] == 'A' || title[0] == 'D') ? 55 : ((title[0] == 'B' && title[5] == 'I') ? 62 : ((title[0] == 'B' && (title[5] == 'U' || title[5] == 'W')) ? 64 : 60)), utf8Length(title) + 4);
     cout << formatHeader(title, width) << body << string(width, '=') << "\n";
     pause();
 }
@@ -264,7 +264,7 @@ static void clearMenuState(const string& title = "") {
         }
 }
 
-static int selectMenuItems(const string& title, const Util::MenuItem items[], int itemCount, int width, const string& headerText, const string& escapeLabel) {
+static int selectMenuItems(const string& title, const Util::MenuItem items[], int itemCount, int width, const string& headerText) {
     const Util::MenuItem* activeItems[16];
     int optionCount = 0;
     for (int index = 0; index < itemCount && optionCount < 16; ++index)
@@ -284,10 +284,9 @@ static int selectMenuItems(const string& title, const Util::MenuItem items[], in
                     }
                 break;
             }
-    string footer = (selected < 0) ? ""
-                  : ((optionCount > 1 ? (string(horizontal ? "[Left/Right]" : "[Arrows]") + " Navigate  ") : "")
-                     + "[1" + (maxQuickKey > 1 ? ("-" + to_string(maxQuickKey)) : "") + "/Enter] Select"
-                     + (escapeLabel.empty() ? "" : ("  [Esc] " + escapeLabel)) + "\n");
+    string escapeLabel = title.empty() ? "Exit" : ((title[0] == 'C' && title[1] == 'a') ? "Logout" : ((title[0] == 'A' || title[0] == 'U' || title[0] == 'C' || title.rfind("Select ", 0) == 0) ? "Cancel" : "Back")),
+           footer = (selected < 0) ? "" : ((optionCount > 1 ? (string(horizontal ? "[Left/Right]" : "[Arrows]") + " Navigate  ") : "")
+                    + "[1" + (maxQuickKey > 1 ? ("-" + to_string(maxQuickKey)) : "") + "/Enter] Select  [Esc] " + escapeLabel + "\n");
     width = (std::max)({ horizontal ? -width : width, title.empty() ? 0 : Util::utf8Length(title) + 4,
                          footer.empty() ? 0 : static_cast<int>(footer.length()) - 1 });
     while (true) {
@@ -306,8 +305,8 @@ static int selectMenuItems(const string& title, const Util::MenuItem items[], in
              << string(width, '=') << "\n" << footer << flush;
 
         if (selected < 0) {
-            string prompt = "Enter your choice" + (escapeLabel.empty() ? "" : (" (or 0 to " + escapeLabel + ")")) + ": ";
-            if (int choice = 0; Util::parseBounded(Util::readLine(prompt), choice, escapeLabel.empty() ? 1 : 0, optionCount)) {
+            string prompt = "Enter your choice (or 0 to " + escapeLabel + "): ";
+            if (int choice = 0; Util::parseBounded(Util::readLine(prompt), choice, 0, optionCount)) {
                 clearScreen();
                 return choice == 0 ? 0 : activeItems[choice - 1]->action;
             }
@@ -324,7 +323,7 @@ static int selectMenuItems(const string& title, const Util::MenuItem items[], in
                 clearScreen();
                 return chosenAction;
             }
-            if (key == KEY_ESCAPE && !escapeLabel.empty()) {
+            if (key == KEY_ESCAPE) {
                 if (!title.empty()) {
                     if (escapeLabel == "Logout") saveMenuState(title, activeItems[selected]->action);
                     else clearMenuState(title);
@@ -336,16 +335,16 @@ static int selectMenuItems(const string& title, const Util::MenuItem items[], in
     }
 }
 
-int Util::selectMenu(const string& title, initializer_list<MenuItem> items, int width, const string& headerText, const string& escapeLabel) {
-    return selectMenuItems(title, items.begin(), static_cast<int>(items.size()), width, headerText, escapeLabel);
+int Util::selectMenu(const string& title, initializer_list<MenuItem> items, int width, const string& headerText) {
+    return selectMenuItems(title, items.begin(), static_cast<int>(items.size()), width, headerText);
 }
 
-int Util::selectMenu(const string& title, initializer_list<string> options, int width, const string& headerText, const string& escapeLabel) {
+int Util::selectMenu(const string& title, initializer_list<string> options, int width, const string& headerText) {
     MenuItem items[16];
     int count = (std::min)(16, static_cast<int>(options.size()));
     for (int index = 0; index < count; ++index)
         items[index] = { index + 1, options.begin()[index] };
-    return selectMenuItems(title, items, count, width, headerText, escapeLabel);
+    return selectMenuItems(title, items, count, width, headerText);
 }
 
 // --- Paginated Table ---

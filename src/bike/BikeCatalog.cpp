@@ -28,10 +28,10 @@ static int addCatalogEntity(const string& name, double initialValue) {
 }
 
 struct CatalogEntity {
-    const char *label, *table, *nameColumn;
+    const char *label, *nameColumn;
 };
 
-static const CatalogEntity CATALOG_ENTITIES[2] = { { "Model", "MODEL", "ModelName" }, { "Location", "LOCATION", "LocationName" } };
+static const CatalogEntity CATALOG_ENTITIES[2] = { { "Model", "ModelName" }, { "Location", "LocationName" } };
 
 static int refreshCatalogRow(mysqlpp::StoreQueryResult& result, int& rowIndex) {
     int selectedID = static_cast<int>(result[rowIndex][0]);
@@ -46,14 +46,13 @@ static int refreshCatalogRow(mysqlpp::StoreQueryResult& result, int& rowIndex) {
     return 0;
 }
 
-static bool promptEntityName(const CatalogEntity& entity, string& outName, int excludeID = 0) {
-    outName = Util::promptTextUpdate(excludeID > 0 ? (string("Update ") + entity.label + " Name") : (entity.table[0] == 'L' ? "Add New Campus Location" : "Add New Bike Model"),
-        excludeID > 0 ? "Name" : entity.label, outName, string("Enter ") + (excludeID > 0 ? "new " : "") + entity.label + " Name (or 0 to cancel): ", 50);
-    if (outName.empty()) return false;
-    bool alreadyExists = false;
-    if (!runQuery(alreadyExists, "Query failed", Query::recordExists, entity.table, entity.nameColumn, outName, excludeID)) return false;
+static bool promptEntityName(string& outName, int excludeID) {
+    bool isUpdate = !outName.empty(), isLocation = (excludeID < 0), alreadyExists = false;
+    const CatalogEntity& entity = CATALOG_ENTITIES[isLocation];
+    outName = Util::promptTextUpdate(isUpdate ? (string("Update ") + entity.label + " Name") : (isLocation ? "Add New Campus Location" : "Add New Bike Model"), outName, string("Enter ") + (isUpdate ? "new " : "") + entity.label + " Name (or 0 to cancel): ");
+    if (outName.empty() || !runQuery(alreadyExists, "Query failed", Query::recordExists, entity.nameColumn, outName, isUpdate ? (isLocation ? -excludeID : excludeID) : 0)) return false;
     if (!alreadyExists) return true;
-    Util::showMessage(string("[ERROR] A ") + entity.label + " named '" + outName + "' already exists" + (excludeID > 0 ? "." : " in the system."));
+    Util::showMessage(string("[ERROR] A ") + entity.label + " named '" + outName + "' already exists" + (isUpdate ? "." : " in the system."));
     return false;
 }
 
@@ -64,7 +63,7 @@ static bool deleteCatalogItem(mysqlpp::StoreQueryResult& result, int& rowIndex) 
     const mysqlpp::Row& row = result[rowIndex];
     int entityID = static_cast<int>(row[0]), totalBikes = static_cast<int>(row["TotalBikes"]);
     string entityName = string(row[1]);
-    bool isLocations = (entity.table[0] == 'L');
+    bool isLocations = (entity.label[0] == 'L');
     if (totalBikes > 0) {
         int parkedBikes = isLocations ? static_cast<int>(row["Parked Bikes"]) : 0;
         Util::showMessage(isLocations
@@ -120,7 +119,7 @@ void BikeManagement::manageCatalog(bool isLocations) {
         if (page.action == Util::PAGE_ADD) {
             int capacity = 0, newEntityID = 0;
             double hourlyRate = 0.0;
-            if (string entityName; promptEntityName(entity, entityName) &&
+            if (string entityName; promptEntityName(entityName, isLocations ? -1 : 0) &&
                 (isLocations ? Util::promptNumber("Enter Docking Capacity (1-10000, or 0 to cancel): ", capacity, 1, 10000, "Capacity must be between 1 and 10000.")
                              : Util::promptNumber("Enter Initial Hourly Rate in RM (e.g., 3.50, or 0 to cancel): ", hourlyRate, 0.01, 999.99, "Hourly rate must be between RM 0.01 and RM 999.99.")) &&
                 verifySession('A') &&
@@ -157,9 +156,9 @@ void BikeManagement::manageCatalog(bool isLocations) {
             if (!verifySession(Database::currentRole)) return;
 
             if (choice == 1) {
-                if (bool updated = false; promptEntityName(entity, entityName, page.id) &&
+                if (bool updated = false; promptEntityName(entityName, isLocations ? -page.id : page.id) &&
                     verifySession('A') &&
-                    runQuery(updated, "Update failed", Query::updateField, entity.table, page.id, entity.nameColumn, entityName)) {
+                    runQuery(updated, "Update failed", Query::updateField, page.id, entity.nameColumn, entityName)) {
                     Util::showMessage(updated
                         ? (string("[SUCCESS] ") + entity.label + " name updated to '" + entityName + "'!")
                         : (string("[ERROR] ") + entity.label + " #" + to_string(page.id) + " no longer exists."));

@@ -6,11 +6,11 @@ using namespace std;
 
 // --- Charging Workflow ---
 
-static int applyChargeUpdate(int stationID, char fromState, int targetBikeID = 0) {
+static int applyChargeUpdate(int stationID, int targetBikeID = 0) {
     if (mysqlpp::SimpleResult updateResult; !runQuery(updateResult,
-            targetBikeID > 0 ? "Failed to update bike state" : (fromState == 'L' ? "Failed to plug in bikes" : "Failed to unplug bikes"),
+            targetBikeID > 0 ? "Failed to update bike state" : (stationID > 0 ? "Failed to plug in bikes" : "Failed to unplug bikes"),
             "UPDATE BIKE SET State = %0q WHERE LocationID = %1 AND State = %2q AND (%3 = 0 OR BikeID = %3);",
-            fromState == 'L' ? 'C' : 'A', stationID, fromState, targetBikeID)) return 0;
+            stationID > 0 ? 'C' : 'A', stationID > 0 ? stationID : -stationID, stationID > 0 ? 'L' : 'C', targetBikeID)) return 0;
     else if (updateResult.rows() > 0) return 2;
     Util::showMessage("[NOTICE] Bike state changed externally; refreshing list.");
     return 1;
@@ -48,16 +48,16 @@ void BikeManagement::chargeBike() {
 
             int chargeStatus = 0;
             if (bikePage.action == Util::PAGE_SELECT && bikePage.id > 0 && bikePage.rowIndex >= 0)
-                chargeStatus = applyChargeUpdate(stationPage.id, bikes[bikePage.rowIndex]["RawState"].at(0), bikePage.id);
+                chargeStatus = applyChargeUpdate(bikes[bikePage.rowIndex]["RawState"].at(0) == 'L' ? stationPage.id : -stationPage.id, bikePage.id);
             else if (bikePage.action == Util::PAGE_ADD) {
                 int lowBatteryCount = 0, chargingCount = 0, menuWidth = 70;
                 for (const mysqlpp::Row& bike : bikes) ++(bike["RawState"].at(0) == 'L' ? lowBatteryCount : chargingCount);
                 string previewBody = Util::formatTableBody(bikes, menuWidth);
-                if (int batchChoice = Util::selectMenu(hubTitle, { "Plug In All (" + to_string(lowBatteryCount) + ")", "Unplug All (" + to_string(chargingCount) + ")" }, -menuWidth, previewBody, "Cancel"); batchChoice != 0) {
+                if (int batchChoice = Util::selectMenu(hubTitle, { "Plug In All (" + to_string(lowBatteryCount) + ")", "Unplug All (" + to_string(chargingCount) + ")" }, -menuWidth, previewBody); batchChoice != 0) {
                     if (!verifySession(Database::currentRole)) return;
                     bool isPlugIn = (batchChoice == 1);
                     if ((isPlugIn ? lowBatteryCount : chargingCount) == 0) Util::showMessage(string("[NOTICE] No ") + (isPlugIn ? "low-battery" : "charging") + " bikes currently at " + stationName + ".");
-                    else chargeStatus = applyChargeUpdate(stationPage.id, isPlugIn ? 'L' : 'C');
+                    else chargeStatus = applyChargeUpdate(isPlugIn ? stationPage.id : -stationPage.id);
                 }
             }
             if (chargeStatus > 0) {
@@ -70,16 +70,16 @@ void BikeManagement::chargeBike() {
 
 // --- Repair Workflow ---
 
-static int startRepair(int bikeID, int existingRepairID, const string& description) {
+static int startRepair(int bikeID, const mysqlpp::SQLTypeAdapter& repairOrIssue) {
     if (Database::query("SELECT UserID FROM USER WHERE UserID = %0 AND DeletionDate IS NULL AND Role IN ('E', 'A') FOR UPDATE;", Database::currentUserID).empty()) return -1;
     if (Database::execute(
-            R"(UPDATE BIKE SET State = 'R' WHERE BikeID = %0 AND State = 'D'
-            AND NOT EXISTS (SELECT 1 FROM REPAIR WHERE UserID = %1 AND DateFixed IS NULL)
-            AND (%2 > 0 OR NOT EXISTS (SELECT 1 FROM REPAIR WHERE BikeID = %0 AND DateFixed IS NULL));)",
-            bikeID, Database::currentUserID, existingRepairID).rows() == 0) return 0;
-    if (existingRepairID > 0 && Database::execute("UPDATE REPAIR SET UserID = %0 WHERE RepairID = %1 AND BikeID = %2 AND DateFixed IS NULL;", Database::currentUserID, existingRepairID, bikeID).rows() == 0) return 0;
-    if (existingRepairID <= 0) Database::execute("INSERT INTO REPAIR (UserID, BikeID, Description, DateReported) VALUES (%0, %1, %2q, NOW());",
-                                          Database::currentUserID, bikeID, description.empty() ? "Damaged bike undergoing maintenance." : description);
+            string(R"(UPDATE BIKE SET State = 'R' WHERE BikeID = %0 AND State = 'D'
+            AND NOT EXISTS (SELECT 1 FROM REPAIR WHERE UserID = %1 AND DateFixed IS NULL))")
+            + (repairOrIssue.quote_q() ? " AND NOT EXISTS (SELECT 1 FROM REPAIR WHERE BikeID = %0 AND DateFixed IS NULL);" : ";"),
+            bikeID, Database::currentUserID).rows() == 0) return 0;
+    if (!repairOrIssue.quote_q() && Database::execute("UPDATE REPAIR SET UserID = %0 WHERE RepairID = %1 AND BikeID = %2 AND DateFixed IS NULL;", Database::currentUserID, repairOrIssue, bikeID).rows() == 0) return 0;
+    if (repairOrIssue.quote_q()) Database::execute("INSERT INTO REPAIR (UserID, BikeID, Description, DateReported) VALUES (%0, %1, %2q, NOW());",
+                                          Database::currentUserID, bikeID, repairOrIssue.length() == 0 ? mysqlpp::SQLTypeAdapter("Damaged bike undergoing maintenance.") : repairOrIssue);
     return 1;
 }
 
@@ -106,7 +106,7 @@ void BikeManagement::repairBike() {
                 if (double inputCost = 0.0; !Util::promptNumber("Enter repair cost in RM (0 - 9999.99, or negative to cancel): ", inputCost, 0.0, 9999.99, "Repair cost must be between RM 0.00 and RM 9999.99.") ||
                     (hasRepairCost && inputCost == repairCost)) continue;
                 else if (!verifySession(Database::currentRole)) return;
-                else if (bool succeeded = false; runQuery(succeeded, "Failed to update cost", Query::updateField, "REPAIR", repairID, "RepairCost", inputCost)) {
+                else if (bool succeeded = false; runQuery(succeeded, "Failed to update cost", Query::updateField, repairID, "RepairCost", inputCost)) {
                     Util::showMessage(succeeded ? ("[SUCCESS] Repair cost set to RM " + Util::formatNumber(inputCost) + ".") : "[INFO] This repair ticket is no longer active (already completed or cancelled).");
                     if (!succeeded) return;
                     needsRefresh = true;
@@ -161,7 +161,7 @@ void BikeManagement::repairBike() {
             }
 
             if (!verifySession(Database::currentRole)) return;
-            if (runQuery<true>(existingRepairID, "Failed to start repair", startRepair, bikePage.id, existingRepairID, description)) {
+            if (runQuery<true>(existingRepairID, "Failed to start repair", startRepair, bikePage.id, existingRepairID > 0 ? mysqlpp::SQLTypeAdapter(existingRepairID) : mysqlpp::SQLTypeAdapter(description))) {
                 if (existingRepairID < 0) return;
                 if (existingRepairID > 0) Util::clearPageState(listTitle);
                 Util::showMessage(existingRepairID > 0

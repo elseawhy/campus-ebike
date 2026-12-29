@@ -25,15 +25,15 @@ static char selectRoleMenu(const string& title, const string& headerText) {
     return static_cast<char>(Util::selectMenu(title, {
         { 'S', title[0] == 'A' ? "Student (S)" : "" },
         { 'N', "Non-Student (N)" }, { 'E', "Staff (E)" }, { 'A', "Admin (A)" }
-    }, title[0] == 'A' ? 55 : 60, headerText, "Cancel"));
+    }, title[0] == 'A' ? 55 : 60, headerText));
 }
 
-static int checkUserUnique(const char* column, const string& value, int excludeID = 0) {
-    if (bool alreadyUsed = false; !runQuery(alreadyUsed, excludeID == 0 ? "Database query error" : "Update failed",
-            Query::recordExists, "USER", column, value, excludeID)) return -1;
-    else if (!alreadyUsed) return 0;
-    if (excludeID == 0) cout << "[ERROR] " << (column[0] == 'E' ? "Email address" : "Username") << " '" << value << "' is already in use. Please choose another.\n";
-    else Util::showMessage(string("[ERROR] The ") + (column[0] == 'E' ? "email address" : "username") + " '" + value + "' is already in use.");
+static int checkUserUnique(const string& value, int excludeID = 0) {
+    bool isEmail = (value.find('@') != string::npos), alreadyUsed = false;
+    if (!runQuery(alreadyUsed, excludeID == 0 ? "Database query error" : "Update failed", Query::recordExists, isEmail ? "Email" : "Username", value, excludeID)) return -1;
+    if (!alreadyUsed) return 0;
+    if (excludeID == 0) cout << "[ERROR] " << (isEmail ? "Email address" : "Username") << " '" << value << "' is already in use. Please choose another.\n";
+    else Util::showMessage(string("[ERROR] The ") + (isEmail ? "email address" : "username") + " '" + value + "' is already in use.");
     return 1;
 }
 
@@ -70,7 +70,7 @@ static bool promptField(string& outValue, const char* column = "") {
         else if (Util::utf8Length(outValue) > maxLength) cout << "[ERROR] " << labels[fieldIndex] << " must be at most " << maxLength << " characters.\n";
         else if (const char* validationError = validateUserField(column, outValue)) cout << "[ERROR] " << validationError << "\n";
         else if (column[0] != 'E' && column[0] != 'U') return true;
-        else if (int status = checkUserUnique(column, outValue); status <= 0)
+        else if (int status = checkUserUnique(outValue); status <= 0)
             return status == 0;
     }
 }
@@ -122,7 +122,7 @@ static bool deleteUserPrompt(int targetUserID) {
         return false;
     }
 
-    string reason = Util::promptReasonConfirm("Delete User Account (ID #" + userIDText + ")", "WARNING: Deleting a user account will deactivate their access.",
+    string reason = Util::promptReasonConfirm("Delete User Account (ID #" + userIDText + ")",
         "Are you sure you want to delete user '" + string(userRow["Name"]) + "' (" + string(userRow["Username"]) + ")? (y/n): ");
     if (reason.empty() || !verifySession('A')) return false;
     bool deleted = false;
@@ -149,7 +149,7 @@ bool UserManagement::addUser() {
     if (!runQuery(created, "Failed to create user", Query::createUser, name, email, username, phone, password, roleChar)) return false;
     Util::showCard("Account Created Successfully!",
         "[SUCCESS] User '" + name + "' registered successfully!\nUsername:     " + username + "\nAccount Type: " + getRoleDisplayName(roleChar) + "\n"
-        + ((roleChar == 'S' && password == "student123") ? "Default Pass: student123\n" : "") + "\nCredentials are now active in the system.\n", 55);
+        + ((roleChar == 'S' && password == "student123") ? "Default Pass: student123\n" : "") + "\nCredentials are now active in the system.\n");
     return true;
 }
 
@@ -173,7 +173,7 @@ bool UserManagement::editUser(int targetUserID) {
             if (isAdminView) Util::showCard("Deleted User #" + userIDText,
                 "Full Name:        " + string(row["Name"]) + "\nUsername:         " + currentUsername + "\nEmail Address:    " + string(row["Email"])
                 + "\nPhone Number:     " + string(row["PhoneNumber"]) + "\nRole:             " + getRoleDisplayName(currentRole)
-                + "\nDeletion Date:    " + string(row["DeletionDate"]) + "\nDeletion Reason:  " + string(row["DeletionReason"]) + "\n", 55);
+                + "\nDeletion Date:    " + string(row["DeletionDate"]) + "\nDeletion Reason:  " + string(row["DeletionReason"]) + "\n");
             return hasMutated;
         }
 
@@ -203,7 +203,7 @@ bool UserManagement::editUser(int targetUserID) {
                     "WARNING: User '" + currentUsername + "' currently has " + string(userResult[0]["ActiveRepairs"])
                     + " open repair ticket(s).\nDemoting this user to " + getRoleDisplayName(newRole)
                     + " will cancel those open ticket(s) and return the bike(s) to Damaged ('D').\n\n",
-                    "Continue and demote user? (y/n): ", -60)) continue;
+                    "Continue and demote user? (y/n): ")) continue;
             else if (!verifySession('A')) return hasMutated;
             else if (int roleStatus = 0; runQuery<true>(roleStatus, "Role update failed", updateUserRole, targetUserID, newRole)) {
                 Util::showMessage(roleStatus > 0
@@ -218,13 +218,13 @@ bool UserManagement::editUser(int targetUserID) {
                               *prompts[] = { "full name", "username", "email address", "phone number" },
                               *columns[] = { "Name", "Username", "Email", "PhoneNumber" };
             int fieldIndex = choice - 2;
-            string newValue = Util::promptTextUpdate("Change " + string(labels[fieldIndex]) + idSuffix, labels[fieldIndex], string(row[columns[fieldIndex]]),
-                "Enter new " + string(prompts[fieldIndex]) + " (or press Enter to cancel): ", (fieldIndex % 2 == 0) ? 100 : 20);
+            string newValue = Util::promptTextUpdate("Change " + string(labels[fieldIndex]) + idSuffix, string(row[columns[fieldIndex]]),
+                "Enter new " + string(prompts[fieldIndex]) + " (or press Enter to cancel): ");
             if (newValue.empty()) continue;
             else if (!verifySession(viewerRole)) return hasMutated;
             else if (const char* validationError = validateUserField(columns[fieldIndex], newValue)) Util::showMessage(string("[ERROR] ") + validationError);
-            else if (bool updated = false; ((choice != 3 && choice != 4) || checkUserUnique(columns[fieldIndex], newValue, targetUserID) == 0) &&
-                     runQuery(updated, "Update failed", Query::updateField, "USER", targetUserID, columns[fieldIndex], newValue)) {
+            else if (bool updated = false; ((choice != 3 && choice != 4) || checkUserUnique(newValue, targetUserID) == 0) &&
+                     runQuery(updated, "Update failed", Query::updateField, targetUserID, columns[fieldIndex], newValue)) {
                 if (!updated && !isAdminView) return hasMutated;
                 Util::showMessage(updated ? ("[SUCCESS] " + string(labels[fieldIndex]) + " updated successfully!") : "[ERROR] Account was deactivated or no longer exists.");
                 needsRefresh = true;

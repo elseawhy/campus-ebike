@@ -18,11 +18,11 @@ public:
         LEFT JOIN RATE_HISTORY rh_snap ON r.RateID = rh_snap.RateID LEFT JOIN DISCOUNT_HISTORY dh ON r.DiscountID = dh.DiscountID )";
 
     // Generic helpers
-    static bool recordExists(const char* table, const char* column, const std::string& value, int excludeID) {
-        return !Database::query(std::string("SELECT 1 FROM ") + table + " WHERE " + column + " = %0q AND (%1 <= 0 OR " + table + "ID != %1) LIMIT 1;", value, excludeID).empty();
+    static bool recordExists(const char* column, const std::string& value, int excludeID) {
+        return !Database::query(column[0] == 'M' ? "SELECT 1 FROM MODEL WHERE ModelName = %0q AND (%1 <= 0 OR ModelID != %1) LIMIT 1;" : (column[0] == 'L' ? "SELECT 1 FROM LOCATION WHERE LocationName = %0q AND (%1 <= 0 OR LocationID != %1) LIMIT 1;" : (std::string("SELECT 1 FROM USER WHERE ") + column + " = %0q AND (%1 <= 0 OR UserID != %1) LIMIT 1;")), value, excludeID).empty();
     }
-    static bool updateField(const char* table, int id, const char* column, const mysqlpp::SQLTypeAdapter& value) {
-        return Database::execute(std::string("UPDATE ") + table + " SET " + column + " = %0q WHERE " + table + "ID = %1" + (table[0] == 'U' ? " AND DeletionDate IS NULL;" : (table[0] == 'R' ? " AND DateFixed IS NULL;" : ";")), value, id).rows() > 0;
+    static bool updateField(int id, const char* column, const mysqlpp::SQLTypeAdapter& value) {
+        return Database::execute(column[0] == 'M' ? "UPDATE MODEL SET ModelName = %0q WHERE ModelID = %1;" : (column[0] == 'L' ? "UPDATE LOCATION SET LocationName = %0q WHERE LocationID = %1;" : (column[0] == 'R' ? "UPDATE REPAIR SET RepairCost = %0q WHERE RepairID = %1 AND DateFixed IS NULL;" : (std::string("UPDATE USER SET ") + column + " = %0q WHERE UserID = %1 AND DeletionDate IS NULL;"))), value, id).rows() > 0;
     }
     static int checkLocationCapacity(int locationID, int slotsOrCapacity = 1) {
         mysqlpp::StoreQueryResult result = Database::query("SELECT Capacity FROM LOCATION WHERE LocationID = %0 FOR UPDATE;", locationID);
@@ -67,8 +67,8 @@ public:
                   COALESCE(r.HourlyRate, 0.00) AS HourlyRate, r.StartDate AS StartDate
                   FROM MODEL m LEFT JOIN RATE_HISTORY r ON m.ModelID = r.ModelID AND r.EndDate IS NULL ORDER BY m.ModelID ASC;)");
     }
-    static double getActiveDiscount(double defaultValue) {
-        return Database::query("SELECT COALESCE((SELECT DiscountPercent FROM DISCOUNT_HISTORY WHERE EndDate IS NULL ORDER BY StartDate DESC, DiscountID DESC LIMIT 1), %0);", defaultValue)[0][0];
+    static double getActiveDiscount() {
+        return Database::query("SELECT COALESCE((SELECT DiscountPercent FROM DISCOUNT_HISTORY WHERE EndDate IS NULL ORDER BY StartDate DESC, DiscountID DESC LIMIT 1), %0);", Database::currentUserID > 0 ? 0.0 : -1.0)[0][0];
     }
     static bool updatePricingHistory(int modelID, double newValue) {
         if (modelID > 0 && Database::query("SELECT ModelID FROM MODEL WHERE ModelID = %0 FOR UPDATE;", modelID).empty()) return false;

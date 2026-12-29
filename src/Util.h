@@ -89,33 +89,33 @@ public:
         return (total > 0) ? static_cast<int>((part * 100.0) / total + 0.5) : 0;
     }
 
-    static int selectMenu(const std::string& title, std::initializer_list<MenuItem> items, int width = 60, const std::string& headerText = "", const std::string& escapeLabel = "Back");
-    static int selectMenu(const std::string& title, std::initializer_list<std::string> options, int width = 60, const std::string& headerText = "", const std::string& escapeLabel = "Back");
+    static int selectMenu(const std::string& title, std::initializer_list<MenuItem> items, int width = 60, const std::string& headerText = "");
+    static int selectMenu(const std::string& title, std::initializer_list<std::string> options, int width = 60, const std::string& headerText = "");
 
-    static bool confirm(const std::string& header, const std::string& body = "", const std::string& prompt = "", int width = -55) {
-        if (!prompt.empty()) printHeader(header, width, body);
+    static bool confirm(const std::string& header, const std::string& body = "", const std::string& prompt = "") {
+        if (!prompt.empty()) printHeader(header, (header[0] == 'M' && header.length() > 16) ? -64 : ((header[0] == 'R' || header[8] == 'T') ? 60 : ((header[8] == 'R' || header[8] == 'F') ? -60 : -55)), body);
         char answer = readLine(prompt.empty() ? header : prompt)[0];
         return answer == 'y' || answer == 'Y';
     }
     static void pause();
     static void showMessage(const std::string& message, bool isError = false);
-    static void showCard(const std::string& title, const std::string& body, int width = 60);
+    static void showCard(const std::string& title, const std::string& body);
     static void printHeader(const std::string& title, int width = 60, const std::string& body = "");
     static std::string formatNumber(double value, int decimals = 2);
     static std::string formatTableBody(const mysqlpp::StoreQueryResult& result, int& minWidth, const int* rows = nullptr,
                                        int rowCount = -1, int displayColumns = 3, int selected = -1, const std::string& emptyText = "");
-    static std::string promptTextUpdate(const std::string& header, const std::string& currentLabel,
-                                        const std::string& currentValue, const std::string& prompt, int maxLength) {
+    static std::string promptTextUpdate(const std::string& header, const std::string& currentValue, const std::string& prompt) {
+        std::string currentLabel = header.empty() ? "Reason" : (header[0] == 'C' ? header.substr(7, header.find(" (") - 7) : (header[0] == 'U' ? "Name" : (header.back() == 'n' ? "Location" : "Model")));
         if (!header.empty()) printHeader(header, currentValue.empty() ? 55 : -55, currentValue.empty() ? "" : ("Current " + currentLabel + ": " + currentValue + "\n\n"));
         std::string newValue = readLine(prompt);
         if (newValue.empty() || (newValue == "0" && prompt.find("0 to cancel") != std::string::npos) || newValue == currentValue) return "";
-        if (utf8Length(newValue) <= maxLength) return newValue;
-        showMessage("[ERROR] " + currentLabel + " must be at most " + std::to_string(maxLength) + " characters.");
+        if (int maxLength = (currentLabel[0] == 'R' || (currentLabel[0] == 'D' && currentLabel[9] == 'H')) ? 255 : (currentLabel[0] == 'D' ? (currentLabel[9] == 'N' ? 64 : 32) : ((currentLabel[0] == 'E' || (currentLabel[0] == 'N' && header[0] == 'C')) ? 100 : ((currentLabel[0] == 'U' || currentLabel[0] == 'P') ? 20 : 50))); utf8Length(newValue) <= maxLength) return newValue;
+        else showMessage("[ERROR] " + currentLabel + " must be at most " + std::to_string(maxLength) + " characters.");
         return "";
     }
-    static std::string promptReasonConfirm(const std::string& header, const std::string& warning, const std::string& confirmPrompt) {
-        printHeader(header, header[1] == 'e' ? -60 : -55, warning + "\n\n");
-        std::string reason = promptTextUpdate("", "Reason", "", std::string("Enter reason for ") + (header[1] == 'e' ? "deletion" : "disposal") + " (or 0 to cancel): ", 255);
+    static std::string promptReasonConfirm(const std::string& header, const std::string& confirmPrompt) {
+        printHeader(header, header[1] == 'e' ? -60 : -55, header[1] == 'e' ? "WARNING: Deleting a user account will deactivate their access.\n\n" : "WARNING: Disposing a bike will permanently remove it from active service (X).\n\n");
+        std::string reason = promptTextUpdate("", "", std::string("Enter reason for ") + (header[1] == 'e' ? "deletion" : "disposal") + " (or 0 to cancel): ");
         return (!reason.empty() && confirm(confirmPrompt)) ? reason : "";
     }
     static void clearPageState(const std::string& title = "");
