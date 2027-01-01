@@ -16,6 +16,7 @@ bool Settings::load() {
         string value = line.substr(equalsIndex + 1);
         if (!value.empty() && value[0] == ' ') value.erase(0, 1);
         if (key != "password") value = Util::trim(value);
+
         if (key == "password") dbPass = value;
         else if (key == "host" && isValidDbText(value, 255)) dbHost = value;
         else if (key == "port")         Util::parseBounded(value, dbPort, 1, 65535);
@@ -26,6 +27,7 @@ bool Settings::load() {
         else if (key == "stolen_hours") Util::parseBounded(value, stolenHours, 1, 168);
         else if (key == "highlight_color") Util::applyHighlightColor(value);
     }
+
     return true;
 }
 

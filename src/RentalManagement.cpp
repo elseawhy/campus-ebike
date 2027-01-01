@@ -50,6 +50,7 @@ static int markBikeStolen(int rentalID, bool shouldBanRider) {
 void RentalManagement::handleRental() {
     mysqlpp::StoreQueryResult activeResult;
     if (!verifySession() || !runQuery(activeResult, "Failed to verify rental state", Query::getRentalDetails, 0)) return;
+
     if (activeResult.empty()) {
         while (verifySession()) {
             string locationName;
@@ -120,6 +121,7 @@ void RentalManagement::handleRental() {
             Util::showMessage("[INFO] This rental session has already been closed.");
             return;
         }
+
         cost = calculateCost(activeResult[0]);
         if (!Util::confirm("Confirm Trip Return",
                 "Drop-off Location: " + dropOffStationName + "\nTotal Duration   : " + to_string(cost.billableMinutes) + " minute(s)\n"
@@ -172,6 +174,7 @@ void RentalManagement::viewRentals(bool manageAll) {
             needsRefresh = true;
             if (!fetchResult(liveResult, "[INFO] Rental #" + rentalIDText + " no longer exists.", Query::getRentalDetails, page.id)) continue;
         }
+
         const mysqlpp::Row& row = liveResult.empty() ? result[page.rowIndex] : liveResult[0];
         bool isActive = row["EndTime"].is_null();
 
@@ -194,6 +197,7 @@ void RentalManagement::viewRentals(bool manageAll) {
                     break;
                 }
             }
+
             const mysqlpp::Row& activeRow = liveResult[0];
             char activeRiderRole = activeRow["RiderRole"].at(0);
             long long activeElapsedSeconds = static_cast<long long>(activeRow["ElapsedSeconds"]), returnStatus = 0;
@@ -205,6 +209,7 @@ void RentalManagement::viewRentals(bool manageAll) {
             bool riderIsPrivileged = (activeRiderRole == 'A' || activeRiderRole == 'E'),
                  canBanRider = (riderUserID != Database::currentUserID) && (manageRole == 'A' || !riderIsPrivileged) && (static_cast<int>(activeRow["RiderOpenRepairs"]) == 0),
                  canMarkStolen = (activeElapsedSeconds >= static_cast<long long>(Settings::stolenHours) * 3600LL);
+
             int choice = Util::selectMenu("Manage Active Rental #" + rentalIDText, {
                 { 1, "Force Return Bike" }, { 2, canMarkStolen ? (canBanRider ? "Mark Bike Stolen (& Ban User)" : "Mark Bike Stolen") : "" }
             }, 66,

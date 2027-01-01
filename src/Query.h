@@ -21,10 +21,12 @@ public:
     static bool recordExists(const char* table, const char* idColumn, const char* column, const std::string& value, int excludeID = 0) {
         return !Database::query(std::string("SELECT 1 FROM ") + table + " WHERE " + column + " = %0q AND (%1 <= 0 OR " + idColumn + " != %1) LIMIT 1;", value, excludeID).empty();
     }
+
     static bool updateField(const std::string& table, const char* idColumn, int id, const char* column, const mysqlpp::SQLTypeAdapter& value) {
         return Database::execute("UPDATE " + table + " SET " + column + " = %0q WHERE " + idColumn + " = %1"
             + ((table == "USER") ? " AND DeletionDate IS NULL" : ((table == "REPAIR") ? " AND DateFixed IS NULL" : "")) + ";", value, id).rows() > 0;
     }
+
     static int checkLocationCapacity(int locationID, int requiredSlots = 1, int proposedCapacity = 0) {
         mysqlpp::StoreQueryResult result = Database::query("SELECT Capacity FROM LOCATION WHERE LocationID = %0 FOR UPDATE;", locationID);
         if (result.empty()) return -2;
@@ -40,12 +42,14 @@ public:
         return !(currentRole == 'A' && targetRole != 'A' &&
                  Database::query("SELECT UserID FROM USER WHERE Role = 'A' AND DeletionDate IS NULL AND UserID != %0 LIMIT 1 FOR UPDATE;", userID).empty());
     }
+
     static bool deactivateUserInTx(int userID, const std::string& reason, bool callerIsAdmin = true) {
         return canModifyPrivilegedRole(userID, '\0', callerIsAdmin) &&
             Database::execute(R"(UPDATE USER SET DeletionReason = %0q, DeletionDate = NOW() WHERE UserID = %1 AND DeletionDate IS NULL
                        AND NOT EXISTS (SELECT 1 FROM RENTAL WHERE UserID = %1 AND EndTime IS NULL)
                        AND NOT EXISTS (SELECT 1 FROM REPAIR WHERE UserID = %1 AND DateFixed IS NULL);)", reason, userID).rows() > 0;
     }
+
     static mysqlpp::StoreQueryResult getUserAuth(const mysqlpp::SQLTypeAdapter& user, const std::string& password) {
         std::string sql = R"(SELECT UserID, Name, Role, DATE_FORMAT(DeletionDate, '%%Y-%%m-%%d %%H:%%i') AS DeletionDate,
                           COALESCE(DeletionReason, 'No reason provided') AS DeletionReason FROM USER WHERE )";
@@ -53,6 +57,7 @@ public:
         return Database::query(sql + (user.quote_q() ? "Username = %0q" : "UserID = %0 AND DeletionDate IS NULL")
                   + " AND Password = CONCAT(SUBSTRING_INDEX(Password, ':', 1), ':', SHA2(CONCAT(SUBSTRING_INDEX(Password, ':', 1), %1q), 256));", user, password);
     }
+
     static bool createUser(const std::string& name, const std::string& email, const std::string& username,
                            const std::string& phone, const std::string& password, char role) {
         return Database::execute(std::string("INSERT INTO USER (Name, Email, Username, PhoneNumber, Password, Role) VALUES (%1q, %2q, %3q, %4q, ") + saltedHashSql + ", %5q);",
@@ -66,9 +71,11 @@ public:
                   COALESCE(r.HourlyRate, 0.00) AS HourlyRate, r.StartDate AS StartDate
                   FROM MODEL m LEFT JOIN RATE_HISTORY r ON m.ModelID = r.ModelID AND r.EndDate IS NULL ORDER BY m.ModelID ASC;)");
     }
+
     static double getActiveDiscount(double fallback = 0.0) {
         return Database::query("SELECT COALESCE((SELECT DiscountPercent FROM DISCOUNT_HISTORY WHERE EndDate IS NULL ORDER BY StartDate DESC, DiscountID DESC LIMIT 1), %0);", fallback)[0][0];
     }
+
     static bool updatePricingHistory(int modelID, double newValue) {
         if (modelID > 0 && Database::query("SELECT ModelID FROM MODEL WHERE ModelID = %0 FOR UPDATE;", modelID).empty()) return false;
         if (modelID <= 0) Database::query("SELECT DiscountID FROM DISCOUNT_HISTORY WHERE EndDate IS NULL FOR UPDATE;");
@@ -94,6 +101,7 @@ public:
                   LEFT JOIN (SELECT r.BikeID, m.ModelName FROM REPAIR r JOIN BIKE bk ON r.BikeID = bk.BikeID JOIN MODEL m ON bk.ModelID = m.ModelID
                   WHERE r.UserID = %0 AND r.DateFixed IS NULL ORDER BY r.DateReported DESC, r.RepairID DESC LIMIT 1) rep ON 1 = 1;)", Database::currentUserID);
     }
+
     static mysqlpp::StoreQueryResult getActiveRepair(int bikeID) {
         return Database::query(std::string(R"(SELECT r.RepairID, r.UserID, r.BikeID, u.Name AS StaffName, u.Username AS StaffUsername,
                               m.ModelName, l.LocationName, b.State, r.DateReported, r.Description, r.RepairCost
@@ -102,6 +110,7 @@ public:
                   + (bikeID > 0 ? "r.BikeID = %0" : "r.UserID = %0") + " AND r.DateFixed IS NULL ORDER BY r.DateReported DESC, r.RepairID DESC LIMIT 1;",
                   bikeID > 0 ? bikeID : Database::currentUserID);
     }
+
     static bool finishRepair(int repairID, int bikeID, bool isCancel = false) {
         if (repairID > 0 && Database::execute(isCancel
                 ? "DELETE FROM REPAIR WHERE RepairID = %0 AND BikeID = %1 AND DateFixed IS NULL;"
@@ -111,6 +120,7 @@ public:
                                        : "UPDATE BIKE SET State = 'D' WHERE BikeID = %0 AND State = 'R' AND NOT EXISTS (SELECT 1 FROM REPAIR WHERE BikeID = %0 AND DateFixed IS NULL);", bikeID);
         return true;
     }
+
     static mysqlpp::StoreQueryResult getRentalDetails(int rentalID) {
         return Database::query(std::string(R"(SELECT r.RentalID, r.UserID AS RawUserID, u.Name AS RiderName, u.Username AS Rider, u.Role AS RiderRole,
                               r.BikeID AS RawBikeID, m.ModelName AS RawModelName, l.LocationName AS CurrentLocation, r.DiscountID, COALESCE(dh.DiscountPercent, 0.00) AS DiscountPercent,

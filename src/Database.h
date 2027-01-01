@@ -23,6 +23,7 @@ public:
         if constexpr (isStore) return sizeof...(Args) > 0 ? query.store(parameters) : query.store();
         else return sizeof...(Args) > 0 ? query.execute(parameters) : query.execute();
     }
+
     template <typename... Args>
     static mysqlpp::StoreQueryResult query(const std::string& sql, const Args&... args) {
         return execute<true>(sql, args...);

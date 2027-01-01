@@ -52,10 +52,12 @@ static bool promptEntityName(bool isLocation, string& outName, int excludeID = 0
 static bool deleteCatalogItem(bool isLocations, mysqlpp::StoreQueryResult& result, int& rowIndex) {
     int status = static_cast<int>(result[rowIndex]["TotalBikes"]) > 0 ? refreshCatalogRow(isLocations, result, rowIndex) : 1;
     if (status <= 0) return status == 0;
+
     const mysqlpp::Row& row = result[rowIndex];
     int entityID = static_cast<int>(row[0]), totalBikes = static_cast<int>(row["TotalBikes"]),
         parkedBikes = isLocations ? static_cast<int>(row["Parked Bikes"]) : 0;
     string entityName = string(row[1]);
+
     if (totalBikes > 0) {
         Util::showMessage(isLocations
             ? ("[ERROR] Cannot delete location '" + entityName + "':\n"
@@ -84,6 +86,7 @@ int BikeManagement::selectLocation(string& locationName, const string& header, i
         Util::PageChoice page = paginate(needsRefresh, result,
             { header, "Select Location", -6, "No campus locations currently configured in the system." }, getStationsWithCounts);
         if (page.id <= 0 || page.rowIndex < 0) return 0;
+
         locationName = string(result[page.rowIndex]["Location Name"]);
         int freeSlots = static_cast<int>(result[page.rowIndex]["Free Slots"]);
         if (header.find("Pick-up") == string::npos && freeSlots <= 0) {

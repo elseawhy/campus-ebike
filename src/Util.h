@@ -12,10 +12,12 @@ public:
                                 *COLOR_ORANGE = "\033[38;5;208m", *COLOR_CYAN = "\033[96m";
 
     struct ExitSignal {};
+
     struct MenuItem {
         int action;
         std::string label;
     };
+
     enum PageAction { PAGE_CANCEL, PAGE_SELECT, PAGE_ADD, PAGE_DELETE };
 
     struct PageConfig {
@@ -70,24 +72,29 @@ public:
 
     static std::string readLine(const std::string& prompt = "");
     static std::string readPassword(const std::string& prompt);
+
     static std::string trim(const std::string& text) {
         size_t start = text.find_first_not_of(" \t\r\n");
         return (start == std::string::npos) ? "" : text.substr(start, text.find_last_not_of(" \t\r\n") - start + 1);
     }
+
     static std::string pad(std::string text, int width) {
         int missing = (width < 0 ? -width : width) - utf8Length(text);
         return (missing <= 0) ? text : (width < 0 ? std::string(static_cast<size_t>(missing), ' ') + text : text + std::string(static_cast<size_t>(missing), ' '));
     }
+
     static std::string truncateUtf8(const std::string& text, int maxChars) {
         if (utf8Length(text) <= maxChars) return text;
         for (size_t byteCut = 0, remaining = static_cast<size_t>(maxChars - 3); byteCut < text.length(); ++byteCut)
             if ((static_cast<unsigned char>(text[byteCut]) & 0xC0) != 0x80 && remaining-- == 0) return text.substr(0, byteCut) + "...";
         return text;
     }
+
     static std::string colorText(const char* color, const std::string& text, bool isError = false);
     static const char* accentColor(bool returnLabel = false);
     static void applyHighlightColor(const std::string& rawKey);
     static std::string selectHighlightColor();
+
     static int utf8Length(const std::string& text) {
         int count = 0;
         for (size_t index = 0; index < text.size(); ++index)
@@ -96,6 +103,7 @@ public:
             else if ((static_cast<unsigned char>(text[index]) & 0xC0) != 0x80) ++count;
         return count;
     }
+
     static int percentOf(int part, int total) {
         return (total > 0) ? static_cast<int>((part * 100.0) / total + 0.5) : 0;
     }
@@ -106,6 +114,7 @@ public:
         if (!prompt.empty()) printHeader(header, width, body);
         return (readLine(prompt.empty() ? header : prompt)[0] | 32) == 'y';
     }
+
     static void pause();
     static void showMessage(const std::string& message, bool isError = false);
     static void showCard(const std::string& title, const std::string& body, int width = 60);
@@ -113,6 +122,7 @@ public:
     static std::string formatNumber(double value, int decimals = 2);
     static std::string formatTableBody(const mysqlpp::StoreQueryResult& result, int& minWidth, const int* rows = nullptr,
                                        int rowCount = -1, int displayColumns = 3, int selected = -1, const std::string& emptyText = "");
+
     static std::string promptTextUpdate(const std::string& header, const std::string& currentLabel, const std::string& currentValue,
                                         const std::string& prompt, int maxLength) {
         if (!header.empty()) printHeader(header, currentValue.empty() ? 55 : -55, currentValue.empty() ? "" : ("Current " + currentLabel + ": " + currentValue + "\n\n"));
@@ -122,16 +132,19 @@ public:
         else showMessage("[ERROR] " + currentLabel + " must be at most " + std::to_string(maxLength) + " characters.");
         return "";
     }
+
     static std::string promptReasonConfirm(const std::string& header, const std::string& warning, const std::string& confirmPrompt, int width = -55) {
         printHeader(header, width, warning + "\n\n");
         std::string reason = promptTextUpdate("", "Reason", "", "Enter reason (or 0 to cancel): ", 255);
         return (!reason.empty() && confirm(confirmPrompt)) ? reason : "";
     }
+
     static void clearPageState(const std::string& title = "");
     static PageChoice paginate(const mysqlpp::StoreQueryResult& result, const PageConfig& config);
 };
 
 #ifdef DATABASE_H
+
 template <bool withTx = false, typename ResultType, typename Func, typename... Args>
 inline bool runQuery(ResultType& outResult, const std::string& errorContext, const Func& func, const Args&... args) {
     try {
@@ -179,6 +192,7 @@ template <typename Func, typename... Args>
 inline Util::PageChoice paginate(mysqlpp::StoreQueryResult& outResult, const Util::PageConfig& config, const Func& queryFunc, const Args&... args) {
     return runQuery(outResult, "Query failed", queryFunc, args...) ? Util::paginate(outResult, config) : Util::PageChoice{};
 }
+
 #endif
 
 #endif // UTIL_H

@@ -8,6 +8,7 @@ public:
     static void menu();
     static bool editUser(int targetUserID = 0);
     static bool addUser();
+
     static std::string getRoleDisplayName(char role) {
         static const char *codes = "SNEA", *names[] = { "Student", "Non-Student", "Staff", "Admin" };
         for (int index = 0; codes[index]; ++index)

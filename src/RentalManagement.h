@@ -12,6 +12,7 @@ public:
 
     static void handleRental();
     static void viewRentals(bool manageAll = false);
+
     static RentalCost calculateCost(long long elapsedSeconds, double hourlyRate, double discountPercent) {
         long long billableMinutes = (elapsedSeconds > 0) ? ((elapsedSeconds + 59) / 60) : 1,
                   rateCents = static_cast<long long>(hourlyRate * 100.0 + 0.5),
@@ -20,6 +21,7 @@ public:
                   totalCents = (billableMinutes * rateCents * payBasisPoints + 300000) / 600000;
         return { static_cast<int>(billableMinutes), standardCents / 100.0, (standardCents - totalCents) / 100.0, totalCents / 100.0 };
     }
+
     static RentalCost calculateCost(const mysqlpp::Row& row) {
         return calculateCost(static_cast<long long>(row["ElapsedSeconds"]), static_cast<double>(row["HourlyRate"]), static_cast<double>(row["DiscountPercent"]));
     }

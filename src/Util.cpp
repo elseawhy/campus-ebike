@@ -21,10 +21,13 @@ static void clearScreen() {
 
 struct RawModeGuard {
     bool active = true;
+
     void enable() {
     }
+
     void restore() {
     }
+
     void clearPending() {
     }
 };
@@ -53,9 +56,11 @@ struct RawModeGuard {
     RawModeGuard() {
         if (isatty(STDIN_FILENO) && tcgetattr(STDIN_FILENO, &originalTerm) == 0) enable();
     }
+
     ~RawModeGuard() {
         restore();
     }
+
     void enable(cc_t minBytes = 1) {
         termios mode = originalTerm;
         mode.c_lflag &= ~(ICANON | ECHO | ISIG);
@@ -64,6 +69,7 @@ struct RawModeGuard {
         tcsetattr(STDIN_FILENO, TCSANOW, &mode);
         active = true;
     }
+
     void restore() {
         clearPending();
         if (active) {
@@ -71,9 +77,11 @@ struct RawModeGuard {
             active = false;
         }
     }
+
     void clearPending() {
         pendingStart = pendingEnd = 0;
     }
+
     bool readTimedByte(unsigned char& outByte) {
         if (pendingStart < pendingEnd) return (outByte = static_cast<unsigned char>(pendingBuffer[pendingStart++]), true);
         enable(0);
@@ -186,6 +194,7 @@ string Util::readLine(const string& prompt) {
         cin.clear();
         return "";
     }
+
     size_t writeIndex = 0;
     for (size_t index = 0; index < raw.length(); ++index) {
         unsigned char character = static_cast<unsigned char>(raw[index]);
@@ -194,6 +203,7 @@ string Util::readLine(const string& prompt) {
             for (index += 2; index < raw.length() && raw[index] >= 0x20 && raw[index] <= 0x3F; ++index) continue;
         else if (character >= 32 && character != 127) raw[writeIndex++] = static_cast<char>(character);
     }
+
     raw.resize(writeIndex);
     return prompt.empty() ? raw : trim(raw);
 }
@@ -312,10 +322,12 @@ static int selectMenuItems(const string& title, const Util::MenuItem items[], in
     if (selected >= 0 && !title.empty())
         for (int index = 0, lastAction = findSavedState("\n" + title).selected; index < optionCount; ++index)
             if (activeItems[index]->action == lastAction) selected = index;
+
     string footer = (selected < 0) ? "" : ((optionCount > 1 ? (string(horizontal ? "[Left/Right]" : "[Arrows]") + " Navigate  ") : "")
                     + "[1" + (maxQuickKey > 1 ? ("-" + to_string(maxQuickKey)) : "") + "/Enter] Select  [Esc] " + escapeLabel + "\n");
     width = (std::max)({ horizontal ? -width : width, title.empty() ? 0 : Util::utf8Length(title) + 4,
                          footer.empty() ? 0 : static_cast<int>(footer.length()) - 1 });
+
     while (true) {
         string menuBody;
         for (int index = 0; index < optionCount; ++index) {
@@ -326,6 +338,7 @@ static int selectMenuItems(const string& title, const Util::MenuItem items[], in
             else menuBody += (selected < 0) ? (numberedLabel + "\n")
                                             : (index == selected ? ("  " + Util::colorText(Util::accentColor(), "> " + numberedLabel) + "\n") : ("    " + numberedLabel + "\n"));
         }
+
         clearScreen();
         cout << (title.empty() ? "" : formatHeader(title, width))
              << (headerText.empty() ? "" : (headerText + string(width, title.empty() ? '=' : '-') + "\n"))
@@ -397,6 +410,7 @@ string Util::formatTableBody(const mysqlpp::StoreQueryResult& result, int& minWi
     int totalRows = static_cast<int>(result.size()), columnWidths[16] = {0}, tableWidth = 2;
     if (isPreview) rowCount = (std::min)(totalRows, std::clamp(Settings::pageSize, 1, 100));
     displayColumns = (std::min)(displayColumns, static_cast<int>(result.num_fields()));
+
     for (int column = 0; column < displayColumns; ++column) {
         columnWidths[column] = (std::max)(1, utf8Length(result.field_name(column)));
         for (int index = 0; index < rowCount; ++index) {
@@ -420,6 +434,7 @@ string Util::formatTableBody(const mysqlpp::StoreQueryResult& result, int& minWi
             rowLine += pad(row[column].is_null() ? "-" : string(row[column]), columnWidths[column] + 2);
         body += (index == selected ? colorText(accentColor(), rowLine) : rowLine) + "\n";
     }
+
     return body + (isPreview && rowCount < totalRows ? ("  ... and " + to_string(totalRows - rowCount) + " more bike(s)\n") : "");
 }
 
@@ -463,6 +478,7 @@ Util::PageChoice Util::paginate(const mysqlpp::StoreQueryResult& result, const P
         int startIndex = state->page * pageSize, rowsOnPage = std::clamp(matchCount - startIndex, 0, pageSize);
         const int* pageRows = (rowsOnPage > 0) ? (matchedRows.data() + startIndex) : nullptr;
         state->selected = (!rawGuard.active || isReadOnly) ? -1 : (rowsOnPage == 0 ? 0 : std::clamp(state->selected, 0, rowsOnPage - 1));
+
         string footer = (!rawGuard.active ? (totalPages > 1 ? "[1] Prev | [2] Next | " : "") : (isReadOnly ? (totalPages > 1 ? "[Arrows] Page  " : "") : (rowsOnPage > 0 ? "[Arrows] Navigate  " : "")))
                       + (!result.empty() ? (string("[S] Search") + separator) : "")
                       + (isReadOnly ? (!rawGuard.active ? "[0/Enter] Back" : (state->searchQuery.empty() ? "[Enter/Esc] Back" : "[Enter] Back  [Esc] Clear Search"))
@@ -477,6 +493,7 @@ Util::PageChoice Util::paginate(const mysqlpp::StoreQueryResult& result, const P
                                       filterBanner.empty() ? 0 : utf8Length(filterBanner) + 2 });
         string tableBody = formatTableBody(result, totalWidth, pageRows, rowsOnPage, displayColumns, state->selected,
             !state->searchQuery.empty() ? ("No matching records found for \"" + state->searchQuery + "\".") : (!config.emptyMessage.empty() ? config.emptyMessage : "No records found."));
+
         clearScreen();
         cout << formatHeader(headerTitle, totalWidth)
              << (filterBanner.empty() ? "" : (colorText(COLOR_YELLOW, filterBanner) + "\n" + string(totalWidth, '-') + "\n"))

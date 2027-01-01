@@ -31,17 +31,18 @@ int UI::run() {
         cerr << "Failed to initialize database. Exiting.\n";
         return 1;
     }
+
     mysqlpp::StoreQueryResult queryResult;
     while (true) {
         const char* accent = Util::accentColor();
         if (Database::currentUserID <= 0) {
-            int authChoice = Util::selectMenu("", { { 1, "Login" }, { 2, "Register" } }, -68,
-                Util::colorText(Util::COLOR_BOLD, R"art(   ______                                )art") + Util::colorText(accent, R"art(______   ____  _ __)art") + "\n"
-                + Util::colorText(Util::COLOR_BOLD, R"art(  / ____/___ _____ ___  ____  __  ______)art") + Util::colorText(accent, R"art(/ ____/  / __ )(_) /_____)art") + "\n"
-                + Util::colorText(Util::COLOR_BOLD, R"art( / /   / __ `/ __ `__ \/ __ \/ / / / ___)art") + Util::colorText(accent, R"art(/ __/___/ __  / / //_/ _ \)art") + "\n"
-                + Util::colorText(Util::COLOR_BOLD, R"art(/ /___/ /_/ / / / / / / /_/ / /_/ (__  ))art") + Util::colorText(accent, R"art( /__/___/ /_/ / / ,< /  __/)art") + "\n"
-                + Util::colorText(Util::COLOR_BOLD, R"art(\____/\__,_/_/ /_/ /_/ .___/\__,_/____/)art") + Util::colorText(accent, R"art(_____/  /_____/_/_/|_|\___/)art") + "\n"
-                + Util::colorText(Util::COLOR_BOLD, "                    /_/") + "            " + Util::colorText(accent, "__o") + "   " + Util::colorText(Util::COLOR_BOLD, "Campus E-Bike Rental System") + "\n"
+            int authChoice = Util::selectMenu("", { { 1, "Login" }, { 2, "Register" } }, -76,
+                Util::colorText(Util::COLOR_BOLD, R"art(     ______                                )art") + Util::colorText(accent, R"art(    ______     ____  _ __)art") + "\n"
+                + Util::colorText(Util::COLOR_BOLD, R"art(    / ____/___ _____ ___  ____  __  _______)art") + Util::colorText(accent, R"art(   / ____/    / __ )(_) /_____)art") + "\n"
+                + Util::colorText(Util::COLOR_BOLD, R"art(   / /   / __ `/ __ `__ \/ __ \/ / / / ___/)art") + Util::colorText(accent, R"art(  / __/ ___  / __  / / //_/ _ \)art") + "\n"
+                + Util::colorText(Util::COLOR_BOLD, R"art(  / /___/ /_/ / / / / / / /_/ / /_/ (__  ) )art") + Util::colorText(accent, R"art( / /___/__/ / /_/ / / ,< /  __/)art") + "\n"
+                + Util::colorText(Util::COLOR_BOLD, R"art(  \____/\__,_/_/ /_/ /_/ .___/\__,_/____/  )art") + Util::colorText(accent, R"art(/_____/    /_____/_/_/|_|\___/)art") + "\n"
+                + Util::colorText(Util::COLOR_BOLD, "                      /_/") + "          " + Util::colorText(accent, "__o") + "   " + Util::colorText(Util::COLOR_BOLD, "Campus E-Bike Rental System") + "\n"
                 + "                                 " + Util::colorText(accent, R"art(_ \<,_)art") + "\n"
                 + "                                " + Util::colorText(accent, R"art((_)/ (_))art") + "\n"
                 + "  " + Util::colorText(Util::COLOR_GREEN, "●") + " Connected: " + Settings::dbName + " (" + Settings::dbHost + ":" + to_string(Settings::dbPort) + ")\n", "Exit");
@@ -79,6 +80,7 @@ int UI::run() {
             Database::currentUserID = -1;
             continue;
         }
+
         char updatedRole = queryResult[0]["Role"].at(0);
         if (updatedRole != Database::currentRole)
             Util::showMessage("[NOTICE] Your account role was updated to " + UserManagement::getRoleDisplayName(Database::currentRole = updatedRole) + ".");
@@ -90,6 +92,7 @@ int UI::run() {
         string info = Util::pad("  Logged in as: " + Util::truncateUtf8(currentUserName, 35), 53) + Util::colorText(accent, "   __o") + "\n"
                     + Util::pad("  Role:         " + UserManagement::getRoleDisplayName(Database::currentRole), 53) + Util::colorText(accent, " _ \\<,_") + "\n"
                     + string(52, '-') + " " + Util::colorText(accent, "(_)/ (_)") + " --\n";
+
         if (isStaffOrAdmin) {
             if (!runQuery(queryResult, "Failed to load dashboard stats", Query::getBikeDashboardStats))
                 info += " " + Util::colorText(Util::COLOR_YELLOW, "[DASHBOARD]") + "    Unable to load fleet stats right now.\n";

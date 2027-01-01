@@ -106,12 +106,14 @@ bool Database::init() {
             cerr << "[ERROR] Could not save settings.ini to disk.\n";
             return false;
         }
+
         if (query("SELECT 1 FROM USER LIMIT 1;").empty()) {
             isFirstSetup = true;
             cout << "Empty user table detected. Creating initial Admin account...\n";
             Query::createUser("System Administrator", "admin@utem.edu.my", "admin", "012-3456789", "admin123", 'A');
             cout << "[INFO] Default Admin created (Username: admin, Password: admin123, Role: A)\n";
         }
+
         if (isFirstSetup) {
             cout << "[SUCCESS] Database ready!\n\n";
             Util::pause();

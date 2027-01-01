@@ -1,5 +1,6 @@
 #include "UI.h"
 #include <iostream>
+
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -25,6 +26,7 @@ int main() {
     }
 #endif
 #endif
+
     try {
         return UI::run();
     } catch (const exception& exception) {

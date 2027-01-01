@@ -26,6 +26,7 @@ static string renderStackedSection(const string& headerLine, initializer_list<St
     const StackedSegment* segmentList = segments.begin();
     int barWidth = 74, segmentCount = static_cast<int>(segments.size()), totalCount = 0;
     for (const StackedSegment& segment : segments) totalCount += segment.count;
+
     string section = headerLine + "\n    [";
     if (totalCount <= 0) section += Util::colorText(Util::COLOR_DIM, repeatSymbol("░", barWidth));
     else {
@@ -33,6 +34,7 @@ static string renderStackedSection(const string& headerLine, initializer_list<St
         for (int index = 0; index < segmentCount; ++index)
             if (segmentList[index].count > 0)
                 usedWidth += (widths[index] = (segmentList[index].count * 2.0 * barWidth < totalCount) ? 1 : static_cast<int>((segmentList[index].count * static_cast<double>(barWidth)) / totalCount + 0.5));
+
         while (usedWidth != barWidth) {
             int chosen = -1, delta = (usedWidth > barWidth) ? -1 : 1, bestMetric = (delta < 0);
             for (int index = 0; index < segmentCount; ++index) {
@@ -46,16 +48,19 @@ static string renderStackedSection(const string& headerLine, initializer_list<St
             widths[chosen] += delta;
             usedWidth += delta;
         }
+
         for (int index = 0; index < segmentCount; ++index)
             if (widths[index] > 0) section += Util::colorText(segmentList[index].color, repeatSymbol(segmentList[index].symbol, widths[index]));
     }
     section += "]\n";
+
     for (int index = 0; index < segmentCount; ++index)
         section += (index % 4 == 0 ? "    " : " ") + Util::colorText(segmentList[index].color, segmentList[index].symbol) + " "
                  + Util::pad(string(segmentList[index].label) + ": " + to_string(segmentList[index].count)
                              + (totalCount > 0 ? (" (" + to_string(Util::percentOf(segmentList[index].count, totalCount)) + "%)") : ""),
                              (index % 4 == 3) ? 16 : 18)
                  + ((index % 4 == 3 || index + 1 == segmentCount) ? "\n" : "");
+
     return section;
 }
 
@@ -179,6 +184,7 @@ static string buildReportBody(int period) {
                   + Util::pad(to_string(trips), -3) + " trip(s)  " + Util::colorText(Util::COLOR_GREEN, "RM " + Util::pad(Util::formatNumber(static_cast<double>(modelResult[index]["Revenue"])), -8)) + "\n";
         }
     }
+
     int totalBikes = fleet["TotalBikes"], dockedBikes = totalBikes - static_cast<int>(fleet["InUseCount"]),
         totalCapacity = fleet["TotalCapacity"], dockUsagePercent = Util::percentOf(dockedBikes, totalCapacity);
     return body + "\n" + renderStackedSection(

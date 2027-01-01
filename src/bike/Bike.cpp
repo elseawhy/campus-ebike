@@ -45,6 +45,7 @@ static bool disposeBikePrompt(int bikeID) {
     string bikeIDText = to_string(bikeID), reason = Util::promptReasonConfirm("Dispose Bike #" + bikeIDText,
         "WARNING: Disposing a bike will permanently remove it from active service (X).",
         "Are you sure you want to permanently dispose Bike #" + bikeIDText + "? (y/n): ");
+
     bool disposed = false;
     if (reason.empty() || !verifySession('A') || !runQuery(disposed, "Disposal failed",
             R"(UPDATE BIKE SET State = 'X', DeletionReason = %0q, DeletionDate = NOW()
@@ -108,10 +109,12 @@ void BikeManagement::menu() {
                     int availableSlots = 0, quantity = 0, firstID = 0, locationID = selectLocation(locationName, "Add Bike(s) - Select Location", &availableSlots);
                     if (locationID <= 0) continue;
                     if (!verifySession(Database::currentRole)) return;
+
                     Util::PageChoice modelPage = paginate(detailResult,
                         { "Add Bike(s) - Select Model", "Select Model", -4, "No bike models currently in the system." }, Query::getModelsWithRates);
                     if (modelPage.id <= 0 || modelPage.rowIndex < 0) continue;
                     if (!verifySession(Database::currentRole)) return;
+
                     string modelName = string(detailResult[modelPage.rowIndex]["Model Name"]);
                     Util::printHeader("Add Bike(s) - Quantity", 60,
                         "Location        : " + locationName + "\nModel           : " + modelName + " (ID #" + to_string(modelPage.id)
@@ -119,6 +122,7 @@ void BikeManagement::menu() {
                     if (!Util::promptNumber("Enter amount of bikes to add (1 - " + to_string(availableSlots) + ", or 0 to cancel): ",
                                             quantity, 1, availableSlots, "Quantity must be between 1 and " + to_string(availableSlots) + " slot(s).")) continue;
                     if (!verifySession(Database::currentRole)) return;
+
                     if (!runQuery<true>(firstID, "Failed to insert bikes", insertBikes, modelPage.id, locationID, quantity)) continue;
                     if (firstID <= 0)
                         Util::showMessage(firstID == -2 ? "[ERROR] Selected location no longer exists." : ("[ERROR] Location no longer has enough free docking slots for " + to_string(quantity) + " bike(s)."));
@@ -139,6 +143,7 @@ void BikeManagement::menu() {
                             listNeedsRefresh = true;
                             continue;
                         }
+
                         char liveState = detailResult[0]["State"].at(0);
                         if (liveState != cachedState) listNeedsRefresh = true;
                         if (liveState != 'X' && liveState != 'I' && liveState != 'R' && !runQuery(detailResult, "Failed to check repair ticket", Query::getActiveRepair, page.id)) continue;
@@ -189,6 +194,7 @@ void BikeManagement::menu() {
                                 int dockLocationID = selectLocation(locationName, "Recover Bike #" + bikeIDText + " - Select Dock Location"), recoveryStatus = 0;
                                 if (dockLocationID <= 0) continue;
                                 else if (!verifySession(Database::currentRole)) return;
+
                                 char recoveredState = static_cast<char>(Util::selectMenu("Select Recovered Condition",
                                     { { 'A', "Available (A)" }, { 'L', "Low Battery (L)" }, { 'D', "Damaged (D)" } }, 55,
                                     "  Bike: #" + bikeIDText + " (" + modelName + ")\n  Dock: " + locationName + "\n", "Cancel"));
@@ -234,6 +240,7 @@ void BikeManagement::menu() {
                             }
                             if (Util::selectMenu(repairTitle, { { 1, currentState == 'R' ? "Cancel Repair (Return to Damaged)" : "Cancel Open Repair Ticket" } }, 64, bikeHeader) != 1) break;
                             if (!verifySession(Database::currentRole)) return;
+
                             bool cancelled = false;
                             if (Util::confirm("Cancel Repair Confirmation",
                                     "Bike    : #" + bikeIDText + " (" + modelName + ")\nLocation: " + locationName + "\n"
@@ -256,6 +263,7 @@ void BikeManagement::menu() {
                             int targetLocationID = selectLocation(locationName, "Relocate Bike #" + bikeIDText), moveStatus = 0;
                             if (targetLocationID <= 0) continue;
                             if (!verifySession(Database::currentRole)) return;
+
                             if (targetLocationID == static_cast<int>(row["LocationID"])) {
                                 Util::showMessage("[INFO] Bike #" + bikeIDText + " is already at " + locationName + ".");
                                 needsRefresh = true;

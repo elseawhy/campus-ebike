@@ -36,6 +36,7 @@ void BikeManagement::chargeBike() {
                     b.State AS RawState FROM BIKE b JOIN MODEL m ON b.ModelID = m.ModelID
                     WHERE b.LocationID = %0 AND b.State IN ('L', 'C') ORDER BY CASE b.State WHEN 'L' THEN 0 ELSE 1 END, b.BikeID ASC;)", stationPage.id)) break;
             bikesNeedRefresh = false;
+
             if (bikes.empty()) {
                 Util::clearPageState(hubTitle);
                 Util::showMessage(hasUpdatedAny ? ("[SUCCESS] All bikes at " + stationName + " are now charged and available!") : ("[NOTICE] No low-battery or charging bikes currently at " + stationName + "."));
@@ -52,14 +53,17 @@ void BikeManagement::chargeBike() {
             else if (bikePage.action == Util::PAGE_ADD) {
                 int lowBatteryCount = 0, chargingCount = 0, menuWidth = 70;
                 for (const mysqlpp::Row& bike : bikes) ++(bike["RawState"].at(0) == 'L' ? lowBatteryCount : chargingCount);
+
                 string previewBody = Util::formatTableBody(bikes, menuWidth);
                 int batchChoice = Util::selectMenu(hubTitle, { { 1, "Plug In All (" + to_string(lowBatteryCount) + ")" }, { 2, "Unplug All (" + to_string(chargingCount) + ")" } }, -menuWidth, previewBody, "Cancel");
                 if (batchChoice == 0) continue;
                 else if (!verifySession(Database::currentRole)) return;
+
                 bool isPlugIn = (batchChoice == 1);
                 if ((isPlugIn ? lowBatteryCount : chargingCount) == 0) Util::showMessage(string("[NOTICE] No ") + (isPlugIn ? "low-battery" : "charging") + " bikes currently at " + stationName + ".");
                 else chargeStatus = applyChargeUpdate(stationPage.id, isPlugIn ? 'L' : 'C');
             }
+
             if (chargeStatus > 0) {
                 stationsNeedRefresh = bikesNeedRefresh = true;
                 hasUpdatedAny |= (chargeStatus > 1);
@@ -77,6 +81,7 @@ static int startRepair(int bikeID, int existingRepairID, const string& descripti
             AND NOT EXISTS (SELECT 1 FROM REPAIR WHERE UserID = %1 AND DateFixed IS NULL)
             AND (%2 > 0 OR NOT EXISTS (SELECT 1 FROM REPAIR WHERE BikeID = %0 AND DateFixed IS NULL));)",
             bikeID, Database::currentUserID, existingRepairID).rows() == 0) return 0;
+
     if (existingRepairID > 0 && Database::execute("UPDATE REPAIR SET UserID = %0 WHERE RepairID = %1 AND BikeID = %2 AND DateFixed IS NULL;", Database::currentUserID, existingRepairID, bikeID).rows() == 0) return 0;
     if (existingRepairID <= 0) Database::execute("INSERT INTO REPAIR (UserID, BikeID, Description, DateReported) VALUES (%0, %1, %2q, NOW());",
                                           Database::currentUserID, bikeID, description.empty() ? "Damaged bike undergoing maintenance." : description);
@@ -95,6 +100,7 @@ void BikeManagement::repairBike() {
             string modelName = string(ticket["ModelName"]), locationName = string(ticket["LocationName"]);
             bool hasRepairCost = !ticket["RepairCost"].is_null();
             double repairCost = hasRepairCost ? static_cast<double>(ticket["RepairCost"]) : 0.0;
+
             int repairChoice = Util::selectMenu("Ongoing Bike Repair", { { 1, hasRepairCost ? "Update Repair Cost" : "Input Repair Cost" }, { 2, "Finish Repair" }, { 3, "Cancel Repair (Return to Damaged)" } }, 58,
                 "Repair ID        : #" + to_string(repairID) + "\nBike ID          : #" + to_string(bikeID) + " (" + modelName + ")\nLocation         : " + locationName
                 + "\nBike State       : " + getStateDisplayName(ticket["State"].at(0)) + "\nDate Reported    : " + string(ticket["DateReported"])
@@ -140,6 +146,7 @@ void BikeManagement::repairBike() {
 
         string stationName = string(activeRepair[stationPage.rowIndex]["Location Name"]), listTitle = "DAMAGED BIKES - " + stationName;
         needsRefresh = true;
+
         for (bool bikesNeedRefresh = true; ; ) {
             if (!verifySession(Database::currentRole)) return;
             Util::PageChoice bikePage = paginate(bikesNeedRefresh, activeRepair,

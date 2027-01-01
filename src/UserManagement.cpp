@@ -114,6 +114,7 @@ static bool deleteUserPrompt(int targetUserID) {
         Util::showMessage(userResult.empty() ? ("[ERROR] User ID #" + userIDText + " no longer exists.") : ("[INFO] User #" + userIDText + " is already deleted."));
         return true;
     }
+
     const mysqlpp::Row& userRow = userResult[0];
     int activeRentals = static_cast<int>(userRow["ActiveRentals"]), activeRepairs = static_cast<int>(userRow["ActiveRepairs"]);
     if (targetUserID == Database::currentUserID || activeRentals > 0 || activeRepairs > 0) {
@@ -145,6 +146,7 @@ bool UserManagement::addUser() {
         !Util::confirm("\nConfirm registration for username '" + username + "' (" + getRoleDisplayName(roleChar) + ")? (y/n): ") ||
         (isAdminAdd && !verifySession('A')) ||
         !runQuery(created, "Failed to create user", Query::createUser, name, email, username, phone, password, roleChar) || !created) return false;
+
     Util::showCard("Account Created Successfully!",
         "[SUCCESS] User '" + name + "' registered successfully!\nUsername:     " + username + "\nAccount Type: " + getRoleDisplayName(roleChar) + "\n"
         + ((roleChar == 'S' && password == "student123") ? "Default Pass: student123\n" : "") + "\nCredentials are now active in the system.\n", 55);
@@ -240,6 +242,7 @@ bool UserManagement::editUser(int targetUserID) {
                     continue;
                 }
             }
+
             if (!promptConfirmedPassword(password)) continue;
             if (!verifySession(viewerRole)) return hasMutated;
             if (runQuery(updated, requireCurrentPassword ? "Password change failed" : "Password reset failed",
