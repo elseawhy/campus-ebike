@@ -11,12 +11,12 @@
 using namespace std;
 
 static void showDeactivatedCard(const mysqlpp::Row& row) {
-    Util::showCard("Account Deactivated", "[ERROR] This account has been deactivated.\nReason : " + string(row["DeletionReason"]) + "\nDate   : " + string(row["DeletionDate"]) + "\n\n", 55);
+    Util::showCard("Account Deactivated", Util::colorText(Util::COLOR_RED, "[ERROR] This account has been deactivated.") + "\nReason : " + string(row["DeletionReason"]) + "\nDate   : " + string(row["DeletionDate"]) + "\n\n", 55);
 }
 
 template <typename ValueType>
-static bool persistSetting(const char* label, ValueType& field, ValueType value) {
-    if (!verifySession('A')) return false;
+static bool persistSetting(const char* label, ValueType& field, ValueType value, bool adminOnly = true) {
+    if (!verifySession(adminOnly ? 'A' : '\0')) return false;
     swap(field, value);
     bool requiresRestart = (label[0] == 'D'), saved = Settings::save();
     if (!saved && requiresRestart) field = value;
@@ -25,24 +25,30 @@ static bool persistSetting(const char* label, ValueType& field, ValueType value)
     return true;
 }
 
-void UI::run() {
+int UI::run() {
     try {
+    if (!Database::init()) {
+        cerr << "Failed to initialize database. Exiting.\n";
+        return 1;
+    }
     mysqlpp::StoreQueryResult queryResult;
     while (true) {
+        const char* accent = Util::accentColor();
         if (Database::currentUserID <= 0) {
-            if (int authChoice = Util::selectMenu("", { "Login", "Register" }, -68,
-                R"(   ______                                ______   ____  _ __)" "\n"
-                R"(  / ____/___ _____ ___  ____  __  ______/ ____/  / __ )(_) /_____)" "\n"
-                R"( / /   / __ `/ __ `__ \/ __ \/ / / / ___/ __/___/ __  / / //_/ _ \)" "\n"
-                R"(/ /___/ /_/ / / / / / / /_/ / /_/ (__  ) /__/___/ /_/ / / ,< /  __/)" "\n"
-                R"(\____/\__,_/_/ /_/ /_/ .___/\__,_/____/_____/  /_____/_/_/|_|\___/)" "\n"
-                R"(                    /_/            __o   Campus E-Bike Rental System)" "\n"
-                R"(                                 _ \<,_)" "\n"
-                R"(                                (_)/ (_))" "\n"
-                "  Connected: " + Settings::dbName + " (" + Settings::dbHost + ":" + to_string(Settings::dbPort) + ")\n", "Exit"); authChoice == 2) UserManagement::addUser();
+            int authChoice = Util::selectMenu("", { { 1, "Login" }, { 2, "Register" } }, -68,
+                Util::colorText(Util::COLOR_BOLD, R"art(   ______                                )art") + Util::colorText(accent, R"art(______   ____  _ __)art") + "\n"
+                + Util::colorText(Util::COLOR_BOLD, R"art(  / ____/___ _____ ___  ____  __  ______)art") + Util::colorText(accent, R"art(/ ____/  / __ )(_) /_____)art") + "\n"
+                + Util::colorText(Util::COLOR_BOLD, R"art( / /   / __ `/ __ `__ \/ __ \/ / / / ___)art") + Util::colorText(accent, R"art(/ __/___/ __  / / //_/ _ \)art") + "\n"
+                + Util::colorText(Util::COLOR_BOLD, R"art(/ /___/ /_/ / / / / / / /_/ / /_/ (__  ))art") + Util::colorText(accent, R"art( /__/___/ /_/ / / ,< /  __/)art") + "\n"
+                + Util::colorText(Util::COLOR_BOLD, R"art(\____/\__,_/_/ /_/ /_/ .___/\__,_/____/)art") + Util::colorText(accent, R"art(_____/  /_____/_/_/|_|\___/)art") + "\n"
+                + Util::colorText(Util::COLOR_BOLD, "                    /_/") + "            " + Util::colorText(accent, "__o") + "   " + Util::colorText(Util::COLOR_BOLD, "Campus E-Bike Rental System") + "\n"
+                + "                                 " + Util::colorText(accent, R"art(_ \<,_)art") + "\n"
+                + "                                " + Util::colorText(accent, R"art((_)/ (_))art") + "\n"
+                + "  " + Util::colorText(Util::COLOR_GREEN, "●") + " Connected: " + Settings::dbName + " (" + Settings::dbHost + ":" + to_string(Settings::dbPort) + ")\n", "Exit");
+            if (authChoice == 2) UserManagement::addUser();
             else if (authChoice == 0) {
                 cout << "Exiting the program. Goodbye!\n";
-                return;
+                return 0;
             } else for (int attempts = 0; attempts < 3; ++attempts) {
                 Util::printHeader("User Login", -50,
                     attempts > 0 ? ("Notice: " + to_string(3 - attempts) + " login attempt(s) remaining.\n") : "");
@@ -65,47 +71,49 @@ void UI::run() {
             continue;
         }
 
-        if (bool sessionLoaded = runQuery(queryResult, "Failed to verify session", Query::getUserAuth, Database::currentUserID, string()); !sessionLoaded || queryResult.empty() || !queryResult[0]["DeletionDate"].is_null()) {
+        bool sessionLoaded = runQuery(queryResult, "Failed to verify session", Query::getUserAuth, Database::currentUserID, string());
+        if (!sessionLoaded || queryResult.empty() || !queryResult[0]["DeletionDate"].is_null()) {
             if (sessionLoaded && !queryResult.empty()) showDeactivatedCard(queryResult[0]);
             else if (sessionLoaded) Util::showMessage("[ERROR] Your account no longer exists. Logging out.");
             Util::clearPageState();
             Database::currentUserID = -1;
             continue;
         }
-        if (char updatedRole = queryResult[0]["Role"].at(0); updatedRole != Database::currentRole)
+        char updatedRole = queryResult[0]["Role"].at(0);
+        if (updatedRole != Database::currentRole)
             Util::showMessage("[NOTICE] Your account role was updated to " + UserManagement::getRoleDisplayName(Database::currentRole = updatedRole) + ".");
 
         bool isAdmin = (Database::currentRole == 'A'), isStaffOrAdmin = (Database::currentRole == 'E' || isAdmin);
         int activeBikeID = 0;
 
         string currentUserName = string(queryResult[0]["Name"]);
-        string info = Util::pad("  Logged in as: " + Util::truncateUtf8(currentUserName, 35), 53) + "   __o\n"
-                    + Util::pad("  Role:         " + UserManagement::getRoleDisplayName(Database::currentRole), 53) + " _ \\<,_\n"
-                    + string(52, '-') + " (_)/ (_) --\n";
+        string info = Util::pad("  Logged in as: " + Util::truncateUtf8(currentUserName, 35), 53) + Util::colorText(accent, "   __o") + "\n"
+                    + Util::pad("  Role:         " + UserManagement::getRoleDisplayName(Database::currentRole), 53) + Util::colorText(accent, " _ \\<,_") + "\n"
+                    + string(52, '-') + " " + Util::colorText(accent, "(_)/ (_)") + " --\n";
         if (isStaffOrAdmin) {
             if (!runQuery(queryResult, "Failed to load dashboard stats", Query::getBikeDashboardStats))
-                info += " [DASHBOARD]    Unable to load fleet stats right now.\n";
+                info += " " + Util::colorText(Util::COLOR_YELLOW, "[DASHBOARD]") + "    Unable to load fleet stats right now.\n";
             else {
                 const mysqlpp::Row& stats = queryResult[0];
                 int totalBikes = stats["TotalBikes"], availableCount = stats["AvailableCount"], inUseCount = stats["InUseCount"];
                 activeBikeID = stats["ActiveRentalBikeID"];
                 info += isAdmin
-                    ? (" [ACTIVE RENTALS] " + to_string(inUseCount) + " active rental(s) on campus right now\n"
-                       + " [FLEET HEALTH]   " + to_string(availableCount) + " Available | " + to_string(totalBikes - availableCount - inUseCount)
-                       + " Need Attention | " + to_string(totalBikes) + " Total\n [USER BASE]      " + string(stats["ActiveUsers"]) + " registered account(s)\n")
-                    : (" [WORK QUEUE]   " + string(stats["LowBatteryCount"]) + " bike(s) need charging | " + string(stats["DamagedCount"]) + " damaged bike(s)\n"
-                       + (static_cast<int>(stats["ActiveRepairBikeID"]) > 0 ? (" [MY TICKET]    Ongoing Repair: Bike #" + string(stats["ActiveRepairBikeID"]) + " (" + string(stats["ActiveRepairModel"]) + ")\n")
-                                                                            : " [MY TICKET]    No active repair ticket assigned\n")
-                       + " [FLEET STATUS] " + to_string(availableCount) + " / " + to_string(totalBikes)
+                    ? (" " + Util::colorText(Util::COLOR_BOLD, "[ACTIVE RENTALS]") + " " + to_string(inUseCount) + " active rental(s) on campus right now\n"
+                       + " " + Util::colorText(Util::COLOR_BOLD, "[FLEET HEALTH]") + "   " + to_string(availableCount) + " Available | " + to_string(totalBikes - availableCount - inUseCount)
+                       + " Need Attention | " + to_string(totalBikes) + " Total\n " + Util::colorText(Util::COLOR_BOLD, "[USER BASE]") + "      " + string(stats["ActiveUsers"]) + " registered account(s)\n")
+                    : (" " + Util::colorText(Util::COLOR_BOLD, "[WORK QUEUE]") + "   " + string(stats["LowBatteryCount"]) + " bike(s) need charging | " + string(stats["DamagedCount"]) + " damaged bike(s)\n"
+                       + (static_cast<int>(stats["ActiveRepairBikeID"]) > 0 ? (" " + Util::colorText(Util::COLOR_BOLD, "[MY TICKET]") + "    Ongoing Repair: Bike #" + string(stats["ActiveRepairBikeID"]) + " (" + string(stats["ActiveRepairModel"]) + ")\n")
+                                                                            : (" " + Util::colorText(Util::COLOR_BOLD, "[MY TICKET]") + "    No active repair ticket assigned\n"))
+                       + " " + Util::colorText(Util::COLOR_BOLD, "[FLEET STATUS]") + " " + to_string(availableCount) + " / " + to_string(totalBikes)
                        + " bikes available (" + to_string(Util::percentOf(availableCount + inUseCount, totalBikes)) + "% operational)\n");
             }
         } else if (!runQuery(queryResult, "Failed to load active rental", Query::getRentalDetails, 0))
-            info += " [ACTIVE TRIP]  Unable to load rental details right now.\n";
+            info += " " + Util::colorText(Util::COLOR_YELLOW, "[ACTIVE TRIP]") + "  Unable to load rental details right now.\n";
         else if (!queryResult.empty()) {
             const mysqlpp::Row& rental = queryResult[0];
             activeBikeID = static_cast<int>(rental["RawBikeID"]);
-            info += " [ACTIVE TRIP]  Bike #" + to_string(activeBikeID) + " (" + string(rental["RawModelName"]) + ")\n [PICK-UP]      " + string(rental["CurrentLocation"])
-                  + "\n [ELAPSED]      " + to_string(static_cast<long long>(rental["ElapsedSeconds"]) / 60) + " min(s) elapsed | Current Est: RM "
+            info += " " + Util::colorText(Util::COLOR_BOLD, "[ACTIVE TRIP]") + "  Bike #" + to_string(activeBikeID) + " (" + string(rental["RawModelName"]) + ")\n " + Util::colorText(Util::COLOR_BOLD, "[PICK-UP]") + "      " + string(rental["CurrentLocation"])
+                  + "\n " + Util::colorText(Util::COLOR_BOLD, "[ELAPSED]") + "      " + to_string(static_cast<long long>(rental["ElapsedSeconds"]) / 60) + " min(s) elapsed | Current Est: RM "
                   + Util::formatNumber(RentalManagement::calculateCost(rental).totalPayable) + "\n";
         } else if (!runQuery(queryResult, "Failed to load rental summary",
                 R"(SELECT (SELECT COUNT(*) FROM RENTAL WHERE UserID = %0 AND EndTime IS NOT NULL AND IsStolen = 0) AS TotalTrips,
@@ -114,21 +122,22 @@ void UI::run() {
                 FROM (SELECT 1 AS id) anchor LEFT JOIN (SELECT r.BikeID, m.ModelName, TIMESTAMPDIFF(SECOND, r.StartTime, r.EndTime) AS ElapsedSeconds, )"
                 + string(Query::effectiveRateSql) + " AS HourlyRate, COALESCE(dh.DiscountPercent, 0.00) AS DiscountPercent " + Query::rentalPricingJoinSql
                 + "WHERE r.UserID = %0 AND r.EndTime IS NOT NULL AND r.IsStolen = 0 ORDER BY r.EndTime DESC, r.RentalID DESC LIMIT 1) lastRide ON 1 = 1;", Database::currentUserID) || queryResult.empty())
-            info += " [MY STATS]   Unable to load rental summary right now.\n";
+            info += " " + Util::colorText(Util::COLOR_YELLOW, "[MY STATS]") + "   Unable to load rental summary right now.\n";
         else {
             const mysqlpp::Row& statsRow = queryResult[0];
             RentalManagement::RentalCost lastCost = statsRow["BikeID"].is_null() ? RentalManagement::RentalCost{} : RentalManagement::calculateCost(statsRow);
-            info += " [MY STATS]   Total Rides : " + string(statsRow["TotalTrips"]) + " trip(s) completed\n [LAST RIDE]  "
+            info += " " + Util::colorText(Util::COLOR_BOLD, "[MY STATS]") + "   Total Rides : " + string(statsRow["TotalTrips"]) + " trip(s) completed\n " + Util::colorText(Util::COLOR_BOLD, "[LAST RIDE]") + "  "
                   + (statsRow["BikeID"].is_null() ? "No past trips yet. Ready for your first ride!\n"
                       : ("Bike #" + string(statsRow["BikeID"]) + " (" + string(statsRow["ModelName"]) + ") | " + to_string(lastCost.billableMinutes) + " mins | RM " + Util::formatNumber(lastCost.totalPayable) + "\n"))
-                  + " [CAMPUS]     " + string(statsRow["AvailableBikes"]) + " bike(s) available across " + string(statsRow["TotalLocations"]) + " location(s)\n";
+                  + " " + Util::colorText(Util::COLOR_BOLD, "[CAMPUS]") + "     " + string(statsRow["AvailableBikes"]) + " bike(s) available across " + string(statsRow["TotalLocations"]) + " location(s)\n";
         }
 
-        if (int menuChoice = Util::selectMenu("Campus E-Bike Rental System", {
+        int menuChoice = Util::selectMenu("Campus E-Bike Rental System", {
             { 1, "Manage Profile" }, { 2, activeBikeID > 0 ? ("Active Rental (Bike #" + to_string(activeBikeID) + ")") : "Rent a Bike" },
             { 3, "Rental History" }, { 4, isStaffOrAdmin ? "Bike Management" : "" }, { 5, isAdmin ? "User Management" : "" },
-            { 6, isStaffOrAdmin ? "Rental Management" : "" }, { 7, isAdmin ? "Analytics & Reports" : "" }, { 8, isAdmin ? "System Settings" : "" }
-        }, 64, info, "Logout"); menuChoice == 1) UserManagement::editUser();
+            { 6, isStaffOrAdmin ? "Rental Management" : "" }, { 7, isAdmin ? "Analytics & Reports" : "" }, { 8, isAdmin ? "System Settings" : "Settings" }
+        }, 64, info, "Logout");
+        if (menuChoice == 1) UserManagement::editUser();
         else if (menuChoice == 2) RentalManagement::handleRental();
         else if (menuChoice == 3 || menuChoice == 6) RentalManagement::viewRentals(menuChoice == 6);
         else if (menuChoice == 4) BikeManagement::menu();
@@ -139,63 +148,60 @@ void UI::run() {
                     "Are you sure you want to logout? (y/n): ")) {
             Util::clearPageState();
             Database::currentUserID = -1;
-        } else if (menuChoice == 8) while (verifySession('A')) {
-            runQuery(Settings::discount, "Failed to load student discount", Query::getActiveDiscount, 0.0);
+        } else if (menuChoice == 8) while (verifySession(isAdmin ? 'A' : '\0')) {
+            if (isAdmin) runQuery(Settings::discount, "Failed to load student discount", Query::getActiveDiscount, 0.0);
             string passwordDisplay = Settings::dbPass.empty() ? "(not set)" : "********";
-            int settingsChoice = Util::selectMenu("System Settings", {
-                "Database Host:        " + Settings::dbHost, "Database Port:        " + to_string(Settings::dbPort),
-                "Database Name:        " + Settings::dbName, "Database Username:    " + Settings::dbUser,
-                "Database Password:    " + passwordDisplay,  "Page Size:            " + to_string(Settings::pageSize),
-                "Student Discount (%): " + Util::formatNumber(Settings::discount, -1) + "%", "View Discount History",
-                "Stolen Threshold (h): " + to_string(Settings::stolenHours) + " hr(s)"
+            int settingsChoice = Util::selectMenu(isAdmin ? "System Settings" : "Settings", {
+                { 1,  isAdmin ? ("Database Host:        " + Settings::dbHost) : "" },
+                { 4,  isAdmin ? ("Database Port:        " + to_string(Settings::dbPort)) : "" },
+                { 2,  isAdmin ? ("Database Name:        " + Settings::dbName) : "" },
+                { 3,  isAdmin ? ("Database Username:    " + Settings::dbUser) : "" },
+                { 7,  isAdmin ? ("Database Password:    " + passwordDisplay) : "" },
+                { 5,  "Page Size:            " + to_string(Settings::pageSize) },
+                { 8,  "Highlight Color:      " + string(Util::accentColor(true)) },
+                { 9,  isAdmin ? ("Student Discount (%): " + Util::formatNumber(Settings::discount, -1) + "%") : "" },
+                { 10, isAdmin ? "View Discount History" : "" },
+                { 6,  isAdmin ? ("Stolen Threshold (h): " + to_string(Settings::stolenHours) + " hr(s)") : "" }
             }, 72);
-            if (settingsChoice == 0 || !verifySession('A')) break;
+            if (settingsChoice == 0 || !verifySession(isAdmin ? 'A' : '\0')) break;
 
-            if (settingsChoice == 1 || settingsChoice == 3 || settingsChoice == 4) {
-                struct TextSetting {
-                    const char* label;
-                    string* field;
-                    int maxLength;
-                };
-                static const TextSetting textSettings[] = {
-                    { "Database Host", &Settings::dbHost, 255 },
-                    { "Database Name", &Settings::dbName, 64 },
-                    { "Database Username", &Settings::dbUser, 32 }
-                };
-                const TextSetting& setting = textSettings[(settingsChoice == 1) ? 0 : (settingsChoice - 2)];
-                if (string newValue = Util::promptTextUpdate(string("Change ") + setting.label, setting.label, *setting.field,
-                        string("Enter new ") + setting.label + " (or press Enter to cancel): ", setting.maxLength); newValue.empty()) continue;
-                else if (!Settings::isValidDbText(newValue, static_cast<size_t>(setting.maxLength)))
-                    Util::showMessage(string("[ERROR] ") + setting.label + " must use printable ASCII characters without spaces.");
-                else if (!persistSetting(setting.label, *setting.field, newValue)) break;
-            } else if (settingsChoice == 2 || settingsChoice == 6 || settingsChoice == 9) {
-                struct IntSetting {
-                    const char* label;
-                    int* field;
-                    int maxValue;
-                    const char* unit;
-                };
-                static const IntSetting intSettings[] = {
-                    { "Database Port", &Settings::dbPort, 65535, "" },
-                    { "Page Size", &Settings::pageSize, 100, "" },
-                    { "Stolen Threshold", &Settings::stolenHours, 168, " hr(s)" }
-                };
-                const IntSetting& setting = intSettings[(settingsChoice == 2) ? 0 : ((settingsChoice == 6) ? 1 : 2)];
-                string maxText = to_string(setting.maxValue);
-                Util::printHeader(string("Change ") + setting.label, -55, string("Current ") + setting.label + ": " + to_string(*setting.field) + setting.unit + "\n\n");
-                if (int newValue = 0; Util::promptNumber(string("Enter new ") + setting.label + " (1-" + maxText + ", or 0 to cancel): ", newValue, 1, setting.maxValue,
-                        string(setting.label) + " must be between 1" + setting.unit + " and " + maxText + setting.unit + ".") &&
-                    newValue != *setting.field && !persistSetting(setting.label, *setting.field, newValue)) break;
-            } else if (settingsChoice == 5) {
-                Util::printHeader("Change Database Password", -55, "Current Database Password: " + passwordDisplay + "\n\n(Enter new password, type 'CLEAR' to unset, or 0 to cancel)\n");
-                if (string newPassword = Util::readPassword("Enter new password: "); !newPassword.empty() && newPassword != "0" &&
-                    !persistSetting("Database Password", Settings::dbPass, newPassword == "CLEAR" ? string() : newPassword)) break;
+            if (settingsChoice <= 3) {
+                static const char *textLabels[] = { "Database Host", "Database Name", "Database Username" };
+                static string* const textFields[] = { &Settings::dbHost, &Settings::dbName, &Settings::dbUser };
+                static const int textMaxLengths[] = { 255, 64, 32 };
+                int index = settingsChoice - 1;
+                string newValue = Util::promptTextUpdate(string("Change ") + textLabels[index], textLabels[index], *textFields[index],
+                    string("Enter new ") + textLabels[index] + " (or press Enter to cancel): ", textMaxLengths[index]);
+                if (newValue.empty()) continue;
+                else if (!Settings::isValidDbText(newValue, static_cast<size_t>(textMaxLengths[index])))
+                    Util::showMessage(string("[ERROR] ") + textLabels[index] + " must use printable ASCII characters without spaces.");
+                else if (!persistSetting(textLabels[index], *textFields[index], newValue)) break;
+            } else if (settingsChoice <= 6) {
+                static const char *intLabels[] = { "Database Port", "Page Size", "Stolen Threshold" }, *intUnits[] = { "", "", " hr(s)" };
+                static int* const intFields[] = { &Settings::dbPort, &Settings::pageSize, &Settings::stolenHours };
+                static const int intMaxValues[] = { 65535, 100, 168 };
+                int index = settingsChoice - 4, newValue = 0;
+                string maxText = to_string(intMaxValues[index]);
+                Util::printHeader(string("Change ") + intLabels[index], -55, string("Current ") + intLabels[index] + ": " + to_string(*intFields[index]) + intUnits[index] + "\n\n");
+                if (Util::promptNumber(string("Enter new ") + intLabels[index] + " (1-" + maxText + ", or 0 to cancel): ", newValue, 1, intMaxValues[index],
+                        string(intLabels[index]) + " must be between 1" + intUnits[index] + " and " + maxText + intUnits[index] + ".") &&
+                    newValue != *intFields[index] && !persistSetting(intLabels[index], *intFields[index], newValue, settingsChoice != 5)) break;
             } else if (settingsChoice == 7) {
+                Util::printHeader("Change Database Password", -55, "Current Database Password: " + passwordDisplay + "\n\n(Enter new password, type 'CLEAR' to unset, or 0 to cancel)\n");
+                string newPassword = Util::readPassword("Enter new password: ");
+                if (!newPassword.empty() && newPassword != "0" &&
+                    !persistSetting("Database Password", Settings::dbPass, newPassword == "CLEAR" ? string() : newPassword)) break;
+            } else if (settingsChoice == 8) {
+                string newColor = Util::selectHighlightColor();
+                if (!newColor.empty() && !persistSetting("Highlight Color", Settings::highlightColor, newColor, false)) break;
+            } else if (settingsChoice == 9) {
                 Util::printHeader("Change Student Discount", -55, "Current Student Discount: " + Util::formatNumber(Settings::discount, -1) + "%\n\n");
-                if (double newDiscount = 0.0; !Util::promptNumber("Enter new Student Discount (0-100, or negative to cancel): ", newDiscount, 0.0, 100.0,
+                double newDiscount = 0.0;
+                bool updated = false;
+                if (!Util::promptNumber("Enter new Student Discount (0-100, or negative to cancel): ", newDiscount, 0.0, 100.0,
                         "Student Discount must be between 0% and 100%.") || newDiscount == Settings::discount) continue;
                 else if (!verifySession('A')) break;
-                else if (bool updated = false; runQuery<true>(updated, "Failed to update student discount", Query::updatePricingHistory, 0, newDiscount) && updated)
+                else if (runQuery<true>(updated, "Failed to update student discount", Query::updatePricingHistory, 0, newDiscount) && updated)
                     Util::showMessage("[SUCCESS] Student Discount updated successfully!");
             } else paginate(queryResult, { "Student Discount History", "", 0, "No discount history found." },
                 R"(SELECT DiscountID AS 'Discount ID', CONCAT(FORMAT(DiscountPercent, 2), '%') AS 'Discount (%)',
@@ -206,5 +212,6 @@ void UI::run() {
     }
     } catch (const Util::ExitSignal&) {
         cout << "\n";
+        return 0;
     }
 }

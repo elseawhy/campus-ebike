@@ -14,7 +14,7 @@ static void promptDefault(const string& label, string& target, size_t maxLength)
         } else cout << "[ERROR] " << label << " must use printable ASCII without spaces (max " << maxLength << " chars).\n";
 }
 
-int Database::init() {
+bool Database::init() {
     try {
         bool isFirstSetup = !Settings::load();
         if (isFirstSetup) {
@@ -71,7 +71,8 @@ int Database::init() {
         };
         for (const char* schema : tableSchemas) execute(string("CREATE TABLE IF NOT EXISTS ") + schema + " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
 
-        if (double activeDiscount = Query::getActiveDiscount(-1.0); activeDiscount < 0.0)
+        double activeDiscount = Query::getActiveDiscount(-1.0);
+        if (activeDiscount < 0.0)
             execute("INSERT INTO DISCOUNT_HISTORY (DiscountPercent, StartDate, EndDate) VALUES (%0, NOW(), NULL);", Settings::discount);
         else Settings::discount = activeDiscount;
 
@@ -103,7 +104,7 @@ int Database::init() {
 
         if (isFirstSetup && !Settings::save()) {
             cerr << "[ERROR] Could not save settings.ini to disk.\n";
-            return -1;
+            return false;
         }
         if (query("SELECT 1 FROM USER LIMIT 1;").empty()) {
             isFirstSetup = true;
@@ -115,12 +116,9 @@ int Database::init() {
             cout << "[SUCCESS] Database ready!\n\n";
             Util::pause();
         }
-    } catch (const Util::ExitSignal&) {
-        cout << "\n";
-        return 0;
     } catch (const mysqlpp::Exception& exception) {
         cerr << "[ERROR] Database initialization failed: " << exception.what() << "\n";
-        return -1;
+        return false;
     }
-    return 1;
+    return true;
 }

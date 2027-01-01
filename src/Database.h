@@ -10,7 +10,7 @@ public:
     inline static int currentUserID = -1;
     inline static char currentRole = '\0';
 
-    static int init();
+    static bool init();
 
     template <bool isStore = false, typename... Args>
     static auto execute(const std::string& sql, const Args&... args) {

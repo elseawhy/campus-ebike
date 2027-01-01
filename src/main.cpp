@@ -17,7 +17,8 @@ int main() {
     SetConsoleOutputCP(CP_UTF8);
     SetConsoleCP(CP_UTF8);
 #ifdef ENABLE_VIRTUAL_TERMINAL_PROCESSING
-    if (HANDLE outputHandle = GetStdHandle(STD_OUTPUT_HANDLE); outputHandle != INVALID_HANDLE_VALUE) {
+    HANDLE outputHandle = GetStdHandle(STD_OUTPUT_HANDLE);
+    if (outputHandle != INVALID_HANDLE_VALUE) {
         DWORD consoleMode = 0;
         if (GetConsoleMode(outputHandle, &consoleMode))
             SetConsoleMode(outputHandle, consoleMode | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
@@ -25,10 +26,7 @@ int main() {
 #endif
 #endif
     try {
-        int initStatus = Database::init();
-        if (initStatus > 0) UI::run();
-        if (initStatus < 0) cerr << "Failed to initialize database. Exiting.\n";
-        return initStatus < 0;
+        return UI::run();
     } catch (const exception& exception) {
         cerr << "\n[FATAL] Unexpected error: " << exception.what() << "\n";
         return 1;
