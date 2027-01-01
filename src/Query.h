@@ -2,7 +2,6 @@
 #define QUERY_H
 
 #include "Database.h"
-#include <string_view>
 
 class Query {
 public:
@@ -22,16 +21,14 @@ public:
     static bool recordExists(const char* table, const char* idColumn, const char* column, const std::string& value, int excludeID = 0) {
         return !Database::query(std::string("SELECT 1 FROM ") + table + " WHERE " + column + " = %0q AND (%1 <= 0 OR " + idColumn + " != %1) LIMIT 1;", value, excludeID).empty();
     }
-    static bool updateField(const char* table, const char* idColumn, int id, const char* column, const mysqlpp::SQLTypeAdapter& value) {
-        std::string_view tableName(table);
-        const char* activeGuard = (tableName == "USER") ? " AND DeletionDate IS NULL" : ((tableName == "REPAIR") ? " AND DateFixed IS NULL" : "");
-        return Database::execute(std::string("UPDATE ") + table + " SET " + column + " = %0q WHERE " + idColumn + " = %1" + activeGuard + ";", value, id).rows() > 0;
+    static bool updateField(const std::string& table, const char* idColumn, int id, const char* column, const mysqlpp::SQLTypeAdapter& value) {
+        return Database::execute("UPDATE " + table + " SET " + column + " = %0q WHERE " + idColumn + " = %1"
+            + ((table == "USER") ? " AND DeletionDate IS NULL" : ((table == "REPAIR") ? " AND DateFixed IS NULL" : "")) + ";", value, id).rows() > 0;
     }
     static int checkLocationCapacity(int locationID, int requiredSlots = 1, int proposedCapacity = 0) {
         mysqlpp::StoreQueryResult result = Database::query("SELECT Capacity FROM LOCATION WHERE LocationID = %0 FOR UPDATE;", locationID);
         if (result.empty()) return -2;
-        int limit = (proposedCapacity > 0) ? proposedCapacity : (static_cast<int>(result[0]["Capacity"]) - requiredSlots);
-        return (limit >= static_cast<int>(Database::query("SELECT COUNT(*) FROM BIKE WHERE LocationID = %0 AND State NOT IN ('I', 'S', 'X') FOR UPDATE;", locationID)[0][0])) ? 1 : -1;
+        return (((proposedCapacity > 0) ? proposedCapacity : (static_cast<int>(result[0]["Capacity"]) - requiredSlots)) >= static_cast<int>(Database::query("SELECT COUNT(*) FROM BIKE WHERE LocationID = %0 AND State NOT IN ('I', 'S', 'X') FOR UPDATE;", locationID)[0][0])) ? 1 : -1;
     }
 
     // User queries
