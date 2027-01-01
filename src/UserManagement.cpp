@@ -69,8 +69,10 @@ static bool promptField(string& outValue, const char* column = "") {
         if (outValue.empty()) cout << "[ERROR] " << labels[fieldIndex] << " cannot be empty. Please try again.\n";
         else if (Util::utf8Length(outValue) > maxLength) cout << "[ERROR] " << labels[fieldIndex] << " must be at most " << maxLength << " characters.\n";
         else if (const char* validationError = validateUserField(column, outValue)) cout << "[ERROR] " << validationError << "\n";
-        else if (column[0] != 'E' && column[0] != 'U') return true;
-        else if (int status = checkUserUnique(column, outValue); status <= 0) return status == 0;
+        else {
+            int status = (column[0] == 'E' || column[0] == 'U') ? checkUserUnique(column, outValue) : 0;
+            if (status <= 0) return status == 0;
+        }
     }
 }
 
@@ -88,7 +90,8 @@ static bool promptConfirmedPassword(string& outPassword, char roleChar = '\0') {
             : ((input.length() < 6) ? "Password must be at least 6 characters."
                 : ((!outPassword.empty() && input == outPassword) ? "New password cannot be the same as current password." : nullptr));
         if (error == nullptr) {
-            if (string confirmPassword = Util::readPassword(retryUntilValid ? "Confirm Password (or 0 to cancel): " : "Confirm New Password: "); retryUntilValid && confirmPassword == "0") return false;
+            string confirmPassword = Util::readPassword(retryUntilValid ? "Confirm Password (or 0 to cancel): " : "Confirm New Password: ");
+            if (retryUntilValid && confirmPassword == "0") return false;
             else if (input == confirmPassword) {
                 outPassword = input;
                 return true;
@@ -112,7 +115,8 @@ static bool deleteUserPrompt(int targetUserID) {
         return true;
     }
     const mysqlpp::Row& userRow = userResult[0];
-    if (int activeRentals = static_cast<int>(userRow["ActiveRentals"]), activeRepairs = static_cast<int>(userRow["ActiveRepairs"]); targetUserID == Database::currentUserID || activeRentals > 0 || activeRepairs > 0) {
+    int activeRentals = static_cast<int>(userRow["ActiveRentals"]), activeRepairs = static_cast<int>(userRow["ActiveRepairs"]);
+    if (targetUserID == Database::currentUserID || activeRentals > 0 || activeRepairs > 0) {
         Util::showMessage(targetUserID == Database::currentUserID ? "[ERROR] You cannot delete your own Administrator account."
             : (activeRentals > 0 ? ("[ERROR] Cannot delete user: Account has " + to_string(activeRentals) + " active rental(s). Active rentals must be returned first.")
                                  : ("[ERROR] Cannot delete user: Staff member is currently assigned to " + to_string(activeRepairs) + " open repair job(s). Please cancel or complete repairs first.")));
@@ -121,15 +125,15 @@ static bool deleteUserPrompt(int targetUserID) {
 
     string reason = Util::promptReasonConfirm("Delete User Account (ID #" + userIDText + ")", "WARNING: Deleting a user account will deactivate their access.",
         "Are you sure you want to delete user '" + string(userRow["Name"]) + "' (" + string(userRow["Username"]) + ")? (y/n): ", -60);
-    if (reason.empty() || !verifySession('A')) return false;
-    if (bool deleted = false; !runQuery<true>(deleted, "Delete failed", Query::deactivateUserInTx, targetUserID, reason, true)) return false;
-    else Util::showMessage(deleted ? ("[SUCCESS] User #" + userIDText + " successfully deleted.")
-                                   : ("[ERROR] User #" + userIDText + " could not be deleted (active rental/repair, last active admin, or already deleted)."));
+    bool deleted = false;
+    if (reason.empty() || !verifySession('A') || !runQuery<true>(deleted, "Delete failed", Query::deactivateUserInTx, targetUserID, reason, true)) return false;
+    Util::showMessage(deleted ? ("[SUCCESS] User #" + userIDText + " successfully deleted.")
+                              : ("[ERROR] User #" + userIDText + " could not be deleted (active rental/repair, last active admin, or already deleted)."));
     return true;
 }
 
 bool UserManagement::addUser() {
-    bool isAdminAdd = (Database::currentUserID > 0);
+    bool isAdminAdd = (Database::currentUserID > 0), created = false;
     char roleChar = isAdminAdd ? selectRoleMenu("Add New User Account", "Select Account Role:\n") : 'N';
     if (roleChar == '\0' || (isAdminAdd && !verifySession('A'))) return false;
 
@@ -139,9 +143,8 @@ bool UserManagement::addUser() {
         !promptField(phone, "PhoneNumber") || !promptField(username, "Username") ||
         !promptConfirmedPassword(password, roleChar) ||
         !Util::confirm("\nConfirm registration for username '" + username + "' (" + getRoleDisplayName(roleChar) + ")? (y/n): ") ||
-        (isAdminAdd && !verifySession('A'))) return false;
-
-    if (bool created = false; !runQuery(created, "Failed to create user", Query::createUser, name, email, username, phone, password, roleChar)) return false;
+        (isAdminAdd && !verifySession('A')) ||
+        !runQuery(created, "Failed to create user", Query::createUser, name, email, username, phone, password, roleChar) || !created) return false;
     Util::showCard("Account Created Successfully!",
         "[SUCCESS] User '" + name + "' registered successfully!\nUsername:     " + username + "\nAccount Type: " + getRoleDisplayName(roleChar) + "\n"
         + ((roleChar == 'S' && password == "student123") ? "Default Pass: student123\n" : "") + "\nCredentials are now active in the system.\n", 55);
@@ -172,8 +175,8 @@ bool UserManagement::editUser(int targetUserID) {
             return hasMutated;
         }
 
-        bool readOnlyRole = (isAdminView && currentRole == 'S'), readOnlyEmail = (!isAdminView && currentRole == 'S');
-        if (int choice = Util::selectMenu(isAdminView ? ("Selected User" + idSuffix) : "My Profile", {
+        bool readOnlyRole = (isAdminView && currentRole == 'S'), readOnlyEmail = (!isAdminView && currentRole == 'S'), updated = false;
+        int choice = Util::selectMenu(isAdminView ? ("Selected User" + idSuffix) : "My Profile", {
             { 1, isAdminView ? ("Role:           " + getRoleDisplayName(currentRole) + " (" + currentRole + ")" + (readOnlyRole ? " (Read Only)" : "")) : "" },
             { 2, "Full Name:      " + string(row["Name"]) }, { 3, "Username:       " + currentUsername },
             { 4, "Email Address:  " + string(row["Email"]) + (readOnlyEmail ? " (Read Only)" : "") }, { 5, "Phone Number:   " + string(row["PhoneNumber"]) },
@@ -182,11 +185,14 @@ bool UserManagement::editUser(int targetUserID) {
         }, isAdminView ? 68 : 76,
             "  User ID:        " + string(row["UserID"]) + "\n"
             + (isAdminView ? ("  Active Rentals: " + string(row["ActiveRentals"]) + " bike(s)\n  Open Repairs:   " + string(row["ActiveRepairs"]) + " repair job(s)\n")
-                           : ("  Role:           " + getRoleDisplayName(currentRole) + " (" + currentRole + ")\n"))); choice == 0 || !verifySession(viewerRole)) return hasMutated;
+                           : ("  Role:           " + getRoleDisplayName(currentRole) + " (" + currentRole + ")\n")));
+        if (choice == 0 || !verifySession(viewerRole)) return hasMutated;
         else if ((choice == 1 && readOnlyRole) || (choice == 4 && readOnlyEmail))
             Util::showMessage(string("[ERROR] Institutional ") + (choice == 1 ? "student account roles" : "email addresses") + " cannot be modified.");
         else if (choice == 1) {
-            if (char newRole = selectRoleMenu("Update Role" + idSuffix, "  User: " + currentUsername + " | Current Role: " + getRoleDisplayName(currentRole) + " (" + currentRole + ")\n"); newRole == '\0' || newRole == currentRole) continue;
+            char newRole = selectRoleMenu("Update Role" + idSuffix, "  User: " + currentUsername + " | Current Role: " + getRoleDisplayName(currentRole) + " (" + currentRole + ")\n");
+            int roleStatus = 0;
+            if (newRole == '\0' || newRole == currentRole) continue;
             else if (targetUserID == Database::currentUserID && newRole != 'A') Util::showMessage("[ERROR] You cannot change your own Administrator role.");
             else if (newRole == 'N' && !fetchResult(userResult, "[ERROR] User ID #" + userIDText + " no longer exists.", getUserDetails, targetUserID)) return hasMutated;
             else if (newRole == 'N' && static_cast<int>(userResult[0]["ActiveRepairs"]) > 0 && !Util::confirm("Confirm Role Demotion",
@@ -195,7 +201,7 @@ bool UserManagement::editUser(int targetUserID) {
                     + " will cancel those open ticket(s) and return the bike(s) to Damaged ('D').\n\n",
                     "Continue and demote user? (y/n): ", -60)) continue;
             else if (!verifySession('A')) return hasMutated;
-            else if (int roleStatus = 0; runQuery<true>(roleStatus, "Role update failed", updateUserRole, targetUserID, newRole)) {
+            else if (runQuery<true>(roleStatus, "Role update failed", updateUserRole, targetUserID, newRole)) {
                 Util::showMessage(roleStatus > 0
                     ? ("[SUCCESS] User role updated to " + getRoleDisplayName(newRole) + "!"
                        + (roleStatus > 1 ? ("\n" + to_string(roleStatus - 1) + " open repair ticket(s) released and bike(s) returned to Damaged ('D').") : ""))
@@ -208,11 +214,12 @@ bool UserManagement::editUser(int targetUserID) {
                               *prompts[] = { "full name", "username", "email address", "phone number" },
                               *columns[] = { "Name", "Username", "Email", "PhoneNumber" };
             int fieldIndex = choice - 2;
-            if (string newValue = Util::promptTextUpdate("Change " + string(labels[fieldIndex]) + idSuffix, labels[fieldIndex], string(row[columns[fieldIndex]]),
-                    "Enter new " + string(prompts[fieldIndex]) + " (or press Enter to cancel): ", (fieldIndex % 2 == 0) ? 100 : 20); newValue.empty()) continue;
+            string newValue = Util::promptTextUpdate("Change " + string(labels[fieldIndex]) + idSuffix, labels[fieldIndex], string(row[columns[fieldIndex]]),
+                "Enter new " + string(prompts[fieldIndex]) + " (or press Enter to cancel): ", (fieldIndex % 2 == 0) ? 100 : 20);
+            if (newValue.empty()) continue;
             else if (!verifySession(viewerRole)) return hasMutated;
             else if (const char* validationError = validateUserField(columns[fieldIndex], newValue)) Util::showMessage(string("[ERROR] ") + validationError);
-            else if (bool updated = false; ((choice != 3 && choice != 4) || checkUserUnique(columns[fieldIndex], newValue, targetUserID) == 0) &&
+            else if (((choice != 3 && choice != 4) || checkUserUnique(columns[fieldIndex], newValue, targetUserID) == 0) &&
                      runQuery(updated, "Update failed", Query::updateField, "USER", "UserID", targetUserID, columns[fieldIndex], newValue)) {
                 if (!updated && !isAdminView) return hasMutated;
                 Util::showMessage(updated ? ("[SUCCESS] " + string(labels[fieldIndex]) + " updated successfully!") : "[ERROR] Account was deactivated or no longer exists.");
@@ -223,20 +230,24 @@ bool UserManagement::editUser(int targetUserID) {
             bool requireCurrentPassword = (!isAdminView || targetUserID == Database::currentUserID);
             Util::printHeader(requireCurrentPassword ? "Change Password" : ("Reset Password for " + currentUsername), -55);
             string password;
-            if (mysqlpp::StoreQueryResult passwordCheck; requireCurrentPassword && ((password = Util::readPassword("Enter Current Password (or 0 to cancel): ")).empty() || password == "0" ||
-                !runQuery(passwordCheck, "Password change failed", Query::getUserAuth, targetUserID, password))) continue;
-            else if (requireCurrentPassword && passwordCheck.empty()) {
-                if (!verifySession(viewerRole)) return hasMutated;
-                Util::showMessage("[ERROR] Current password is incorrect.");
-            } else if (promptConfirmedPassword(password)) {
-                if (!verifySession(viewerRole)) return hasMutated;
-                if (mysqlpp::SimpleResult updateResult; runQuery(updateResult, requireCurrentPassword ? "Password change failed" : "Password reset failed",
-                        string("UPDATE USER SET Password = ") + Query::saltedHashSql + " WHERE UserID = %1 AND DeletionDate IS NULL;", password, targetUserID)) {
-                    if (updateResult.rows() == 0 && !isAdminView) return hasMutated;
-                    Util::showMessage(updateResult.rows() > 0 ? (requireCurrentPassword ? "[SUCCESS] Password changed successfully!" : ("[SUCCESS] Password for '" + currentUsername + "' has been reset."))
-                                                              : "[ERROR] Password could not be updated (account deactivated or no longer exists).");
-                    if (updateResult.rows() == 0) needsRefresh = true;
+            if (requireCurrentPassword) {
+                mysqlpp::StoreQueryResult passwordCheck;
+                if ((password = Util::readPassword("Enter Current Password (or 0 to cancel): ")).empty() || password == "0" ||
+                    !runQuery(passwordCheck, "Password change failed", Query::getUserAuth, targetUserID, password)) continue;
+                if (passwordCheck.empty()) {
+                    if (!verifySession(viewerRole)) return hasMutated;
+                    Util::showMessage("[ERROR] Current password is incorrect.");
+                    continue;
                 }
+            }
+            if (!promptConfirmedPassword(password)) continue;
+            if (!verifySession(viewerRole)) return hasMutated;
+            if (runQuery(updated, requireCurrentPassword ? "Password change failed" : "Password reset failed",
+                    string("UPDATE USER SET Password = ") + Query::saltedHashSql + " WHERE UserID = %1 AND DeletionDate IS NULL;", password, targetUserID)) {
+                if (!updated && !isAdminView) return hasMutated;
+                Util::showMessage(updated ? (requireCurrentPassword ? "[SUCCESS] Password changed successfully!" : ("[SUCCESS] Password for '" + currentUsername + "' has been reset."))
+                                          : "[ERROR] Password could not be updated (account deactivated or no longer exists).");
+                if (!updated) needsRefresh = true;
             }
         } else if (deleteUserPrompt(targetUserID)) return true;
         else needsRefresh = true;
@@ -246,11 +257,12 @@ bool UserManagement::editUser(int targetUserID) {
 void UserManagement::menu() {
     mysqlpp::StoreQueryResult result;
     for (bool needsRefresh = true; verifySession('A'); ) {
-        if (Util::PageChoice page = paginate(needsRefresh, result,
+        Util::PageChoice page = paginate(needsRefresh, result,
             { "MANAGE USERS", "Update", 0, "No users registered in the system. Press [A] to add a user.", "Add", true },
             R"(SELECT u.UserID AS 'User ID', CASE u.Role WHEN 'S' THEN 'Student' WHEN 'N' THEN 'Non-Student' WHEN 'E' THEN 'Staff' WHEN 'A' THEN 'Admin' ELSE u.Role END AS 'Role',
             u.Username AS 'Username', u.Name AS 'Full Name', u.Email AS 'Email Address', CASE WHEN u.DeletionDate IS NULL THEN 'Active' ELSE 'Deleted' END AS 'Status'
-            FROM USER u ORDER BY (u.DeletionDate IS NOT NULL) ASC, u.DeletionDate DESC, u.UserID ASC;)"); page.action == Util::PAGE_CANCEL || !verifySession('A')) return;
+            FROM USER u ORDER BY (u.DeletionDate IS NOT NULL) ASC, u.DeletionDate DESC, u.UserID ASC;)");
+        if (page.action == Util::PAGE_CANCEL || !verifySession('A')) return;
         else if (page.action == Util::PAGE_ADD) needsRefresh = addUser();
         else if (page.id > 0 && page.rowIndex >= 0) needsRefresh = (page.action == Util::PAGE_DELETE) ? deleteUserPrompt(page.id) : editUser(page.id);
     }
