@@ -12,21 +12,23 @@ static mysqlpp::StoreQueryResult getBikeDetails(int bikeID) {
 }
 
 static int insertBikes(int modelID, int locationID, int quantity) {
-    if (int slotStatus = Query::checkLocationCapacity(locationID, quantity); slotStatus < 0) return slotStatus;
-    int firstID = 0;
+    int slotStatus = Query::checkLocationCapacity(locationID, quantity), firstID = 0;
+    if (slotStatus < 0) return slotStatus;
 
     string row = "(" + to_string(modelID) + ", " + to_string(locationID) + ", 'A')";
     for (int offset = 0; offset < quantity; offset += 500) {
         string sql = "INSERT INTO BIKE (ModelID, LocationID, State) VALUES ";
         for (int index = 0; index < 500 && offset + index < quantity; ++index)
             sql += (index > 0 ? ", " : "") + row;
-        if (int insertedID = static_cast<int>(Database::execute(sql + ";").insert_id()); offset == 0) firstID = insertedID;
+        int insertedID = static_cast<int>(Database::execute(sql + ";").insert_id());
+        if (offset == 0) firstID = insertedID;
     }
     return firstID;
 }
 
 static int moveBikeToLocation(int bikeID, int locationID, char recoveredState) {
-    if (int slotStatus = Query::checkLocationCapacity(locationID); slotStatus < 0) return slotStatus;
+    int slotStatus = Query::checkLocationCapacity(locationID);
+    if (slotStatus < 0) return slotStatus;
     return ((recoveredState != '\0')
             ? Database::execute("UPDATE BIKE SET State = %0q, LocationID = %1, DeletionReason = NULL, DeletionDate = NULL WHERE BikeID = %2 AND State = 'S';",
                          recoveredState, locationID, bikeID)
@@ -43,13 +45,13 @@ static bool disposeBikePrompt(int bikeID) {
     string bikeIDText = to_string(bikeID), reason = Util::promptReasonConfirm("Dispose Bike #" + bikeIDText,
         "WARNING: Disposing a bike will permanently remove it from active service (X).",
         "Are you sure you want to permanently dispose Bike #" + bikeIDText + "? (y/n): ");
-    if (reason.empty() || !verifySession('A')) return false;
-    if (mysqlpp::SimpleResult updateResult; !runQuery(updateResult, "Disposal failed",
+    bool disposed = false;
+    if (reason.empty() || !verifySession('A') || !runQuery(disposed, "Disposal failed",
             R"(UPDATE BIKE SET State = 'X', DeletionReason = %0q, DeletionDate = NOW()
             WHERE BikeID = %1 AND State NOT IN ('I', 'R', 'X')
             AND NOT EXISTS (SELECT 1 FROM REPAIR WHERE BikeID = %1 AND DateFixed IS NULL);)", reason, bikeID)) return false;
-    else Util::showMessage(updateResult.rows() > 0 ? ("[SUCCESS] Bike #" + bikeIDText + " permanently removed from active service (X).")
-                                                   : ("[ERROR] Bike #" + bikeIDText + " could not be disposed (it may now be in use, under repair, or already disposed)."));
+    Util::showMessage(disposed ? ("[SUCCESS] Bike #" + bikeIDText + " permanently removed from active service (X).")
+                               : ("[ERROR] Bike #" + bikeIDText + " could not be disposed (it may now be in use, under repair, or already disposed)."));
     return true;
 }
 
@@ -71,7 +73,7 @@ void BikeManagement::menu() {
         int activeRepairBikeID = stats["ActiveRepairBikeID"];
 
         bool isAdmin = (Database::currentRole == 'A');
-        if (int choice = Util::selectMenu("Bike Management", {
+        int choice = Util::selectMenu("Bike Management", {
             { 1, "Manage Bikes" }, { 2, "Charge Bike" },
             { 3, activeRepairBikeID > 0 ? ("Active Repair (Bike #" + to_string(activeRepairBikeID) + ")") : "Repair Bike" },
             { 4, isAdmin ? "Manage Models" : "View Bike Models" }, { 5, isAdmin ? "Manage Locations" : "View Locations" }
@@ -83,7 +85,8 @@ void BikeManagement::menu() {
             + string(54, ' ') + formatFleetCell("Stolen", stats["StolenCount"], 20) + "\n"
             + (activeRepairBikeID > 0 ? (string(75, '-') + "\n Notice: You have an ongoing repair ticket for Bike #" + to_string(activeRepairBikeID) + "!\n")
                 : (static_cast<int>(stats["TotalBikes"]) + static_cast<int>(stats["StolenCount"]) + static_cast<int>(stats["DisposedCount"]) == 0
-                    ? (string(75, '-') + "\n Notice: No bikes currently in the system. Select 'Manage Bikes' and press [A] to add bikes.\n") : ""))); choice == 0 || !verifySession(Database::currentRole)) return;
+                    ? (string(75, '-') + "\n Notice: No bikes currently in the system. Select 'Manage Bikes' and press [A] to add bikes.\n") : "")));
+        if (choice == 0) return;
         else if (choice == 2) chargeBike();
         else if (choice == 3) repairBike();
         else if (choice >= 4) manageCatalog(choice == 5);
@@ -91,13 +94,14 @@ void BikeManagement::menu() {
             mysqlpp::StoreQueryResult bikeList, detailResult, stolenHistory, repairResult;
             for (bool listNeedsRefresh = true; ; ) {
                 if (!verifySession(Database::currentRole)) return;
-                if (Util::PageChoice page = paginate(listNeedsRefresh, bikeList,
+                Util::PageChoice page = paginate(listNeedsRefresh, bikeList,
                     { "MANAGE BIKES", "Update", 4, "No bikes in the system. Press [A] to add bikes.", "Add", isAdmin },
                     R"(SELECT b.BikeID AS 'Bike ID', m.ModelName AS 'Model Name', l.LocationName AS 'Current Location',
                     CASE b.State WHEN 'A' THEN 'Available' WHEN 'I' THEN 'In Use' WHEN 'L' THEN 'Low Battery' WHEN 'C' THEN 'Charging'
                     WHEN 'D' THEN 'Damaged' WHEN 'R' THEN 'Under Repair' WHEN 'S' THEN 'Stolen' WHEN 'X' THEN 'Disposed' ELSE b.State END AS 'State',
                     b.State AS RawState FROM BIKE b JOIN MODEL m ON b.ModelID = m.ModelID JOIN LOCATION l ON b.LocationID = l.LocationID
-                    WHERE (%0 OR b.State != 'X') ORDER BY CASE WHEN b.State = 'X' THEN 2 WHEN b.State = 'S' THEN 1 ELSE 0 END, b.BikeID ASC;)", isAdmin ? 1 : 0); page.action == Util::PAGE_CANCEL) break;
+                    WHERE (%0 OR b.State != 'X') ORDER BY CASE WHEN b.State = 'X' THEN 2 WHEN b.State = 'S' THEN 1 ELSE 0 END, b.BikeID ASC;)", isAdmin ? 1 : 0);
+                if (page.action == Util::PAGE_CANCEL) break;
                 else if (!verifySession(Database::currentRole)) return;
                 else if (page.action == Util::PAGE_ADD) {
                     string locationName;
@@ -176,17 +180,19 @@ void BikeManagement::menu() {
                         }
 
                         if (currentState == 'S') {
-                            if (int stolenAction = Util::selectMenu("Stolen Bike #" + bikeIDText, { { 1, "Recover Bike" }, { 2, isAdmin ? "Dispose Bike Permanently" : "" } }, 55,
+                            int stolenAction = Util::selectMenu("Stolen Bike #" + bikeIDText, { { 1, "Recover Bike" }, { 2, isAdmin ? "Dispose Bike Permanently" : "" } }, 55,
                                 "  Model:          " + modelName + "\n  Last Location:  " + locationName + "\n  Last User:      " + string(row["LastUser"])
-                                + "\n  Stolen Date:    " + string(row["DeletionDate"]) + "\n" + formatStolenHistory(stolenHistory)); stolenAction == 0) break;
+                                + "\n  Stolen Date:    " + string(row["DeletionDate"]) + "\n" + formatStolenHistory(stolenHistory));
+                            if (stolenAction == 0) break;
                             else if (!verifySession(Database::currentRole)) return;
                             else if (stolenAction == 1) {
                                 int dockLocationID = selectLocation(locationName, "Recover Bike #" + bikeIDText + " - Select Dock Location"), recoveryStatus = 0;
                                 if (dockLocationID <= 0) continue;
                                 else if (!verifySession(Database::currentRole)) return;
-                                else if (char recoveredState = static_cast<char>(Util::selectMenu("Select Recovered Condition",
+                                char recoveredState = static_cast<char>(Util::selectMenu("Select Recovered Condition",
                                     { { 'A', "Available (A)" }, { 'L', "Low Battery (L)" }, { 'D', "Damaged (D)" } }, 55,
-                                    "  Bike: #" + bikeIDText + " (" + modelName + ")\n  Dock: " + locationName + "\n", "Cancel")); recoveredState == '\0') continue;
+                                    "  Bike: #" + bikeIDText + " (" + modelName + ")\n  Dock: " + locationName + "\n", "Cancel"));
+                                if (recoveredState == '\0') continue;
                                 else if (!verifySession(Database::currentRole)) return;
                                 else if (Util::confirm("Confirm Bike Recovery",
                                         "Bike        : #" + bikeIDText + " (" + modelName + ")\nDock Station: " + locationName
@@ -228,7 +234,8 @@ void BikeManagement::menu() {
                             }
                             if (Util::selectMenu(repairTitle, { { 1, currentState == 'R' ? "Cancel Repair (Return to Damaged)" : "Cancel Open Repair Ticket" } }, 64, bikeHeader) != 1) break;
                             if (!verifySession(Database::currentRole)) return;
-                            if (bool cancelled = false; Util::confirm("Cancel Repair Confirmation",
+                            bool cancelled = false;
+                            if (Util::confirm("Cancel Repair Confirmation",
                                     "Bike    : #" + bikeIDText + " (" + modelName + ")\nLocation: " + locationName + "\n"
                                     + (repairID > 0 ? ("Ticket  : #" + to_string(repairID) + " (" + string(repairResult[0]["StaffName"]) + ")\n") : ""),
                                     "Cancel repair for Bike #" + bikeIDText + (currentState == 'R' ? " and return it to Damaged ('D')" : "") + "? (y/n): ") &&
@@ -242,7 +249,8 @@ void BikeManagement::menu() {
                             continue;
                         }
 
-                        if (int action = Util::selectMenu("Selected Bike #" + bikeIDText, { { 1, "Change Location" }, { 2, "Change Bike State" }, { 3, isAdmin ? "Delete Bike" : "" } }, 62, bikeHeader + formatStolenHistory(stolenHistory)); action == 0) break;
+                        int action = Util::selectMenu("Selected Bike #" + bikeIDText, { { 1, "Change Location" }, { 2, "Change Bike State" }, { 3, isAdmin ? "Delete Bike" : "" } }, 62, bikeHeader + formatStolenHistory(stolenHistory));
+                        if (action == 0) break;
                         else if (!verifySession(Database::currentRole)) return;
                         else if (action == 1) {
                             int targetLocationID = selectLocation(locationName, "Relocate Bike #" + bikeIDText), moveStatus = 0;
@@ -257,21 +265,23 @@ void BikeManagement::menu() {
                                 needsRefresh = listNeedsRefresh = true;
                             }
                         } else if (action == 2) {
-                            if (char newState = static_cast<char>(Util::selectMenu("Change State - Bike #" + bikeIDText,
+                            char newState = static_cast<char>(Util::selectMenu("Change State - Bike #" + bikeIDText,
                                 { { 'A', "Available (A)" }, { 'L', "Low Battery (L)" }, { 'C', "Charging (C)" }, { 'D', "Damaged (D)" }, { 'S', "Stolen (S)" } }, 55,
-                                "  Current State: " + getStateDisplayName(currentState) + " (" + currentState + ")\n", "Cancel")); newState == '\0' || newState == currentState) continue;
+                                "  Current State: " + getStateDisplayName(currentState) + " (" + currentState + ")\n", "Cancel"));
+                            bool updated = false;
+                            if (newState == '\0' || newState == currentState) continue;
                             else if (newState == 'S' && !Util::confirm("Mark Bike Stolen", "Bike    : #" + bikeIDText + " (" + modelName + ")\nLocation: " + locationName + "\n",
                                     "Are you sure you want to mark Bike #" + bikeIDText + " as Stolen (S)? (y/n): ")) continue;
                             else if (!verifySession(Database::currentRole)) return;
-                            else if (mysqlpp::SimpleResult updateResult; runQuery(updateResult, "State update failed",
+                            else if (runQuery(updated, "State update failed",
                                     R"(UPDATE BIKE SET State = %0q, DeletionReason = CASE WHEN %0q = 'S' THEN NULL ELSE DeletionReason END,
                                     DeletionDate = CASE WHEN %0q = 'S' THEN NOW() ELSE DeletionDate END
                                     WHERE BikeID = %1 AND State NOT IN ('I', 'R', 'S', 'X')
                                     AND NOT EXISTS (SELECT 1 FROM REPAIR WHERE BikeID = %1 AND DateFixed IS NULL);)", newState, page.id)) {
-                                Util::showMessage(updateResult.rows() > 0 ? ("[SUCCESS] Bike #" + bikeIDText + (newState == 'S' ? " marked as Stolen (S)." : (" state updated to " + getStateDisplayName(newState) + "!")))
+                                Util::showMessage(updated ? ("[SUCCESS] Bike #" + bikeIDText + (newState == 'S' ? " marked as Stolen (S)." : (" state updated to " + getStateDisplayName(newState) + "!")))
                                     : ("[ERROR] Bike #" + bikeIDText + " cannot be updated (state changed externally or open repair exists)."));
                                 needsRefresh = listNeedsRefresh = true;
-                                if (updateResult.rows() > 0 && newState == 'S') break;
+                                if (updated && newState == 'S') break;
                             }
                         } else if (disposeBikePrompt(page.id)) {
                             listNeedsRefresh = true;
