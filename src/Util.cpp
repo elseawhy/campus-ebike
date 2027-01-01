@@ -12,6 +12,8 @@ enum Key { KEY_UP = 1, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_ENTER, KEY_ESCAPE, KEY
 
 #ifdef _WIN32
 #include <conio.h>
+#include <cstdio>
+#include <io.h>
 
 static void clearScreen() {
     if (system("cls") != 0) return;
@@ -42,8 +44,8 @@ static void clearScreen() {
 }
 
 static ssize_t readRetry(void* buffer, size_t size) {
-    ssize_t bytesRead = read(STDIN_FILENO, buffer, size);
-    while (bytesRead == -1 && errno == EINTR) bytesRead = read(STDIN_FILENO, buffer, size);
+    ssize_t bytesRead;
+    while ((bytesRead = read(STDIN_FILENO, buffer, size)) == -1 && errno == EINTR) continue;
     return bytesRead;
 }
 
@@ -200,15 +202,56 @@ void Util::pause() {
     readLine("Press Enter to continue...");
     clearScreen();
 }
+
+static constexpr const char *HIGHLIGHT_KEYS[] = { "green", "cyan", "yellow", "orange", "red", "white" },
+                            *HIGHLIGHT_LABELS[] = { "Green", "Cyan", "Yellow", "Orange", "Red", "White" },
+                            *HIGHLIGHT_CODES[] = { "\033[1;92m", "\033[1;96m", "\033[1;93m", "\033[1;38;5;208m", "\033[1;91m", "\033[1m" };
+
+static string toLowerText(string text) {
+    for (char& character : text) if (character >= 'A' && character <= 'Z') character += 'a' - 'A';
+    return text;
+}
+
+string Util::colorText(const char* color, const string& text, bool isError) {
+#ifdef _WIN32
+    bool enabled = _isatty(_fileno(isError ? stderr : stdout)) != 0;
+#else
+    bool enabled = isatty(isError ? STDERR_FILENO : STDOUT_FILENO) != 0;
+#endif
+    return (enabled && color != nullptr && *color != '\0') ? (string(color) + text + "\033[0m") : text;
+}
+
+const char* Util::accentColor(bool returnLabel) {
+    for (int index = 0; index < 6; ++index)
+        if (Settings::highlightColor == HIGHLIGHT_KEYS[index]) return (returnLabel ? HIGHLIGHT_LABELS : HIGHLIGHT_CODES)[index];
+    return (returnLabel ? HIGHLIGHT_LABELS : HIGHLIGHT_CODES)[0];
+}
+
+void Util::applyHighlightColor(const string& rawKey) {
+    string lowerKey = toLowerText(rawKey);
+    for (const char* key : HIGHLIGHT_KEYS)
+        if (lowerKey == key) {
+            Settings::highlightColor = key;
+            return;
+        }
+}
+
 void Util::showMessage(const string& message, bool isError) {
     clearScreen();
-    (isError ? cerr : cout) << message << "\n\n";
+    const char* color = (isError || message.rfind("[ERROR]", 0) == 0) ? COLOR_RED
+        : (message.rfind("[SUCCESS]", 0) == 0 ? COLOR_GREEN
+            : ((message.rfind("[NOTICE]", 0) == 0 || message.rfind("WARNING:", 0) == 0) ? COLOR_YELLOW
+                : (message.rfind("[INFO]", 0) == 0 ? COLOR_CYAN : "")));
+    (isError ? cerr : cout) << colorText(color, message, isError) << "\n\n";
     pause();
 }
 
 static string formatHeader(const string& title, int width) {
     int padding = (std::max)(0, (width < 0 ? -width : width) - Util::utf8Length(title) - 2);
-    return string(padding / 2, width < 0 ? '-' : '=') + " " + title + " " + string(padding - padding / 2, width < 0 ? '-' : '=') + "\n";
+    char borderChar = (width < 0) ? '-' : '=';
+    return string(padding / 2, borderChar) + " "
+         + Util::colorText(Util::accentColor(), title) + " "
+         + string(padding - padding / 2, borderChar) + "\n";
 }
 
 void Util::showCard(const string& title, const string& body, int width) {
@@ -219,7 +262,9 @@ void Util::showCard(const string& title, const string& body, int width) {
 }
 
 void Util::printHeader(const string& title, int width, const string& body) {
-    cout << formatHeader(title, width) << body << ((!body.empty() && body.rfind("WARNING:", 0) != 0 && body.find("\n\n") == string::npos) ? string(width < 0 ? -width : width, '-') + "\n" : "");
+    bool isWarning = (body.rfind("WARNING:", 0) == 0);
+    cout << formatHeader(title, width) << (isWarning ? colorText(COLOR_YELLOW, body) : body)
+         << ((!body.empty() && !isWarning && body.find("\n\n") == string::npos) ? (string(width < 0 ? -width : width, '-') + "\n") : "");
 }
 
 string Util::formatNumber(double value, int decimals) {
@@ -277,8 +322,9 @@ static int selectMenuItems(const string& title, const Util::MenuItem items[], in
             string numberedLabel = to_string(index + 1) + ". " + activeItems[index]->label;
             if (horizontal)
                 menuBody += (index > 0 ? "    " : "") + ((selected < 0) ? numberedLabel
-                                                                        : (index == selected ? "[> " + numberedLabel + " <]" : " [ " + numberedLabel + " ] "));
-            else menuBody += string(selected < 0 ? "" : (index == selected ? "  > " : "    ")) + numberedLabel + "\n";
+                                                                        : (index == selected ? Util::colorText(Util::accentColor(), "[> " + numberedLabel + " <]") : " [ " + numberedLabel + " ] "));
+            else menuBody += (selected < 0) ? (numberedLabel + "\n")
+                                            : (index == selected ? ("  " + Util::colorText(Util::accentColor(), "> " + numberedLabel) + "\n") : ("    " + numberedLabel + "\n"));
         }
         clearScreen();
         cout << (title.empty() ? "" : formatHeader(title, width))
@@ -287,12 +333,14 @@ static int selectMenuItems(const string& title, const Util::MenuItem items[], in
              << string(width, '=') << "\n" << footer << flush;
 
         if (selected < 0) {
-            if (int choice = 0; Util::parseBounded(Util::readLine("Enter your choice (or 0 to " + escapeLabel + "): "), choice, 0, optionCount)) {
+            int choice = 0;
+            if (Util::parseBounded(Util::readLine("Enter your choice (or 0 to " + escapeLabel + "): "), choice, 0, optionCount)) {
                 clearScreen();
                 return choice == 0 ? 0 : activeItems[choice - 1]->action;
             }
         } else while (true) {
-            if (int key = readKey(rawGuard); optionCount > 1 && (key == KEY_DOWN || key == KEY_UP || (horizontal && (key == KEY_RIGHT || key == KEY_LEFT)))) {
+            int key = readKey(rawGuard);
+            if (optionCount > 1 && (key == KEY_DOWN || key == KEY_UP || (horizontal && (key == KEY_RIGHT || key == KEY_LEFT)))) {
                 selected = (selected + ((key == KEY_DOWN || (horizontal && key == KEY_RIGHT)) ? 1 : optionCount - 1)) % optionCount;
                 break;
             } else if (key == KEY_ENTER || (key >= '1' && key <= '9' && (key - '1') < optionCount)) {
@@ -314,20 +362,16 @@ int Util::selectMenu(const string& title, initializer_list<MenuItem> items, int 
     return selectMenuItems(title, items.begin(), static_cast<int>(items.size()), width, headerText, escapeLabel);
 }
 
-int Util::selectMenu(const string& title, initializer_list<string> options, int width, const string& headerText, const string& escapeLabel) {
-    MenuItem items[16];
-    int count = (std::min)(16, static_cast<int>(options.size()));
-    for (int index = 0; index < count; ++index)
-        items[index] = { index + 1, options.begin()[index] };
-    return selectMenuItems(title, items, count, width, headerText, escapeLabel);
+string Util::selectHighlightColor() {
+    MenuItem items[6];
+    for (int index = 0; index < 6; ++index)
+        items[index] = { index + 1, pad(HIGHLIGHT_LABELS[index], 8) + colorText(HIGHLIGHT_CODES[index], "████") };
+    int choice = selectMenuItems("Change Highlight Color", items, 6, 55,
+                                 "Current Highlight Color: " + colorText(accentColor(), accentColor(true)) + "\n", "Cancel");
+    return (choice > 0 && Settings::highlightColor != HIGHLIGHT_KEYS[choice - 1]) ? HIGHLIGHT_KEYS[choice - 1] : "";
 }
 
 // --- Paginated Table ---
-
-static string toLowerText(string text) {
-    for (char& character : text) if (character >= 'A' && character <= 'Z') character += 'a' - 'A';
-    return text;
-}
 
 static void rebuildMatches(const mysqlpp::StoreQueryResult& result, int displayColumns,
                            const string& rawQuery, SavedPageState& state, vector<int>& matchedRows) {
@@ -341,8 +385,8 @@ static void rebuildMatches(const mysqlpp::StoreQueryResult& result, int displayC
     for (int row = 0, totalRows = static_cast<int>(result.size()); row < totalRows; ++row) {
         bool matched = lowerQuery.empty();
         for (int column = 0; !matched && column < displayColumns; ++column)
-            if (const mysqlpp::String& cell = result[row][column]; !cell.is_null())
-                matched = (toLowerText(string(cell)).find(lowerQuery) != string::npos);
+            if (!result[row][column].is_null())
+                matched = (toLowerText(string(result[row][column])).find(lowerQuery) != string::npos);
         if (matched) matchedRows.push_back(row);
     }
 }
@@ -355,25 +399,26 @@ string Util::formatTableBody(const mysqlpp::StoreQueryResult& result, int& minWi
     displayColumns = (std::min)(displayColumns, static_cast<int>(result.num_fields()));
     for (int column = 0; column < displayColumns; ++column) {
         columnWidths[column] = (std::max)(1, utf8Length(result.field_name(column)));
-        for (int index = 0; index < rowCount; ++index)
-            if (const mysqlpp::String& cell = result[(rows != nullptr) ? rows[index] : index][column]; !cell.is_null())
-                columnWidths[column] = (std::max)(columnWidths[column], utf8Length(string(cell)));
+        for (int index = 0; index < rowCount; ++index) {
+            const mysqlpp::String& cell = result[(rows != nullptr) ? rows[index] : index][column];
+            if (!cell.is_null()) columnWidths[column] = (std::max)(columnWidths[column], utf8Length(string(cell)));
+        }
         tableWidth += columnWidths[column] + 2;
     }
     minWidth = (std::max)({ minWidth, tableWidth, rowCount == 0 ? utf8Length(emptyText) + 4 : 0 });
 
-    string body = "  ";
+    string headerLine = "  ";
     for (int column = 0; column < displayColumns; ++column)
-        body += pad(result.field_name(column), columnWidths[column] + 2);
-    body += "\n" + string(static_cast<size_t>(minWidth), '-') + "\n";
+        headerLine += pad(result.field_name(column), columnWidths[column] + 2);
+    string body = colorText(COLOR_BOLD, headerLine) + "\n" + string(static_cast<size_t>(minWidth), '-') + "\n";
 
     if (rowCount == 0) body += "  " + emptyText + "\n";
     else for (int index = 0; index < rowCount; ++index) {
         const mysqlpp::Row& row = result[(rows != nullptr) ? rows[index] : index];
-        body += (index == selected) ? "> " : "  ";
+        string rowLine = (index == selected) ? "> " : "  ";
         for (int column = 0; column < displayColumns; ++column)
-            body += pad(row[column].is_null() ? "-" : string(row[column]), columnWidths[column] + 2);
-        body += "\n";
+            rowLine += pad(row[column].is_null() ? "-" : string(row[column]), columnWidths[column] + 2);
+        body += (index == selected ? colorText(accentColor(), rowLine) : rowLine) + "\n";
     }
     return body + (isPreview && rowCount < totalRows ? ("  ... and " + to_string(totalRows - rowCount) + " more bike(s)\n") : "");
 }
@@ -433,26 +478,30 @@ Util::PageChoice Util::paginate(const mysqlpp::StoreQueryResult& result, const P
         string tableBody = formatTableBody(result, totalWidth, pageRows, rowsOnPage, displayColumns, state->selected,
             !state->searchQuery.empty() ? ("No matching records found for \"" + state->searchQuery + "\".") : (!config.emptyMessage.empty() ? config.emptyMessage : "No records found."));
         clearScreen();
-        cout << formatHeader(headerTitle, totalWidth) << (filterBanner.empty() ? "" : (filterBanner + "\n" + string(totalWidth, '-') + "\n"))
-             << tableBody << string(totalWidth, rawGuard.active ? '=' : '-') << "\n" << footer << "\n" << (rawGuard.active ? "" : (string(totalWidth, '=') + "\n")) << flush;
+        cout << formatHeader(headerTitle, totalWidth)
+             << (filterBanner.empty() ? "" : (colorText(COLOR_YELLOW, filterBanner) + "\n" + string(totalWidth, '-') + "\n"))
+             << tableBody << string(totalWidth, rawGuard.active ? '=' : '-') << "\n"
+             << footer << "\n" << (rawGuard.active ? "" : (string(totalWidth, '=') + "\n")) << flush;
 
         if (!rawGuard.active) {
-            if (string command = toLowerText(readLine("Enter your choice: ")); command == "1" && state->page > 0) state->page--;
+            string command = toLowerText(readLine("Enter your choice: "));
+            if (command == "1" && state->page > 0) state->page--;
             else if (command == "2" && state->page + 1 < totalPages) state->page++;
             else if (command == "s" && !result.empty()) rebuildMatches(result, displayColumns, readLine("Enter search keyword (leave blank to clear): "), *state, matchedRows);
             else if (command == "0" || (isReadOnly && command.empty())) return finishPaginate(*state);
             else if (!isReadOnly && command == "a" && allowAdd) return finishPaginate(*state, { PAGE_ADD });
             else if (!isReadOnly && (command == "e" || (command == "d" && config.allowDelete)) && rowsOnPage > 0) {
-                int action = (command == "d") ? PAGE_DELETE : PAGE_SELECT, targetID = 0;
+                int targetID = 0;
                 string idInput = readLine("Enter ID (or 0 to cancel): ");
                 if (idInput.empty() || idInput == "0") continue;
                 if (parseNumber(idInput, targetID) && targetID > 0)
                     for (int rowIndex : matchedRows)
-                        if (static_cast<int>(result[rowIndex][0]) == targetID) return finishPaginate(*state, { action, targetID, rowIndex });
+                        if (static_cast<int>(result[rowIndex][0]) == targetID) return finishPaginate(*state, { (command == "d") ? PAGE_DELETE : PAGE_SELECT, targetID, rowIndex });
                 showMessage(targetID > 0 ? ("[ERROR] ID #" + to_string(targetID) + " does not exist in the current list.") : "[ERROR] Invalid ID.");
             }
         } else while (true) {
-            if (int key = readKey(rawGuard); !isReadOnly && (key == KEY_UP || key == KEY_DOWN) && rowsOnPage > 0) {
+            int key = readKey(rawGuard);
+            if (!isReadOnly && (key == KEY_UP || key == KEY_DOWN) && rowsOnPage > 0) {
                 int nextGlobalIndex = (startIndex + state->selected + (key == KEY_DOWN ? 1 : matchCount - 1)) % matchCount;
                 state->page = nextGlobalIndex / pageSize;
                 state->selected = nextGlobalIndex % pageSize;

@@ -7,6 +7,10 @@
 
 class Util {
 public:
+    static constexpr const char *COLOR_BOLD = "\033[1m", *COLOR_DIM = "\033[90m",
+                                *COLOR_GREEN = "\033[92m", *COLOR_RED = "\033[91m", *COLOR_YELLOW = "\033[93m",
+                                *COLOR_ORANGE = "\033[38;5;208m", *COLOR_CYAN = "\033[96m";
+
     struct ExitSignal {};
     struct MenuItem {
         int action;
@@ -45,16 +49,19 @@ public:
 
     template <typename ValueType>
     static bool parseBounded(const std::string& text, ValueType& outValue, ValueType minValue, ValueType maxValue) {
-        if (ValueType parsed{}; !parseNumber(text, parsed) || parsed < minValue || parsed > maxValue) return false;
-        else outValue = (ValueType{1} / ValueType{2} != ValueType{0}) ? static_cast<ValueType>(static_cast<long long>(parsed * 100.0 + 0.5) / 100.0) : parsed;
+        ValueType parsed{};
+        if (!parseNumber(text, parsed) || parsed < minValue || parsed > maxValue) return false;
+        outValue = (ValueType{1} / ValueType{2} != ValueType{0}) ? static_cast<ValueType>(static_cast<long long>(parsed * 100.0 + 0.5) / 100.0) : parsed;
         return true;
     }
 
     template <typename ValueType>
     static bool promptNumber(const std::string& prompt, ValueType& outValue, ValueType minValue, ValueType maxValue,
                              const std::string& rangeError) {
-        if (std::string rawInput = readLine(prompt); rawInput.empty()) return false;
-        else if (ValueType parsed{}; !parseNumber(rawInput, parsed)) showMessage("[ERROR] Invalid number. " + rangeError);
+        std::string rawInput = readLine(prompt);
+        ValueType parsed{};
+        if (rawInput.empty()) return false;
+        else if (!parseNumber(rawInput, parsed)) showMessage("[ERROR] Invalid number. " + rangeError);
         else if ((minValue == ValueType{0}) ? (rawInput[0] == '-' || parsed < ValueType{0}) : (parsed == ValueType{0})) return false;
         else if (parseBounded(rawInput, outValue, minValue, maxValue)) return true;
         else showMessage("[ERROR] " + rangeError);
@@ -77,9 +84,16 @@ public:
             if ((static_cast<unsigned char>(text[byteCut]) & 0xC0) != 0x80 && remaining-- == 0) return text.substr(0, byteCut) + "...";
         return text;
     }
+    static std::string colorText(const char* color, const std::string& text, bool isError = false);
+    static const char* accentColor(bool returnLabel = false);
+    static void applyHighlightColor(const std::string& rawKey);
+    static std::string selectHighlightColor();
     static int utf8Length(const std::string& text) {
         int count = 0;
-        for (unsigned char character : text) if ((character & 0xC0) != 0x80) ++count;
+        for (size_t index = 0; index < text.size(); ++index)
+            if (text[index] == '\033' && index + 1 < text.size() && text[index + 1] == '[')
+                for (index += 2; index < text.size() && (static_cast<unsigned char>(text[index]) < 0x40 || static_cast<unsigned char>(text[index]) > 0x7E); ++index) continue;
+            else if ((static_cast<unsigned char>(text[index]) & 0xC0) != 0x80) ++count;
         return count;
     }
     static int percentOf(int part, int total) {
@@ -87,7 +101,6 @@ public:
     }
 
     static int selectMenu(const std::string& title, std::initializer_list<MenuItem> items, int width = 60, const std::string& headerText = "", const std::string& escapeLabel = "Back");
-    static int selectMenu(const std::string& title, std::initializer_list<std::string> options, int width = 60, const std::string& headerText = "", const std::string& escapeLabel = "Back");
 
     static bool confirm(const std::string& header, const std::string& body = "", const std::string& prompt = "", int width = -55) {
         if (!prompt.empty()) printHeader(header, width, body);
@@ -103,7 +116,8 @@ public:
     static std::string promptTextUpdate(const std::string& header, const std::string& currentLabel, const std::string& currentValue,
                                         const std::string& prompt, int maxLength) {
         if (!header.empty()) printHeader(header, currentValue.empty() ? 55 : -55, currentValue.empty() ? "" : ("Current " + currentLabel + ": " + currentValue + "\n\n"));
-        if (std::string newValue = readLine(prompt); newValue.empty() || (newValue == "0" && prompt.find("0 to cancel") != std::string::npos) || newValue == currentValue) return "";
+        std::string newValue = readLine(prompt);
+        if (newValue.empty() || (newValue == "0" && prompt.find("0 to cancel") != std::string::npos) || newValue == currentValue) return "";
         else if (utf8Length(newValue) <= maxLength) return newValue;
         else showMessage("[ERROR] " + currentLabel + " must be at most " + std::to_string(maxLength) + " characters.");
         return "";
@@ -125,10 +139,11 @@ inline bool runQuery(ResultType& outResult, const std::string& errorContext, con
             mysqlpp::Transaction transaction(Database::conn);
             outResult = func(args...);
             if constexpr (!std::is_arithmetic_v<ResultType>) transaction.commit();
-            else if constexpr (std::is_same_v<ResultType, bool>) { if (outResult) transaction.commit(); }
-            else if (outResult > 0) transaction.commit();
-        } else if constexpr (std::is_convertible_v<const Func&, std::string>)
-            outResult = Database::execute<!std::is_same_v<ResultType, mysqlpp::SimpleResult>>(func, args...);
+            else if (static_cast<long long>(outResult) > 0) transaction.commit();
+        } else if constexpr (std::is_convertible_v<const Func&, std::string> && std::is_same_v<ResultType, bool>)
+            outResult = Database::execute(func, args...).rows() > 0;
+        else if constexpr (std::is_convertible_v<const Func&, std::string>)
+            outResult = Database::query(func, args...);
         else outResult = func(args...);
         return true;
     } catch (const mysqlpp::BadQuery& exception) {
