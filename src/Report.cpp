@@ -4,18 +4,10 @@
 
 using namespace std;
 
-static constexpr const char *COLOR_RESET = "\033[0m", *COLOR_BOLD = "\033[1m", *COLOR_DIM = "\033[90m",
-                            *COLOR_GREEN = "\033[92m", *COLOR_RED = "\033[91m", *COLOR_YELLOW = "\033[93m",
-                            *COLOR_ORANGE = "\033[38;5;208m", *COLOR_CYAN = "\033[96m";
-
 struct StackedSegment {
     const char *label, *color, *symbol;
     int count;
 };
-
-static string colorText(const char* color, const string& text) {
-    return string(color) + text + COLOR_RESET;
-}
 
 static string repeatSymbol(const char* symbol, int count) {
     string output;
@@ -25,9 +17,9 @@ static string repeatSymbol(const char* symbol, int count) {
 }
 
 static string renderBarCell(double value, double rowStep, int row, const char* color) {
-    if (value >= (row - 0.25) * rowStep) return colorText(color, "██");
-    else if (value >= (row - 0.75) * rowStep || (row == 1 && value > 0.0)) return colorText(color, "▄▄");
-    return (row % 2 == 0) ? colorText(COLOR_DIM, "··") : "  ";
+    if (value >= (row - 0.25) * rowStep) return Util::colorText(color, "██");
+    else if (value >= (row - 0.75) * rowStep || (row == 1 && value > 0.0)) return Util::colorText(color, "▄▄");
+    return (row % 2 == 0) ? Util::colorText(Util::COLOR_DIM, "··") : "  ";
 }
 
 static string renderStackedSection(const string& headerLine, initializer_list<StackedSegment> segments) {
@@ -35,7 +27,7 @@ static string renderStackedSection(const string& headerLine, initializer_list<St
     int barWidth = 74, segmentCount = static_cast<int>(segments.size()), totalCount = 0;
     for (const StackedSegment& segment : segments) totalCount += segment.count;
     string section = headerLine + "\n    [";
-    if (totalCount <= 0) section += colorText(COLOR_DIM, repeatSymbol("░", barWidth));
+    if (totalCount <= 0) section += Util::colorText(Util::COLOR_DIM, repeatSymbol("░", barWidth));
     else {
         int widths[8] = {}, usedWidth = 0;
         for (int index = 0; index < segmentCount; ++index)
@@ -43,21 +35,23 @@ static string renderStackedSection(const string& headerLine, initializer_list<St
                 usedWidth += (widths[index] = (segmentList[index].count * 2.0 * barWidth < totalCount) ? 1 : static_cast<int>((segmentList[index].count * static_cast<double>(barWidth)) / totalCount + 0.5));
         while (usedWidth != barWidth) {
             int chosen = -1, delta = (usedWidth > barWidth) ? -1 : 1, bestMetric = (delta < 0);
-            for (int index = 0; index < segmentCount; ++index)
-                if (int metric = (delta < 0) ? widths[index] : segmentList[index].count; metric > bestMetric) {
+            for (int index = 0; index < segmentCount; ++index) {
+                int metric = (delta < 0) ? widths[index] : segmentList[index].count;
+                if (metric > bestMetric) {
                     chosen = index;
                     bestMetric = metric;
                 }
+            }
             if (chosen < 0) break;
             widths[chosen] += delta;
             usedWidth += delta;
         }
         for (int index = 0; index < segmentCount; ++index)
-            if (widths[index] > 0) section += colorText(segmentList[index].color, repeatSymbol(segmentList[index].symbol, widths[index]));
+            if (widths[index] > 0) section += Util::colorText(segmentList[index].color, repeatSymbol(segmentList[index].symbol, widths[index]));
     }
     section += "]\n";
     for (int index = 0; index < segmentCount; ++index)
-        section += (index % 4 == 0 ? "    " : " ") + colorText(segmentList[index].color, segmentList[index].symbol) + " "
+        section += (index % 4 == 0 ? "    " : " ") + Util::colorText(segmentList[index].color, segmentList[index].symbol) + " "
                  + Util::pad(string(segmentList[index].label) + ": " + to_string(segmentList[index].count)
                              + (totalCount > 0 ? (" (" + to_string(Util::percentOf(segmentList[index].count, totalCount)) + "%)") : ""),
                              (index % 4 == 3) ? 16 : 18)
@@ -83,7 +77,7 @@ static string buildReportBody(int period) {
                              + Query::effectiveRateSql + " AS HourlyRate, " + Query::payBasisPointsSql + " AS PayBasisPoints "
                              + Query::rentalPricingJoinSql + (cutoff.empty() ? "WHERE r.EndTime IS NOT NULL" : ("WHERE r.EndTime >= " + cutoff)) + " AND r.IsStolen = 0",
            bucketPrefix = spec.bucketPrefix, trendLabels[7];
-    double grossRevenue = 0.0, trendRevenue[7] = {}, trendRepairCost[7] = {}, maxAmount = 0.0, rowStep = 10.0;
+    double grossRevenue = 0.0, trendRevenue[7] = {}, trendRepairCost[7] = {}, maxAmount = 0.0, rowStep = 10.0, magnitude = 0.1;
     long long completedTrips = 0, totalTripMinutes = 0;
 
     mysqlpp::Row fleet = Query::getBikeDashboardStats()[0];
@@ -106,14 +100,14 @@ static string buildReportBody(int period) {
     bool isLoss = (netProfit <= -0.005);
 
     string body =
-        "  Period: " + colorText(COLOR_CYAN, "[" + string(spec.label) + "]")
-        + " | Generated: " + colorText(COLOR_DIM, string(queryResult[0]["GeneratedAt"])) + "\n" + string(86, '-') + "\n"
-        + "    Revenue: " + colorText(COLOR_GREEN, "RM " + Util::formatNumber(grossRevenue))
+        "  Period: " + Util::colorText(Util::COLOR_CYAN, "[" + string(spec.label) + "]")
+        + " | Generated: " + Util::colorText(Util::COLOR_DIM, string(queryResult[0]["GeneratedAt"])) + "\n" + string(86, '-') + "\n"
+        + "    Revenue: " + Util::colorText(Util::COLOR_GREEN, "RM " + Util::formatNumber(grossRevenue))
         + " (" + to_string(completedTrips) + " trips, " + to_string(totalTripMinutes) + "m)  |  "
-        + "Cost: " + colorText(COLOR_RED, "-RM " + Util::formatNumber(repairCosts))
+        + "Cost: " + Util::colorText(Util::COLOR_RED, "-RM " + Util::formatNumber(repairCosts))
         + " (" + string(queryResult[0]["TotalCount"]) + " fixes"
-        + (static_cast<int>(queryResult[0]["OngoingCount"]) > 0 ? (", " + colorText(COLOR_ORANGE, string(queryResult[0]["OngoingCount"]) + " open")) : "") + ")\n"
-        + "    Net Profit: " + colorText(isLoss ? COLOR_RED : COLOR_GREEN,
+        + (static_cast<int>(queryResult[0]["OngoingCount"]) > 0 ? (", " + Util::colorText(Util::COLOR_ORANGE, string(queryResult[0]["OngoingCount"]) + " open")) : "") + ")\n"
+        + "    Net Profit: " + Util::colorText(isLoss ? Util::COLOR_RED : Util::COLOR_GREEN,
             string(isLoss ? "-RM " : "RM ") + Util::formatNumber(netProfit < 0.0 ? -netProfit : netProfit)
             + " (" + (grossRevenue > 0.0001 ? ((margin >= 0.05 ? "+" : "") + Util::formatNumber(margin, 1) + "%") : "N/A") + ")") + "\n\n";
 
@@ -152,56 +146,56 @@ static string buildReportBody(int period) {
         if ((trendRepairCost[bucket] = static_cast<double>(row["RepairCost"])) > maxAmount) maxAmount = trendRepairCost[bucket];
     }
 
-    if (double magnitude = 0.1; maxAmount > 0.0) {
+    if (maxAmount > 0.0) {
         rowStep = maxAmount / 6;
         while (rowStep > magnitude * 10.0) magnitude *= 10.0;
         rowStep = (rowStep <= magnitude) ? magnitude : ((rowStep <= magnitude * 2.0) ? magnitude * 2.0 : ((rowStep <= magnitude * 5.0) ? magnitude * 5.0 : magnitude * 10.0));
     }
 
-    body += "  " + colorText(COLOR_BOLD, "FINANCIAL TREND") + " (" + spec.trendSubtitle + ")   "
-          + colorText(COLOR_GREEN, "■") + " Revenue  " + colorText(COLOR_RED, "■") + " Maintenance\n";
+    body += "  " + Util::colorText(Util::COLOR_BOLD, "FINANCIAL TREND") + " (" + spec.trendSubtitle + ")   "
+          + Util::colorText(Util::COLOR_GREEN, "■") + " Revenue  " + Util::colorText(Util::COLOR_RED, "■") + " Maintenance\n";
     for (int row = 6; row >= 1; --row) {
-        string edgePad = (row % 2 == 0) ? colorText(COLOR_DIM, "··") : "  ";
-        body += "  " + colorText(COLOR_DIM, "RM " + Util::pad(Util::formatNumber(rowStep * row, rowStep < 1.0 ? 1 : 0), -6) + " ┤");
+        string edgePad = (row % 2 == 0) ? Util::colorText(Util::COLOR_DIM, "··") : "  ";
+        body += "  " + Util::colorText(Util::COLOR_DIM, "RM " + Util::pad(Util::formatNumber(rowStep * row, rowStep < 1.0 ? 1 : 0), -6) + " ┤");
         for (int index = 0; index < spec.trendCount; ++index)
-            body += edgePad + renderBarCell(trendRevenue[index], rowStep, row, COLOR_GREEN)
-                  + ((row % 2 == 0) ? colorText(COLOR_DIM, "·") : " ")
-                  + renderBarCell(trendRepairCost[index], rowStep, row, COLOR_RED) + edgePad;
+            body += edgePad + renderBarCell(trendRevenue[index], rowStep, row, Util::COLOR_GREEN)
+                  + ((row % 2 == 0) ? Util::colorText(Util::COLOR_DIM, "·") : " ")
+                  + renderBarCell(trendRepairCost[index], rowStep, row, Util::COLOR_RED) + edgePad;
         body += "\n";
     }
-    body += "  " + colorText(COLOR_DIM, "RM " + Util::pad("0", -6) + " └" + repeatSymbol("────┴────", spec.trendCount) + "─>") + "\n             ";
+    body += "  " + Util::colorText(Util::COLOR_DIM, "RM " + Util::pad("0", -6) + " └" + repeatSymbol("────┴────", spec.trendCount) + "─>") + "\n             ";
     for (int index = 0; index < spec.trendCount; ++index)
         body += Util::pad(Util::pad(trendLabels[index], -((9 + Util::utf8Length(trendLabels[index])) / 2)), 9);
-    body += "\n" + (maxAmount <= 0.0 ? ("             " + colorText(COLOR_DIM, "(No completed rentals or repairs recorded in this window)") + "\n") : "") + "\n"
-          + "  " + colorText(COLOR_BOLD, "TOP BIKE MODELS") + " (By Trips in Period)\n";
-    if (modelResult.empty()) body += "    " + colorText(COLOR_DIM, "(No completed rentals recorded in this period)") + "\n";
+    body += "\n" + (maxAmount <= 0.0 ? ("             " + Util::colorText(Util::COLOR_DIM, "(No completed rentals or repairs recorded in this window)") + "\n") : "") + "\n"
+          + "  " + Util::colorText(Util::COLOR_BOLD, "TOP BIKE MODELS") + " (By Trips in Period)\n";
+    if (modelResult.empty()) body += "    " + Util::colorText(Util::COLOR_DIM, "(No completed rentals recorded in this period)") + "\n";
     else {
-        static const char* rankColors[5] = { COLOR_YELLOW, COLOR_GREEN, COLOR_ORANGE, COLOR_CYAN, COLOR_CYAN };
+        static const char* rankColors[5] = { Util::COLOR_YELLOW, Util::COLOR_GREEN, Util::COLOR_ORANGE, Util::COLOR_CYAN, Util::COLOR_CYAN };
         for (int index = 0, topTrips = modelResult[0]["Trips"]; index < static_cast<int>(modelResult.size()) && index < 5; ++index) {
             int trips = modelResult[index]["Trips"], filled = (trips * 52 < topTrips) ? 1 : static_cast<int>((trips * 26.0) / topTrips + 0.5);
-            body += "    " + colorText(rankColors[index], to_string(index + 1) + ".") + " "
+            body += "    " + Util::colorText(rankColors[index], to_string(index + 1) + ".") + " "
                   + Util::pad(Util::truncateUtf8(string(modelResult[index]["ModelName"]), 19), 20) + " "
-                  + colorText(rankColors[index], repeatSymbol("█", filled)) + colorText(COLOR_DIM, repeatSymbol("░", 26 - filled)) + "  "
-                  + Util::pad(to_string(trips), -3) + " trip(s)  " + colorText(COLOR_GREEN, "RM " + Util::pad(Util::formatNumber(static_cast<double>(modelResult[index]["Revenue"])), -8)) + "\n";
+                  + Util::colorText(rankColors[index], repeatSymbol("█", filled)) + Util::colorText(Util::COLOR_DIM, repeatSymbol("░", 26 - filled)) + "  "
+                  + Util::pad(to_string(trips), -3) + " trip(s)  " + Util::colorText(Util::COLOR_GREEN, "RM " + Util::pad(Util::formatNumber(static_cast<double>(modelResult[index]["Revenue"])), -8)) + "\n";
         }
     }
     int totalBikes = fleet["TotalBikes"], dockedBikes = totalBikes - static_cast<int>(fleet["InUseCount"]),
         totalCapacity = fleet["TotalCapacity"], dockUsagePercent = Util::percentOf(dockedBikes, totalCapacity);
     return body + "\n" + renderStackedSection(
-        "  " + colorText(COLOR_BOLD, "FLEET HEALTH") + " (" + to_string(totalBikes) + " active across " + string(fleet["TotalLocations"]) + " stations | Docks: "
-        + colorText((dockUsagePercent >= 90) ? COLOR_RED : ((dockUsagePercent >= 70) ? COLOR_YELLOW : COLOR_GREEN),
+        "  " + Util::colorText(Util::COLOR_BOLD, "FLEET HEALTH") + " (" + to_string(totalBikes) + " active across " + string(fleet["TotalLocations"]) + " stations | Docks: "
+        + Util::colorText((dockUsagePercent >= 90) ? Util::COLOR_RED : ((dockUsagePercent >= 70) ? Util::COLOR_YELLOW : Util::COLOR_GREEN),
                     to_string(dockedBikes) + "/" + to_string(totalCapacity) + " (" + to_string(dockUsagePercent) + "%)") + ")",
-        { { "Avail", COLOR_GREEN, "█", static_cast<int>(fleet["AvailableCount"]) }, { "In Use", COLOR_CYAN, "█", static_cast<int>(fleet["InUseCount"]) },
-          { "Low Bat", COLOR_YELLOW, "█", static_cast<int>(fleet["LowBatteryCount"]) }, { "Charge", COLOR_ORANGE, "█", static_cast<int>(fleet["ChargingCount"]) },
-          { "Damaged", COLOR_RED, "█", static_cast<int>(fleet["DamagedCount"]) }, { "Repair", COLOR_ORANGE, "▓", static_cast<int>(fleet["RepairCount"]) },
-          { "Stolen", COLOR_RED, "░", static_cast<int>(fleet["StolenCount"]) }, { "Disposed", COLOR_DIM, "░", static_cast<int>(fleet["DisposedCount"]) } }) + "\n"
-      + renderStackedSection("  " + colorText(COLOR_BOLD, "USER DEMOGRAPHICS") + " (" + string(fleet["ActiveUsers"]) + " active users)",
-        { { "Student", COLOR_GREEN, "█", static_cast<int>(fleet["StudentCount"]) }, { "Public", COLOR_YELLOW, "█", static_cast<int>(fleet["NonStudentCount"]) },
-          { "Staff", COLOR_ORANGE, "█", static_cast<int>(fleet["StaffCount"]) }, { "Admin", COLOR_CYAN, "█", static_cast<int>(fleet["AdminCount"]) } });
+        { { "Avail", Util::COLOR_GREEN, "█", static_cast<int>(fleet["AvailableCount"]) }, { "In Use", Util::COLOR_CYAN, "█", static_cast<int>(fleet["InUseCount"]) },
+          { "Low Bat", Util::COLOR_YELLOW, "█", static_cast<int>(fleet["LowBatteryCount"]) }, { "Charge", Util::COLOR_ORANGE, "█", static_cast<int>(fleet["ChargingCount"]) },
+          { "Damaged", Util::COLOR_RED, "█", static_cast<int>(fleet["DamagedCount"]) }, { "Repair", Util::COLOR_ORANGE, "▓", static_cast<int>(fleet["RepairCount"]) },
+          { "Stolen", Util::COLOR_RED, "░", static_cast<int>(fleet["StolenCount"]) }, { "Disposed", Util::COLOR_DIM, "░", static_cast<int>(fleet["DisposedCount"]) } }) + "\n"
+      + renderStackedSection("  " + Util::colorText(Util::COLOR_BOLD, "USER DEMOGRAPHICS") + " (" + string(fleet["ActiveUsers"]) + " active users)",
+        { { "Student", Util::COLOR_GREEN, "█", static_cast<int>(fleet["StudentCount"]) }, { "Public", Util::COLOR_YELLOW, "█", static_cast<int>(fleet["NonStudentCount"]) },
+          { "Staff", Util::COLOR_ORANGE, "█", static_cast<int>(fleet["StaffCount"]) }, { "Admin", Util::COLOR_CYAN, "█", static_cast<int>(fleet["AdminCount"]) } });
 }
 
 void Report::viewDashboard() {
     string body;
     for (int period = 1; period != 0 && verifySession('A') && runQuery<true>(body, "Failed to generate report", buildReportBody, period); )
-        period = Util::selectMenu("System Analytics & Reports", { "All-Time", "Today", "7 Days", "30 Days" }, -86, body);
+        period = Util::selectMenu("System Analytics & Reports", { { 1, "All-Time" }, { 2, "Today" }, { 3, "7 Days" }, { 4, "30 Days" } }, -86, body);
 }
