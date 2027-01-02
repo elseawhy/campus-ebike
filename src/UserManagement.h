@@ -10,7 +10,7 @@ public:
     static bool addUser();
 
     static std::string getRoleDisplayName(char role) {
-        static const char *codes = "SNEA", *names[] = { "Student", "Non-Student", "Staff", "Admin" };
+        static constexpr const char *codes = "SNEA", *names[] = { "Student", "Non-Student", "Staff", "Admin" };
         for (int index = 0; codes[index]; ++index)
             if (codes[index] == role) return names[index];
         return "Unknown";

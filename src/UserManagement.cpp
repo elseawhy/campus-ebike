@@ -21,11 +21,11 @@ static int updateUserRole(int userID, char newRole) {
     return static_cast<int>(Database::execute("DELETE FROM REPAIR WHERE UserID = %0 AND DateFixed IS NULL;", userID).rows()) + 1;
 }
 
-static char selectRoleMenu(const string& title, const string& headerText) {
+static char selectRoleMenu(const string& title, const string& headerText, bool allowStudent = false) {
     return static_cast<char>(Util::selectMenu(title, {
-        { 'S', title[0] == 'A' ? "Student (S)" : "" },
+        { 'S', allowStudent ? "Student (S)" : "" },
         { 'N', "Non-Student (N)" }, { 'E', "Staff (E)" }, { 'A', "Admin (A)" }
-    }, title[0] == 'A' ? 55 : 60, headerText, "Cancel"));
+    }, allowStudent ? 55 : 60, headerText, "Cancel"));
 }
 
 static int checkUserUnique(const char* column, const string& value, int excludeID = 0) {
@@ -42,19 +42,20 @@ static const char* validateUserField(const char* column, const string& value) {
         size_t atPos = value.find('@'), dotPos = (atPos != string::npos) ? value.find('.', atPos + 1) : string::npos;
         bool isValid = atPos != string::npos && atPos > 0 && value.find('@', atPos + 1) == string::npos &&
                        dotPos != string::npos && dotPos > atPos + 1 && value.back() != '.' && value.find("..", atPos + 1) == string::npos;
-        for (unsigned char character : value) if (character <= 32 || character == 127) isValid = false;
+        for (size_t index = 0; isValid && index < value.size(); ++index)
+            isValid = (static_cast<unsigned char>(value[index]) > 32 && value[index] != 127);
         if (!isValid) return "Please enter a valid email address (e.g. name@example.com).";
     } else if (column[0] == 'P') {
         int digitCount = 0;
-        for (unsigned char character : value)
-            if (character >= '0' && character <= '9') digitCount += (digitCount >= 0);
-            else if (character != '+' && character != '-' && character != ' ' && character != '(' && character != ')') digitCount = -1;
+        for (size_t index = 0; digitCount >= 0 && index < value.size(); ++index)
+            if (value[index] >= '0' && value[index] <= '9') ++digitCount;
+            else if (value[index] != '+' && value[index] != '-' && value[index] != ' ' && value[index] != '(' && value[index] != ')') digitCount = -1;
         if (digitCount < 7 || digitCount > 15) return "Phone number must contain 7-15 digits and only digits, spaces, '+', '-', '(' or ')'.";
     } else if (column[0] == 'U') {
         bool validChars = (value.length() >= 3 && value.length() <= 20);
-        for (unsigned char character : value)
-            if (!((character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z') ||
-                  (character >= '0' && character <= '9') || character == '_' || character == '-' || character == '.')) validChars = false;
+        for (size_t index = 0; validChars && index < value.size(); ++index)
+            validChars = (value[index] >= 'a' && value[index] <= 'z') || (value[index] >= 'A' && value[index] <= 'Z') ||
+                         (value[index] >= '0' && value[index] <= '9') || value[index] == '_' || value[index] == '-' || value[index] == '.';
         if (!validChars) return "Username must be 3-20 characters (letters, digits, '_', '-', '.').";
     }
     return nullptr;
@@ -135,7 +136,7 @@ static bool deleteUserPrompt(int targetUserID) {
 
 bool UserManagement::addUser() {
     bool isAdminAdd = (Database::currentUserID > 0), created = false;
-    char roleChar = isAdminAdd ? selectRoleMenu("Add New User Account", "Select Account Role:\n") : 'N';
+    char roleChar = isAdminAdd ? selectRoleMenu("Add New User Account", "Select Account Role:\n", true) : 'N';
     if (roleChar == '\0' || (isAdminAdd && !verifySession('A'))) return false;
 
     Util::printHeader(isAdminAdd ? ("Add New " + getRoleDisplayName(roleChar) + " Account") : "New Account Registration", 55);
@@ -195,7 +196,7 @@ bool UserManagement::editUser(int targetUserID) {
             char newRole = selectRoleMenu("Update Role" + idSuffix, "  User: " + currentUsername + " | Current Role: " + getRoleDisplayName(currentRole) + " (" + currentRole + ")\n");
             int roleStatus = 0;
             if (newRole == '\0' || newRole == currentRole) continue;
-            else if (targetUserID == Database::currentUserID && newRole != 'A') Util::showMessage("[ERROR] You cannot change your own Administrator role.");
+            else if (targetUserID == Database::currentUserID) Util::showMessage("[ERROR] You cannot change your own Administrator role.");
             else if (newRole == 'N' && !fetchResult(userResult, "[ERROR] User ID #" + userIDText + " no longer exists.", getUserDetails, targetUserID)) return hasMutated;
             else if (newRole == 'N' && static_cast<int>(userResult[0]["ActiveRepairs"]) > 0 && !Util::confirm("Confirm Role Demotion",
                     "WARNING: User '" + currentUsername + "' currently has " + string(userResult[0]["ActiveRepairs"])
@@ -212,9 +213,9 @@ bool UserManagement::editUser(int targetUserID) {
                 hasMutated |= (roleStatus > 0);
             }
         } else if (choice >= 2 && choice <= 5) {
-            static const char *labels[] = { "Name", "Username", "Email", "Phone Number" },
-                              *prompts[] = { "full name", "username", "email address", "phone number" },
-                              *columns[] = { "Name", "Username", "Email", "PhoneNumber" };
+            static constexpr const char *labels[] = { "Name", "Username", "Email", "Phone Number" },
+                                        *prompts[] = { "full name", "username", "email address", "phone number" },
+                                        *columns[] = { "Name", "Username", "Email", "PhoneNumber" };
             int fieldIndex = choice - 2;
             string newValue = Util::promptTextUpdate("Change " + string(labels[fieldIndex]) + idSuffix, labels[fieldIndex], string(row[columns[fieldIndex]]),
                 "Enter new " + string(prompts[fieldIndex]) + " (or press Enter to cancel): ", (fieldIndex % 2 == 0) ? 100 : 20);
@@ -265,8 +266,8 @@ void UserManagement::menu() {
             R"(SELECT u.UserID AS 'User ID', CASE u.Role WHEN 'S' THEN 'Student' WHEN 'N' THEN 'Non-Student' WHEN 'E' THEN 'Staff' WHEN 'A' THEN 'Admin' ELSE u.Role END AS 'Role',
             u.Username AS 'Username', u.Name AS 'Full Name', u.Email AS 'Email Address', CASE WHEN u.DeletionDate IS NULL THEN 'Active' ELSE 'Deleted' END AS 'Status'
             FROM USER u ORDER BY (u.DeletionDate IS NOT NULL) ASC, u.DeletionDate DESC, u.UserID ASC;)");
-        if (page.action == Util::PAGE_CANCEL || !verifySession('A')) return;
-        else if (page.action == Util::PAGE_ADD) needsRefresh = addUser();
-        else if (page.id > 0 && page.rowIndex >= 0) needsRefresh = (page.action == Util::PAGE_DELETE) ? deleteUserPrompt(page.id) : editUser(page.id);
+        if (page.action == Util::PAGE_CANCEL || (page.action != Util::PAGE_SELECT && !verifySession('A'))) return;
+        if (page.action == Util::PAGE_ADD) needsRefresh = addUser();
+        else if (page.hasRow()) needsRefresh = (page.action == Util::PAGE_DELETE) ? deleteUserPrompt(page.id) : editUser(page.id);
     }
 }
