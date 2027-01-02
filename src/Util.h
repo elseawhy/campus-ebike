@@ -29,31 +29,29 @@ public:
 
     struct PageChoice {
         int action = PAGE_CANCEL, id = 0, rowIndex = -1;
+        bool hasRow() const { return id > 0 && rowIndex >= 0; }
     };
 
     template <typename ValueType>
     static bool parseNumber(const std::string& text, ValueType& outValue) {
-        constexpr bool isFloat = (ValueType{1} / ValueType{2} != ValueType{0});
+        constexpr bool isFloat = std::is_floating_point_v<ValueType>;
         bool hasDigit = false, hasDot = false;
         for (size_t index = (text[0] == '+' || text[0] == '-') ? 1 : 0; index < text.size(); ++index)
             if (text[index] >= '0' && text[index] <= '9') hasDigit = true;
             else if (isFloat && text[index] == '.' && !hasDot) hasDot = true;
             else return false;
+        if (!hasDigit) return false;
         try {
-            if (!hasDigit) return false;
             if constexpr (isFloat) outValue = std::stod(text);
             else outValue = std::stoi(text);
             return true;
-        } catch (...) {
-            return false;
-        }
+        } catch (...) { return false; }
     }
 
-    template <typename ValueType>
-    static bool parseBounded(const std::string& text, ValueType& outValue, ValueType minValue, ValueType maxValue) {
-        ValueType parsed{};
+    static bool parseBounded(const std::string& text, int& outValue, int minValue, int maxValue) {
+        int parsed = 0;
         if (!parseNumber(text, parsed) || parsed < minValue || parsed > maxValue) return false;
-        outValue = (ValueType{1} / ValueType{2} != ValueType{0}) ? static_cast<ValueType>(static_cast<long long>(parsed * 100.0 + 0.5) / 100.0) : parsed;
+        outValue = parsed;
         return true;
     }
 
@@ -65,8 +63,11 @@ public:
         if (rawInput.empty()) return false;
         else if (!parseNumber(rawInput, parsed)) showMessage("[ERROR] Invalid number. " + rangeError);
         else if ((minValue == ValueType{0}) ? (rawInput[0] == '-' || parsed < ValueType{0}) : (parsed == ValueType{0})) return false;
-        else if (parseBounded(rawInput, outValue, minValue, maxValue)) return true;
-        else showMessage("[ERROR] " + rangeError);
+        else if (parsed < minValue || parsed > maxValue) showMessage("[ERROR] " + rangeError);
+        else {
+            outValue = std::is_floating_point_v<ValueType> ? static_cast<ValueType>(static_cast<long long>(parsed * 100.0 + 0.5) / 100.0) : parsed;
+            return true;
+        }
         return false;
     }
 
@@ -80,7 +81,8 @@ public:
 
     static std::string pad(std::string text, int width) {
         int missing = (width < 0 ? -width : width) - utf8Length(text);
-        return (missing <= 0) ? text : (width < 0 ? std::string(static_cast<size_t>(missing), ' ') + text : text + std::string(static_cast<size_t>(missing), ' '));
+        if (missing > 0) text.insert(width < 0 ? 0 : text.size(), static_cast<size_t>(missing), ' ');
+        return text;
     }
 
     static std::string truncateUtf8(const std::string& text, int maxChars) {
@@ -95,12 +97,13 @@ public:
     static void applyHighlightColor(const std::string& rawKey);
     static std::string selectHighlightColor();
 
-    static int utf8Length(const std::string& text) {
+    template <typename StringType>
+    static int utf8Length(const StringType& text) {
         int count = 0;
-        for (size_t index = 0; index < text.size(); ++index)
-            if (text[index] == '\033' && index + 1 < text.size() && text[index + 1] == '[')
-                for (index += 2; index < text.size() && (static_cast<unsigned char>(text[index]) < 0x40 || static_cast<unsigned char>(text[index]) > 0x7E); ++index) continue;
-            else if ((static_cast<unsigned char>(text[index]) & 0xC0) != 0x80) ++count;
+        for (size_t index = 0, length = text.size(); index < length; ++index)
+            if (text.data()[index] == '\033' && index + 1 < length && text.data()[index + 1] == '[')
+                for (index += 2; index < length && (static_cast<unsigned char>(text.data()[index]) < 0x40 || static_cast<unsigned char>(text.data()[index]) > 0x7E); ++index) continue;
+            else if ((static_cast<unsigned char>(text.data()[index]) & 0xC0) != 0x80) ++count;
         return count;
     }
 
@@ -128,8 +131,8 @@ public:
         if (!header.empty()) printHeader(header, currentValue.empty() ? 55 : -55, currentValue.empty() ? "" : ("Current " + currentLabel + ": " + currentValue + "\n\n"));
         std::string newValue = readLine(prompt);
         if (newValue.empty() || (newValue == "0" && prompt.find("0 to cancel") != std::string::npos) || newValue == currentValue) return "";
-        else if (utf8Length(newValue) <= maxLength) return newValue;
-        else showMessage("[ERROR] " + currentLabel + " must be at most " + std::to_string(maxLength) + " characters.");
+        if (utf8Length(newValue) <= maxLength) return newValue;
+        showMessage("[ERROR] " + currentLabel + " must be at most " + std::to_string(maxLength) + " characters.");
         return "";
     }
 
@@ -146,7 +149,7 @@ public:
 #ifdef DATABASE_H
 
 template <bool withTx = false, typename ResultType, typename Func, typename... Args>
-inline bool runQuery(ResultType& outResult, const std::string& errorContext, const Func& func, const Args&... args) {
+inline bool runQuery(ResultType& outResult, const char* errorContext, const Func& func, const Args&... args) {
     try {
         if constexpr (withTx) {
             mysqlpp::Transaction transaction(Database::conn);
@@ -160,9 +163,9 @@ inline bool runQuery(ResultType& outResult, const std::string& errorContext, con
         else outResult = func(args...);
         return true;
     } catch (const mysqlpp::BadQuery& exception) {
-        if (!errorContext.empty()) Util::showMessage("[ERROR] " + errorContext + ": " + (exception.errnum() == 1062 ? "Duplicate value already exists." : exception.what()), true);
+        if (errorContext != nullptr && *errorContext != '\0') Util::showMessage(std::string("[ERROR] ") + errorContext + ": " + (exception.errnum() == 1062 ? "Duplicate value already exists." : exception.what()), true);
     } catch (const mysqlpp::Exception& exception) {
-        if (!errorContext.empty()) Util::showMessage("[ERROR] " + errorContext + ": " + exception.what(), true);
+        if (errorContext != nullptr && *errorContext != '\0') Util::showMessage(std::string("[ERROR] ") + errorContext + ": " + exception.what(), true);
     }
     return false;
 }
@@ -170,8 +173,9 @@ inline bool runQuery(ResultType& outResult, const std::string& errorContext, con
 inline bool verifySession(char requiredRole = '\0') {
     mysqlpp::StoreQueryResult result;
     return runQuery(result, "Failed to verify session",
-        std::string("SELECT 1 FROM USER WHERE UserID = %0 AND DeletionDate IS NULL")
-        + (requiredRole == 'A' ? " AND Role = 'A';" : (requiredRole == 'E' ? " AND Role IN ('E', 'A');" : ";")), Database::currentUserID) && !result.empty();
+        requiredRole == 'A' ? "SELECT 1 FROM USER WHERE UserID = %0 AND DeletionDate IS NULL AND Role = 'A';"
+        : (requiredRole == 'E' ? "SELECT 1 FROM USER WHERE UserID = %0 AND DeletionDate IS NULL AND Role IN ('E', 'A');"
+                               : "SELECT 1 FROM USER WHERE UserID = %0 AND DeletionDate IS NULL;"), Database::currentUserID) && !result.empty();
 }
 
 template <typename Func, typename... Args>

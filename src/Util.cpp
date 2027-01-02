@@ -15,21 +15,13 @@ enum Key { KEY_UP = 1, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_ENTER, KEY_ESCAPE, KEY
 #include <cstdio>
 #include <io.h>
 
-static void clearScreen() {
-    if (system("cls") != 0) return;
-}
+static void clearScreen() { if (system("cls") != 0) return; }
 
 struct RawModeGuard {
     bool active = true;
-
-    void enable() {
-    }
-
-    void restore() {
-    }
-
-    void clearPending() {
-    }
+    void enable() {}
+    void restore() {}
+    void clearPending() {}
 };
 
 static unsigned char readRawByte() {
@@ -42,9 +34,7 @@ static unsigned char readRawByte() {
 #include <termios.h>
 #include <unistd.h>
 
-static void clearScreen() {
-    if (isatty(STDOUT_FILENO)) cout << "\033[2J\033[H";
-}
+static void clearScreen() { if (isatty(STDOUT_FILENO)) cout << "\033[2J\033[H"; }
 
 static ssize_t readRetry(void* buffer, size_t size) {
     ssize_t bytesRead;
@@ -53,13 +43,8 @@ static ssize_t readRetry(void* buffer, size_t size) {
 }
 
 struct RawModeGuard {
-    RawModeGuard() {
-        if (isatty(STDIN_FILENO) && tcgetattr(STDIN_FILENO, &originalTerm) == 0) enable();
-    }
-
-    ~RawModeGuard() {
-        restore();
-    }
+    RawModeGuard() { if (isatty(STDIN_FILENO) && tcgetattr(STDIN_FILENO, &originalTerm) == 0) enable(); }
+    ~RawModeGuard() { restore(); }
 
     void enable(cc_t minBytes = 1) {
         termios mode = originalTerm;
@@ -78,9 +63,7 @@ struct RawModeGuard {
         }
     }
 
-    void clearPending() {
-        pendingStart = pendingEnd = 0;
-    }
+    void clearPending() { pendingStart = pendingEnd = 0; }
 
     bool readTimedByte(unsigned char& outByte) {
         if (pendingStart < pendingEnd) return (outByte = static_cast<unsigned char>(pendingBuffer[pendingStart++]), true);
@@ -224,11 +207,11 @@ static string toLowerText(string text) {
 
 string Util::colorText(const char* color, const string& text, bool isError) {
 #ifdef _WIN32
-    bool enabled = _isatty(_fileno(isError ? stderr : stdout)) != 0;
+    static const bool stdoutIsTty = _isatty(_fileno(stdout)) != 0, stderrIsTty = _isatty(_fileno(stderr)) != 0;
 #else
-    bool enabled = isatty(isError ? STDERR_FILENO : STDOUT_FILENO) != 0;
+    static const bool stdoutIsTty = isatty(STDOUT_FILENO) != 0, stderrIsTty = isatty(STDERR_FILENO) != 0;
 #endif
-    return (enabled && color != nullptr && *color != '\0') ? (string(color) + text + "\033[0m") : text;
+    return ((isError ? stderrIsTty : stdoutIsTty) && color != nullptr && *color != '\0') ? (string(color) + text + "\033[0m") : text;
 }
 
 const char* Util::accentColor(bool returnLabel) {
@@ -240,10 +223,7 @@ const char* Util::accentColor(bool returnLabel) {
 void Util::applyHighlightColor(const string& rawKey) {
     string lowerKey = toLowerText(rawKey);
     for (const char* key : HIGHLIGHT_KEYS)
-        if (lowerKey == key) {
-            Settings::highlightColor = key;
-            return;
-        }
+        if (lowerKey == key) Settings::highlightColor = key;
 }
 
 void Util::showMessage(const string& message, bool isError) {
@@ -259,9 +239,7 @@ void Util::showMessage(const string& message, bool isError) {
 static string formatHeader(const string& title, int width) {
     int padding = (std::max)(0, (width < 0 ? -width : width) - Util::utf8Length(title) - 2);
     char borderChar = (width < 0) ? '-' : '=';
-    return string(padding / 2, borderChar) + " "
-         + Util::colorText(Util::accentColor(), title) + " "
-         + string(padding - padding / 2, borderChar) + "\n";
+    return string(padding / 2, borderChar) + " " + Util::colorText(Util::accentColor(), title) + " " + string(padding - padding / 2, borderChar) + "\n";
 }
 
 void Util::showCard(const string& title, const string& body, int width) {
@@ -285,7 +263,7 @@ string Util::formatNumber(double value, int decimals) {
     string text = ((value < 0.0 && scaled > 0) ? "-" : "") + to_string(scaled / scale);
     if (fixedDecimals > 0 && (decimals >= 0 || scaled % scale > 0)) {
         string fraction = to_string(scaled % scale);
-        text += "." + string(static_cast<size_t>(fixedDecimals) - fraction.length(), '0') + fraction;
+        text.append(1, '.').append(static_cast<size_t>(fixedDecimals) - fraction.length(), '0').append(fraction);
         if (decimals < 0) while (text.back() == '0') text.pop_back();
     }
     return text;
@@ -319,8 +297,9 @@ static int selectMenuItems(const string& title, const Util::MenuItem items[], in
     bool horizontal = (width < 0);
     int selected = rawGuard.active ? 0 : -1, maxQuickKey = (std::min)(optionCount, 9);
     // "\n" prefix isolates menu cursor entries from table page entries.
-    if (selected >= 0 && !title.empty())
-        for (int index = 0, lastAction = findSavedState("\n" + title).selected; index < optionCount; ++index)
+    string stateKey = title.empty() ? "" : ("\n" + title);
+    if (selected >= 0 && !stateKey.empty())
+        for (int index = 0, lastAction = findSavedState(stateKey).selected; index < optionCount; ++index)
             if (activeItems[index]->action == lastAction) selected = index;
 
     string footer = (selected < 0) ? "" : ((optionCount > 1 ? (string(horizontal ? "[Left/Right]" : "[Arrows]") + " Navigate  ") : "")
@@ -358,12 +337,12 @@ static int selectMenuItems(const string& title, const Util::MenuItem items[], in
                 break;
             } else if (key == KEY_ENTER || (key >= '1' && key <= '9' && (key - '1') < optionCount)) {
                 int chosenAction = activeItems[key == KEY_ENTER ? selected : (key - '1')]->action;
-                if (!title.empty()) findSavedState("\n" + title).selected = chosenAction;
+                if (!stateKey.empty()) findSavedState(stateKey).selected = chosenAction;
                 clearScreen();
                 return chosenAction;
             } else if (key == KEY_ESCAPE) {
-                if (!title.empty() && escapeLabel == "Logout") findSavedState("\n" + title).selected = activeItems[selected]->action;
-                else if (!title.empty()) Util::clearPageState("\n" + title);
+                if (!stateKey.empty() && escapeLabel == "Logout") findSavedState(stateKey).selected = activeItems[selected]->action;
+                else if (!stateKey.empty()) Util::clearPageState(stateKey);
                 clearScreen();
                 return 0;
             }
@@ -394,6 +373,7 @@ static void rebuildMatches(const mysqlpp::StoreQueryResult& result, int displayC
     }
     string lowerQuery = toLowerText(state.searchQuery);
     matchedRows.clear();
+    matchedRows.reserve(result.size());
 
     for (int row = 0, totalRows = static_cast<int>(result.size()); row < totalRows; ++row) {
         bool matched = lowerQuery.empty();
@@ -409,13 +389,13 @@ string Util::formatTableBody(const mysqlpp::StoreQueryResult& result, int& minWi
     bool isPreview = (rowCount < 0);
     int totalRows = static_cast<int>(result.size()), columnWidths[16] = {0}, tableWidth = 2;
     if (isPreview) rowCount = (std::min)(totalRows, std::clamp(Settings::pageSize, 1, 100));
-    displayColumns = (std::min)(displayColumns, static_cast<int>(result.num_fields()));
+    displayColumns = (std::min)({ 16, displayColumns, static_cast<int>(result.num_fields()) });
 
     for (int column = 0; column < displayColumns; ++column) {
         columnWidths[column] = (std::max)(1, utf8Length(result.field_name(column)));
         for (int index = 0; index < rowCount; ++index) {
             const mysqlpp::String& cell = result[(rows != nullptr) ? rows[index] : index][column];
-            if (!cell.is_null()) columnWidths[column] = (std::max)(columnWidths[column], utf8Length(string(cell)));
+            if (!cell.is_null()) columnWidths[column] = (std::max)(columnWidths[column], utf8Length(cell));
         }
         tableWidth += columnWidths[column] + 2;
     }
@@ -425,6 +405,7 @@ string Util::formatTableBody(const mysqlpp::StoreQueryResult& result, int& minWi
     for (int column = 0; column < displayColumns; ++column)
         headerLine += pad(result.field_name(column), columnWidths[column] + 2);
     string body = colorText(COLOR_BOLD, headerLine) + "\n" + string(static_cast<size_t>(minWidth), '-') + "\n";
+    body.reserve(body.size() + static_cast<size_t>(rowCount + 1) * static_cast<size_t>(minWidth + 8));
 
     if (rowCount == 0) body += "  " + emptyText + "\n";
     else for (int index = 0; index < rowCount; ++index) {
@@ -487,8 +468,8 @@ Util::PageChoice Util::paginate(const mysqlpp::StoreQueryResult& result, const P
                                        + (config.allowDelete && rowsOnPage > 0 ? (string("[D] Delete") + separator) : "")
                                        + (!rawGuard.active ? "[0] Cancel" : (string("[Esc] ") + (state->searchQuery.empty() ? "Cancel" : "Clear Search")))));
 
-        string headerTitle = (totalPages > 1) ? (config.title + " (Page " + to_string(state->page + 1) + "/" + to_string(totalPages) + ")") : config.title;
-        string filterBanner = state->searchQuery.empty() ? "" : ("  Search: \"" + state->searchQuery + "\" (" + to_string(matchCount) + " match(es))");
+        string headerTitle = (totalPages > 1) ? (config.title + " (Page " + to_string(state->page + 1) + "/" + to_string(totalPages) + ")") : config.title,
+               filterBanner = state->searchQuery.empty() ? "" : ("  Search: \"" + state->searchQuery + "\" (" + to_string(matchCount) + " match(es))");
         int totalWidth = (std::max)({ rawGuard.active ? 60 : 74, static_cast<int>(footer.length()), utf8Length(headerTitle) + 4,
                                       filterBanner.empty() ? 0 : utf8Length(filterBanner) + 2 });
         string tableBody = formatTableBody(result, totalWidth, pageRows, rowsOnPage, displayColumns, state->selected,
