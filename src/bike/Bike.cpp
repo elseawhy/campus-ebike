@@ -15,11 +15,12 @@ static int insertBikes(int modelID, int locationID, int quantity) {
     int slotStatus = Query::checkLocationCapacity(locationID, quantity), firstID = 0;
     if (slotStatus < 0) return slotStatus;
 
-    string row = "(" + to_string(modelID) + ", " + to_string(locationID) + ", 'A')";
+    string row = "(" + to_string(modelID) + ", " + to_string(locationID) + ", 'A')", commaRow = ", " + row;
     for (int offset = 0; offset < quantity; offset += 500) {
-        string sql = "INSERT INTO BIKE (ModelID, LocationID, State) VALUES ";
-        for (int index = 0; index < 500 && offset + index < quantity; ++index)
-            sql += (index > 0 ? ", " : "") + row;
+        int batchSize = (quantity - offset < 500) ? (quantity - offset) : 500;
+        string sql = "INSERT INTO BIKE (ModelID, LocationID, State) VALUES " + row;
+        sql.reserve(sql.size() + static_cast<size_t>(batchSize - 1) * commaRow.size() + 1);
+        for (int index = 1; index < batchSize; ++index) sql += commaRow;
         int insertedID = static_cast<int>(Database::execute(sql + ";").insert_id());
         if (offset == 0) firstID = insertedID;
     }
@@ -95,13 +96,11 @@ void BikeManagement::menu() {
                 if (!verifySession(Database::currentRole)) return;
                 Util::PageChoice page = paginate(listNeedsRefresh, bikeList,
                     { "MANAGE BIKES", "Update", 4, "No bikes in the system. Press [A] to add bikes.", "Add", isAdmin },
-                    R"(SELECT b.BikeID AS 'Bike ID', m.ModelName AS 'Model Name', l.LocationName AS 'Current Location',
-                    CASE b.State WHEN 'A' THEN 'Available' WHEN 'I' THEN 'In Use' WHEN 'L' THEN 'Low Battery' WHEN 'C' THEN 'Charging'
-                    WHEN 'D' THEN 'Damaged' WHEN 'R' THEN 'Under Repair' WHEN 'S' THEN 'Stolen' WHEN 'X' THEN 'Disposed' ELSE b.State END AS 'State',
-                    b.State AS RawState FROM BIKE b JOIN MODEL m ON b.ModelID = m.ModelID JOIN LOCATION l ON b.LocationID = l.LocationID
+                    string("SELECT b.BikeID AS 'Bike ID', m.ModelName AS 'Model Name', l.LocationName AS 'Current Location', ") + Query::bikeStateSql
+                    + R"(, b.State AS RawState FROM BIKE b JOIN MODEL m ON b.ModelID = m.ModelID JOIN LOCATION l ON b.LocationID = l.LocationID
                     WHERE (%0 OR b.State != 'X') ORDER BY CASE WHEN b.State = 'X' THEN 2 WHEN b.State = 'S' THEN 1 ELSE 0 END, b.BikeID ASC;)", isAdmin ? 1 : 0);
                 if (page.action == Util::PAGE_CANCEL) break;
-                else if (!verifySession(Database::currentRole)) return;
+                else if (page.action != Util::PAGE_SELECT && !verifySession(Database::currentRole)) return;
                 else if (page.action == Util::PAGE_ADD) {
                     string locationName;
                     int availableSlots = 0, quantity = 0, firstID = 0, locationID = selectLocation(locationName, "Add Bike(s) - Select Location", &availableSlots);
@@ -110,7 +109,7 @@ void BikeManagement::menu() {
 
                     Util::PageChoice modelPage = paginate(detailResult,
                         { "Add Bike(s) - Select Model", "Select Model", -4, "No bike models currently in the system." }, Query::getModelsWithRates);
-                    if (modelPage.id <= 0 || modelPage.rowIndex < 0) continue;
+                    if (!modelPage.hasRow()) continue;
                     if (!verifySession(Database::currentRole)) return;
 
                     string modelName = string(detailResult[modelPage.rowIndex]["Model Name"]);
@@ -133,7 +132,7 @@ void BikeManagement::menu() {
                             + "Initial State: Available (A)\n");
                         listNeedsRefresh = true;
                     }
-                } else if (page.id > 0 && page.rowIndex >= 0) {
+                } else if (page.hasRow()) {
                     string bikeIDText = to_string(page.id);
                     char cachedState = bikeList[page.rowIndex]["RawState"].at(0);
                     if (page.action == Util::PAGE_DELETE) {
@@ -232,7 +231,7 @@ void BikeManagement::menu() {
                                         + formatStolenHistory(stolenHistory);
 
                             string repairTitle = "Bike Under Repair #" + bikeIDText;
-                            if (!(isAdmin || static_cast<int>(ticket["UserID"]) == Database::currentUserID)) {
+                            if (!isAdmin && static_cast<int>(ticket["UserID"]) != Database::currentUserID) {
                                 Util::showCard(repairTitle, bikeHeader, 64);
                                 break;
                             }

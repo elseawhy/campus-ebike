@@ -27,8 +27,8 @@ static int addCatalogEntity(bool isLocation, const string& name, double initialV
     return newModelID;
 }
 
-static const char *CATALOG_LABELS[] = { "Model", "Location" }, *CATALOG_TABLES[] = { "MODEL", "LOCATION" },
-                  *CATALOG_ID_COLUMNS[] = { "ModelID", "LocationID" }, *CATALOG_NAME_COLUMNS[] = { "ModelName", "LocationName" };
+static constexpr const char *CATALOG_LABELS[] = { "Model", "Location" }, *CATALOG_TABLES[] = { "MODEL", "LOCATION" },
+                            *CATALOG_ID_COLUMNS[] = { "ModelID", "LocationID" }, *CATALOG_NAME_COLUMNS[] = { "ModelName", "LocationName" };
 
 static int refreshCatalogRow(bool isLocation, mysqlpp::StoreQueryResult& result, int& rowIndex) {
     int selectedID = static_cast<int>(result[rowIndex][0]);
@@ -85,7 +85,7 @@ int BikeManagement::selectLocation(string& locationName, const string& header, i
     for (bool needsRefresh = true; ; ) {
         Util::PageChoice page = paginate(needsRefresh, result,
             { header, "Select Location", -6, "No campus locations currently configured in the system." }, getStationsWithCounts);
-        if (page.id <= 0 || page.rowIndex < 0) return 0;
+        if (!page.hasRow()) return 0;
 
         locationName = string(result[page.rowIndex]["Location Name"]);
         int freeSlots = static_cast<int>(result[page.rowIndex]["Free Slots"]);
@@ -109,7 +109,7 @@ void BikeManagement::manageCatalog(bool isLocations) {
               isLocations ? (isAdmin ? "No campus locations configured. Press [A] to add a location." : "No campus locations currently configured in the system.")
                           : (isAdmin ? "No bike models in the system. Press [A] to add a model." : "No bike models currently in the system."),
               isAdmin ? "Add" : "", isAdmin }, isLocations ? getStationsWithCounts : Query::getModelsWithRates);
-        if (page.action == Util::PAGE_CANCEL || !verifySession(Database::currentRole)) return;
+        if (page.action == Util::PAGE_CANCEL || (page.action != Util::PAGE_SELECT && !verifySession(Database::currentRole))) return;
         else if (page.action == Util::PAGE_ADD) {
             int capacity = 0, newEntityID = 0;
             double hourlyRate = 0.0;
@@ -124,7 +124,7 @@ void BikeManagement::manageCatalog(bool isLocations) {
                     + (isLocations ? ("Docking Bay Capacity: " + to_string(capacity) + " bike(s)\n") : ("Initial Rate: RM " + Util::formatNumber(hourlyRate) + " / hour (Active)\n")));
                 needsRefresh = true;
             }
-        } else if (page.id <= 0 || page.rowIndex < 0) continue;
+        } else if (!page.hasRow()) continue;
         else if (page.action == Util::PAGE_DELETE) needsRefresh = deleteCatalogItem(isLocations, result, page.rowIndex);
         else for (bool itemNeedsRefresh = false; ; ) {
             if (!verifySession(Database::currentRole)) return;
@@ -185,10 +185,8 @@ void BikeManagement::manageCatalog(bool isLocations) {
             } else if (choice == 3) {
                 mysqlpp::StoreQueryResult subList;
                 if (isLocations) paginate(subList, { "Bikes at " + entityName, "", 0, "No bikes currently parked at this location." },
-                    R"(SELECT b.BikeID AS 'Bike ID', m.ModelName AS 'Model Name',
-                    CASE b.State WHEN 'A' THEN 'Available' WHEN 'I' THEN 'In Use' WHEN 'L' THEN 'Low Battery' WHEN 'C' THEN 'Charging'
-                    WHEN 'D' THEN 'Damaged' WHEN 'R' THEN 'Under Repair' WHEN 'S' THEN 'Stolen' WHEN 'X' THEN 'Disposed' ELSE b.State END AS 'State'
-                    FROM BIKE b JOIN MODEL m ON b.ModelID = m.ModelID WHERE b.LocationID = %0 AND b.State NOT IN ('I', 'S', 'X') ORDER BY b.BikeID ASC;)", page.id);
+                    string("SELECT b.BikeID AS 'Bike ID', m.ModelName AS 'Model Name', ") + Query::bikeStateSql
+                    + " FROM BIKE b JOIN MODEL m ON b.ModelID = m.ModelID WHERE b.LocationID = %0 AND b.State NOT IN ('I', 'S', 'X') ORDER BY b.BikeID ASC;", page.id);
                 else paginate(subList, { "Rate History: " + entityName, "", 0, "No rate history found." },
                     R"(SELECT RateID AS 'Rate ID', CONCAT('RM ', FORMAT(HourlyRate, 2)) AS 'Rate (RM/hr)',
                     COALESCE(DATE_FORMAT(StartDate, '%%Y-%%m-%%d %%H:%%i:%%s'), 'N/A') AS 'Start Date',

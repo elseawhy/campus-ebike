@@ -25,7 +25,7 @@ void BikeManagement::chargeBike() {
             R"(SELECT l.LocationID AS 'Location ID', l.LocationName AS 'Location Name', COUNT(b.State = 'L' OR NULL) AS 'Low Battery', COUNT(b.State = 'C' OR NULL) AS 'Charging'
             FROM LOCATION l LEFT JOIN BIKE b ON l.LocationID = b.LocationID GROUP BY l.LocationID, l.LocationName
             ORDER BY (COUNT(b.State IN ('L', 'C') OR NULL) > 0) DESC, l.LocationID ASC;)");
-        if (stationPage.id <= 0 || stationPage.rowIndex < 0 || !verifySession(Database::currentRole)) return;
+        if (!stationPage.hasRow()) return;
 
         string stationName = string(stations[stationPage.rowIndex]["Location Name"]), hubTitle = "CHARGING HUB: " + stationName;
         for (bool bikesNeedRefresh = true, hasUpdatedAny = false; ; ) {
@@ -48,7 +48,7 @@ void BikeManagement::chargeBike() {
             Util::PageChoice bikePage = Util::paginate(bikes, { hubTitle, "Toggle", 3, "", "Batch" });
             if (bikePage.action == Util::PAGE_CANCEL) break;
             else if (!verifySession(Database::currentRole)) return;
-            else if (bikePage.action == Util::PAGE_SELECT && bikePage.id > 0 && bikePage.rowIndex >= 0)
+            else if (bikePage.action == Util::PAGE_SELECT && bikePage.hasRow())
                 chargeStatus = applyChargeUpdate(stationPage.id, bikes[bikePage.rowIndex]["RawState"].at(0), bikePage.id);
             else if (bikePage.action == Util::PAGE_ADD) {
                 int lowBatteryCount = 0, chargingCount = 0, menuWidth = 70;
@@ -140,7 +140,7 @@ void BikeManagement::repairBike() {
             R"(SELECT l.LocationID AS 'Location ID', l.LocationName AS 'Location Name', COUNT(b.State = 'D' OR NULL) AS 'Damaged', COUNT(b.State = 'R' OR NULL) AS 'Under Repair'
             FROM LOCATION l LEFT JOIN BIKE b ON l.LocationID = b.LocationID GROUP BY l.LocationID, l.LocationName
             ORDER BY (COUNT(b.State = 'D' OR NULL) > 0) DESC, (COUNT(b.State = 'R' OR NULL) > 0) DESC, l.LocationID ASC;)");
-        if (stationPage.id <= 0 || stationPage.rowIndex < 0 || !verifySession(Database::currentRole)) return;
+        if (!stationPage.hasRow()) return;
 
         string stationName = string(activeRepair[stationPage.rowIndex]["Location Name"]), listTitle = "DAMAGED BIKES - " + stationName;
         needsRefresh = true;
@@ -152,14 +152,14 @@ void BikeManagement::repairBike() {
                 R"(SELECT b.BikeID AS 'Bike ID', m.ModelName AS 'Model Name'
                 FROM BIKE b JOIN MODEL m ON b.ModelID = m.ModelID
                 WHERE b.LocationID = %0 AND b.State = 'D' ORDER BY b.BikeID ASC;)", stationPage.id);
-            if (bikePage.id <= 0 || bikePage.rowIndex < 0) break;
+            if (!bikePage.hasRow()) break;
             if (!verifySession(Database::currentRole)) return;
 
-            string modelName = string(activeRepair[bikePage.rowIndex]["Model Name"]), description;
+            string bikeIDText = to_string(bikePage.id), modelName = string(activeRepair[bikePage.rowIndex]["Model Name"]), description;
             int startStatus = 0;
             if (!Util::confirm("Start Bike Repair",
-                    "Bike    : #" + to_string(bikePage.id) + " (" + modelName + ")\nLocation: " + stationName + "\n",
-                    "Are you sure you want to start repairing Bike #" + to_string(bikePage.id) + " (" + modelName + ")? (y/n): ")) continue;
+                    "Bike    : #" + bikeIDText + " (" + modelName + ")\nLocation: " + stationName + "\n",
+                    "Are you sure you want to start repairing Bike #" + bikeIDText + " (" + modelName + ")? (y/n): ")) continue;
 
             if ((description = Util::readLine("Enter reported issue (Enter for default, or 0 to cancel): ")) == "0") continue;
             else if (Util::utf8Length(description) > 255) Util::showMessage("[ERROR] Reported issue must be at most 255 characters.");
@@ -168,8 +168,8 @@ void BikeManagement::repairBike() {
                 if (startStatus < 0) return;
                 if (startStatus > 0) Util::clearPageState(listTitle);
                 Util::showMessage(startStatus > 0
-                    ? ("[SUCCESS] Repair started for Bike #" + to_string(bikePage.id) + "!\nBike state updated to Under Repair ('R').")
-                    : ("[ERROR] Bike #" + to_string(bikePage.id) + " is no longer available for repair."));
+                    ? ("[SUCCESS] Repair started for Bike #" + bikeIDText + "!\nBike state updated to Under Repair ('R').")
+                    : ("[ERROR] Bike #" + bikeIDText + " is no longer available for repair."));
                 if (startStatus > 0) break;
                 bikesNeedRefresh = true;
             }

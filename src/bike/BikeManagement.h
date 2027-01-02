@@ -9,7 +9,7 @@ public:
     static int selectLocation(std::string& locationName, const std::string& header, int* availableSlots = nullptr);
 
     static std::string getStateDisplayName(char state) {
-        static const char *codes = "AILCDRSX", *names[] = { "Available", "In Use", "Low Battery", "Charging", "Damaged", "Under Repair", "Stolen", "Disposed" };
+        static constexpr const char *codes = "AILCDRSX", *names[] = { "Available", "In Use", "Low Battery", "Charging", "Damaged", "Under Repair", "Stolen", "Disposed" };
         for (int index = 0; codes[index]; ++index)
             if (codes[index] == state) return names[index];
         return std::string(1, state);
