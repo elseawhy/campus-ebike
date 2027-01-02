@@ -11,15 +11,14 @@ struct StackedSegment {
 
 static string repeatSymbol(const char* symbol, int count) {
     string output;
-    for (int index = 0; index < count; ++index)
-        output += symbol;
+    if (count > 0) output.reserve(static_cast<size_t>(count) * char_traits<char>::length(symbol));
+    while (count-- > 0) output += symbol;
     return output;
 }
 
-static string renderBarCell(double value, double rowStep, int row, const char* color) {
+static string renderBarCell(double value, double rowStep, int row, const char* color, const string& emptyCell) {
     if (value >= (row - 0.25) * rowStep) return Util::colorText(color, "██");
-    else if (value >= (row - 0.75) * rowStep || (row == 1 && value > 0.0)) return Util::colorText(color, "▄▄");
-    return (row % 2 == 0) ? Util::colorText(Util::COLOR_DIM, "··") : "  ";
+    return (value >= (row - 0.75) * rowStep || (row == 1 && value > 0.0)) ? Util::colorText(color, "▄▄") : emptyCell;
 }
 
 static string renderStackedSection(const string& headerLine, initializer_list<StackedSegment> segments) {
@@ -33,7 +32,7 @@ static string renderStackedSection(const string& headerLine, initializer_list<St
         int widths[8] = {}, usedWidth = 0;
         for (int index = 0; index < segmentCount; ++index)
             if (segmentList[index].count > 0)
-                usedWidth += (widths[index] = (segmentList[index].count * 2.0 * barWidth < totalCount) ? 1 : static_cast<int>((segmentList[index].count * static_cast<double>(barWidth)) / totalCount + 0.5));
+                usedWidth += (widths[index] = (segmentList[index].count * 2 * barWidth < totalCount) ? 1 : static_cast<int>((segmentList[index].count * static_cast<double>(barWidth)) / totalCount + 0.5));
 
         while (usedWidth != barWidth) {
             int chosen = -1, delta = (usedWidth > barWidth) ? -1 : 1, bestMetric = (delta < 0);
@@ -69,7 +68,7 @@ static string buildReportBody(int period) {
         const char *label, *cutoffSql, *trendSubtitle, *bucketPrefix, *bucketSuffix;
         int trendCount;
     };
-    static const PeriodSpec specs[] = {
+    static constexpr PeriodSpec specs[] = {
         { "All-Time",     "",                                     "6-Month Financial Trend",  "",                              "))",            6 },
         { "Today",        "CURDATE()",                            "Today (4-Hour Intervals)", "LEAST(5, HOUR(",                ") DIV 4)",      6 },
         { "Past 7 Days",  "DATE_SUB(CURDATE(), INTERVAL 6 DAY)",  "Past 7 Days (Daily)",      "6 - DATEDIFF(CURDATE(), DATE(", "))",            7 },
@@ -81,63 +80,65 @@ static string buildReportBody(int period) {
            rentalPricingCore = string("GREATEST(1, (TIMESTAMPDIFF(SECOND, r.StartTime, r.EndTime) + 59) DIV 60) AS BillableMinutes, ")
                              + Query::effectiveRateSql + " AS HourlyRate, " + Query::payBasisPointsSql + " AS PayBasisPoints "
                              + Query::rentalPricingJoinSql + (cutoff.empty() ? "WHERE r.EndTime IS NOT NULL" : ("WHERE r.EndTime >= " + cutoff)) + " AND r.IsStolen = 0",
-           bucketPrefix = spec.bucketPrefix, trendLabels[7];
+           bucketPrefix = spec.bucketPrefix, maxActivity, trendLabels[7];
     double grossRevenue = 0.0, trendRevenue[7] = {}, trendRepairCost[7] = {}, maxAmount = 0.0, rowStep = 10.0, magnitude = 0.1;
     long long completedTrips = 0, totalTripMinutes = 0;
 
     mysqlpp::Row fleet = Query::getBikeDashboardStats()[0];
     mysqlpp::StoreQueryResult modelResult = Database::query(
-        "SELECT ModelName, COUNT(*) AS Trips, SUM(BillableMinutes) AS TotalMinutes, SUM(" + string(Query::billedAmountSql) + R"() AS Revenue
-        FROM (SELECT m.ModelID, m.ModelName, )" + rentalPricingCore + ") trips GROUP BY ModelID, ModelName ORDER BY Trips DESC, Revenue DESC;");
+        "SELECT ModelName, COUNT(*) AS Trips, SUM(BillableMinutes) AS TotalMinutes, SUM(" + string(Query::billedAmountSql) + R"() AS Revenue, MAX(EndTime) AS LastEnd
+        FROM (SELECT m.ModelID, m.ModelName, r.EndTime, )" + rentalPricingCore + ") trips GROUP BY ModelID, ModelName ORDER BY Trips DESC, Revenue DESC;");
     for (const mysqlpp::Row& row : modelResult) {
         completedTrips += static_cast<long long>(row["Trips"]);
         totalTripMinutes += static_cast<long long>(row["TotalMinutes"]);
         grossRevenue += static_cast<double>(row["Revenue"]);
+        if (!row["LastEnd"].is_null() && maxActivity < row["LastEnd"].c_str()) maxActivity = row["LastEnd"].c_str();
     }
 
-    mysqlpp::StoreQueryResult queryResult = Database::query(
+    mysqlpp::Row repairRow = Database::query(
         "SELECT COALESCE(SUM(CASE WHEN " + repairFixedCondition + " THEN rep.RepairCost ELSE 0 END), 0.00) AS TotalCost, "
         "COUNT((" + repairFixedCondition + ") OR NULL) AS TotalCount, COUNT((rep.DateFixed IS NULL) OR NULL) AS OngoingCount, "
-        "DATE_FORMAT(NOW(), '%Y-%m-%d %H:%i:%s') AS GeneratedAt FROM REPAIR rep"
-        + (cutoff.empty() ? "" : (" WHERE rep.DateFixed IS NULL OR rep.DateFixed >= " + cutoff)) + ";");
-    double repairCosts = static_cast<double>(queryResult[0]["TotalCost"]), netProfit = grossRevenue - repairCosts,
+        "DATE_FORMAT(NOW(), '%Y-%m-%d %H:%i:%s') AS GeneratedAt, MAX(rep.DateFixed) AS LastFix FROM REPAIR rep"
+        + (cutoff.empty() ? "" : (" WHERE rep.DateFixed IS NULL OR rep.DateFixed >= " + cutoff)) + ";")[0];
+    if (!repairRow["LastFix"].is_null() && maxActivity < repairRow["LastFix"].c_str()) maxActivity = repairRow["LastFix"].c_str();
+    double repairCosts = static_cast<double>(repairRow["TotalCost"]), netProfit = grossRevenue - repairCosts,
            margin = (grossRevenue > 0.0001) ? (netProfit / grossRevenue) * 100.0 : 0.0;
     bool isLoss = (netProfit <= -0.005);
 
-    string body =
+    string generatedAt(repairRow["GeneratedAt"]), body =
         "  Period: " + Util::colorText(Util::COLOR_CYAN, "[" + string(spec.label) + "]")
-        + " | Generated: " + Util::colorText(Util::COLOR_DIM, string(queryResult[0]["GeneratedAt"])) + "\n" + string(86, '-') + "\n"
+        + " | Generated: " + Util::colorText(Util::COLOR_DIM, generatedAt) + "\n" + string(86, '-') + "\n"
         + "    Revenue: " + Util::colorText(Util::COLOR_GREEN, "RM " + Util::formatNumber(grossRevenue))
         + " (" + to_string(completedTrips) + " trips, " + to_string(totalTripMinutes) + "m)  |  "
         + "Cost: " + Util::colorText(Util::COLOR_RED, "-RM " + Util::formatNumber(repairCosts))
-        + " (" + string(queryResult[0]["TotalCount"]) + " fixes"
-        + (static_cast<int>(queryResult[0]["OngoingCount"]) > 0 ? (", " + Util::colorText(Util::COLOR_ORANGE, string(queryResult[0]["OngoingCount"]) + " open")) : "") + ")\n"
+        + " (" + string(repairRow["TotalCount"]) + " fixes"
+        + (static_cast<int>(repairRow["OngoingCount"]) > 0 ? (", " + Util::colorText(Util::COLOR_ORANGE, string(repairRow["OngoingCount"]) + " open")) : "") + ")\n"
         + "    Net Profit: " + Util::colorText(isLoss ? Util::COLOR_RED : Util::COLOR_GREEN,
             string(isLoss ? "-RM " : "RM ") + Util::formatNumber(netProfit < 0.0 ? -netProfit : netProfit)
             + " (" + (grossRevenue > 0.0001 ? ((margin >= 0.05 ? "+" : "") + Util::formatNumber(margin, 1) + "%") : "N/A") + ")") + "\n\n";
 
     if (period == 0 || period == 2) {
-        string labelSql = "SELECT ";
-        for (int index = 0; index < spec.trendCount; ++index)
-            labelSql += (index > 0 ? ", " : "") + ((period == 0)
-                ? ("DATE_FORMAT(DATE_SUB(anchor, INTERVAL " + to_string(5 - index) + " MONTH), '%b %y')")
-                : ("DATE_FORMAT(DATE_SUB(CURDATE(), INTERVAL " + to_string(6 - index) + " DAY), '%d/%m')"));
-        if (period == 0)
-            labelSql += R"(, EXTRACT(YEAR_MONTH FROM anchor) AS AnchorYearMonth FROM (
-                        SELECT STR_TO_DATE(DATE_FORMAT(COALESCE(MAX(ActivityDate), CURDATE()), '%Y-%m-01'), '%Y-%m-%d') AS anchor FROM (
-                        SELECT MAX(EndTime) AS ActivityDate FROM RENTAL WHERE EndTime IS NOT NULL AND IsStolen = 0
-                        UNION ALL SELECT MAX(DateFixed) AS ActivityDate FROM REPAIR WHERE DateFixed IS NOT NULL) activity) bounds)";
-        queryResult = Database::query(labelSql + ";");
-        for (int index = 0; index < spec.trendCount; ++index)
-            trendLabels[index] = string(queryResult[0][index]);
-        if (period == 0) bucketPrefix = "5 - PERIOD_DIFF(" + string(queryResult[0]["AnchorYearMonth"]) + ", EXTRACT(YEAR_MONTH FROM ";
+        const string& anchorDate = (period == 0 && !maxActivity.empty()) ? maxActivity : generatedAt;
+        int year = stoi(anchorDate.substr(0, 4)), month = stoi(anchorDate.substr(5, 2)), day = stoi(anchorDate.substr(8, 2));
+        if (period == 0) bucketPrefix = "5 - PERIOD_DIFF(" + to_string(year * 100 + month) + ", EXTRACT(YEAR_MONTH FROM ";
+        for (int index = spec.trendCount - 1; index >= 0; --index) {
+            static constexpr const char* monthNames[12] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
+            trendLabels[index] = (period == 0)
+                ? (string(monthNames[month - 1]) + (year % 100 < 10 ? " 0" : " ") + to_string(year % 100))
+                : ((day < 10 ? "0" : "") + to_string(day) + "/" + (month < 10 ? "0" : "") + to_string(month));
+            if (period == 0 || --day == 0) {
+                month = (month == 1) ? 12 : (month - 1);
+                year -= (month == 12);
+                day = (month == 2) ? (28 + (year % 4 == 0 && (year % 100 != 0 || year % 400 == 0))) : (30 + ((month + (month > 7)) & 1));
+            }
+        }
     } else {
-        static const char* hourLabels[6] = { "00-04", "04-08", "08-12", "12-16", "16-20", "20-24" };
+        static constexpr const char* hourLabels[6] = { "00-04", "04-08", "08-12", "12-16", "16-20", "20-24" };
         for (int index = 0; index < spec.trendCount; ++index)
             trendLabels[index] = (period == 1) ? hourLabels[index] : ("Wk " + to_string(index + 1));
     }
 
-    queryResult = Database::query(
+    mysqlpp::StoreQueryResult trendResult = Database::query(
         R"(SELECT BucketIndex, SUM(Rev) AS Revenue, SUM(Cost) AS RepairCost FROM (
         SELECT )" + bucketPrefix + "rt.EndTime" + spec.bucketSuffix + " AS BucketIndex, "
         + Query::billedAmountSql + R"( AS Rev, 0.00 AS Cost
@@ -145,7 +146,7 @@ static string buildReportBody(int period) {
         SELECT )" + bucketPrefix + "rep.DateFixed" + spec.bucketSuffix + R"( AS BucketIndex, 0.00 AS Rev, COALESCE(rep.RepairCost, 0.00) AS Cost
         FROM REPAIR rep WHERE )" + repairFixedCondition + R"() trendData
         WHERE BucketIndex >= 0 AND BucketIndex < )" + to_string(spec.trendCount) + " GROUP BY BucketIndex ORDER BY BucketIndex ASC;");
-    for (const mysqlpp::Row& row : queryResult) {
+    for (const mysqlpp::Row& row : trendResult) {
         int bucket = row["BucketIndex"];
         if ((trendRevenue[bucket] = static_cast<double>(row["Revenue"])) > maxAmount) maxAmount = trendRevenue[bucket];
         if ((trendRepairCost[bucket] = static_cast<double>(row["RepairCost"])) > maxAmount) maxAmount = trendRepairCost[bucket];
@@ -160,22 +161,21 @@ static string buildReportBody(int period) {
     body += "  " + Util::colorText(Util::COLOR_BOLD, "FINANCIAL TREND") + " (" + spec.trendSubtitle + ")   "
           + Util::colorText(Util::COLOR_GREEN, "■") + " Revenue  " + Util::colorText(Util::COLOR_RED, "■") + " Maintenance\n";
     for (int row = 6; row >= 1; --row) {
-        string edgePad = (row % 2 == 0) ? Util::colorText(Util::COLOR_DIM, "··") : "  ";
+        string edgePad = (row % 2 == 0) ? Util::colorText(Util::COLOR_DIM, "··") : "  ", midPad = (row % 2 == 0) ? Util::colorText(Util::COLOR_DIM, "·") : " ";
         body += "  " + Util::colorText(Util::COLOR_DIM, "RM " + Util::pad(Util::formatNumber(rowStep * row, rowStep < 1.0 ? 1 : 0), -6) + " ┤");
         for (int index = 0; index < spec.trendCount; ++index)
-            body += edgePad + renderBarCell(trendRevenue[index], rowStep, row, Util::COLOR_GREEN)
-                  + ((row % 2 == 0) ? Util::colorText(Util::COLOR_DIM, "·") : " ")
-                  + renderBarCell(trendRepairCost[index], rowStep, row, Util::COLOR_RED) + edgePad;
+            body += edgePad + renderBarCell(trendRevenue[index], rowStep, row, Util::COLOR_GREEN, edgePad)
+                  + midPad + renderBarCell(trendRepairCost[index], rowStep, row, Util::COLOR_RED, edgePad) + edgePad;
         body += "\n";
     }
     body += "  " + Util::colorText(Util::COLOR_DIM, "RM " + Util::pad("0", -6) + " └" + repeatSymbol("────┴────", spec.trendCount) + "─>") + "\n             ";
     for (int index = 0; index < spec.trendCount; ++index)
-        body += Util::pad(Util::pad(trendLabels[index], -((9 + Util::utf8Length(trendLabels[index])) / 2)), 9);
+        body += Util::pad(Util::pad(trendLabels[index], -((9 + static_cast<int>(trendLabels[index].length())) / 2)), 9);
     body += "\n" + (maxAmount <= 0.0 ? ("             " + Util::colorText(Util::COLOR_DIM, "(No completed rentals or repairs recorded in this window)") + "\n") : "") + "\n"
           + "  " + Util::colorText(Util::COLOR_BOLD, "TOP BIKE MODELS") + " (By Trips in Period)\n";
     if (modelResult.empty()) body += "    " + Util::colorText(Util::COLOR_DIM, "(No completed rentals recorded in this period)") + "\n";
     else {
-        static const char* rankColors[5] = { Util::COLOR_YELLOW, Util::COLOR_GREEN, Util::COLOR_ORANGE, Util::COLOR_CYAN, Util::COLOR_CYAN };
+        static constexpr const char* rankColors[5] = { Util::COLOR_YELLOW, Util::COLOR_GREEN, Util::COLOR_ORANGE, Util::COLOR_CYAN, Util::COLOR_CYAN };
         for (int index = 0, topTrips = modelResult[0]["Trips"]; index < static_cast<int>(modelResult.size()) && index < 5; ++index) {
             int trips = modelResult[index]["Trips"], filled = (trips * 52 < topTrips) ? 1 : static_cast<int>((trips * 26.0) / topTrips + 0.5);
             body += "    " + Util::colorText(rankColors[index], to_string(index + 1) + ".") + " "
