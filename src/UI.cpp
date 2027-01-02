@@ -152,7 +152,8 @@ int UI::run() {
             Util::clearPageState();
             Database::currentUserID = -1;
         } else if (menuChoice == 8) while (verifySession(isAdmin ? 'A' : '\0')) {
-            if (isAdmin) runQuery(Settings::discount, "Failed to load student discount", Query::getActiveDiscount, 0.0);
+            double activeDiscount = 0.0;
+            if (isAdmin) runQuery(activeDiscount, "Failed to load student discount", Query::getActiveDiscount, 0.0);
             string passwordDisplay = Settings::dbPass.empty() ? "(not set)" : "********";
             int settingsChoice = Util::selectMenu(isAdmin ? "System Settings" : "Settings", {
                 { 1,  isAdmin ? ("Database Host:        " + Settings::dbHost) : "" },
@@ -162,7 +163,7 @@ int UI::run() {
                 { 7,  isAdmin ? ("Database Password:    " + passwordDisplay) : "" },
                 { 5,  "Page Size:            " + to_string(Settings::pageSize) },
                 { 8,  "Highlight Color:      " + string(Util::accentColor(true)) },
-                { 9,  isAdmin ? ("Student Discount (%): " + Util::formatNumber(Settings::discount, -1) + "%") : "" },
+                { 9,  isAdmin ? ("Student Discount (%): " + Util::formatNumber(activeDiscount, -1) + "%") : "" },
                 { 10, isAdmin ? "View Discount History" : "" },
                 { 6,  isAdmin ? ("Stolen Threshold (h): " + to_string(Settings::stolenHours) + " hr(s)") : "" }
             }, 72);
@@ -198,11 +199,11 @@ int UI::run() {
                 string newColor = Util::selectHighlightColor();
                 if (!newColor.empty() && !persistSetting("Highlight Color", Settings::highlightColor, newColor, false)) break;
             } else if (settingsChoice == 9) {
-                Util::printHeader("Change Student Discount", -55, "Current Student Discount: " + Util::formatNumber(Settings::discount, -1) + "%\n\n");
+                Util::printHeader("Change Student Discount", -55, "Current Student Discount: " + Util::formatNumber(activeDiscount, -1) + "%\n\n");
                 double newDiscount = 0.0;
                 bool updated = false;
                 if (!Util::promptNumber("Enter new Student Discount (0-100, or negative to cancel): ", newDiscount, 0.0, 100.0,
-                        "Student Discount must be between 0% and 100%.") || newDiscount == Settings::discount) continue;
+                        "Student Discount must be between 0% and 100%.") || newDiscount == activeDiscount) continue;
                 else if (!verifySession('A')) break;
                 else if (runQuery<true>(updated, "Failed to update student discount", Query::updatePricingHistory, 0, newDiscount) && updated)
                     Util::showMessage("[SUCCESS] Student Discount updated successfully!");

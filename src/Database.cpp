@@ -71,10 +71,8 @@ bool Database::init() {
         };
         for (const char* schema : tableSchemas) execute(string("CREATE TABLE IF NOT EXISTS ") + schema + " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;");
 
-        double activeDiscount = Query::getActiveDiscount(-1.0);
-        if (activeDiscount < 0.0)
-            execute("INSERT INTO DISCOUNT_HISTORY (DiscountPercent, StartDate, EndDate) VALUES (%0, NOW(), NULL);", Settings::discount);
-        else Settings::discount = activeDiscount;
+        if (Query::getActiveDiscount(-1.0) < 0.0)
+            execute("INSERT INTO DISCOUNT_HISTORY (DiscountPercent, StartDate, EndDate) VALUES (40.00, NOW(), NULL);");
 
         if (isFirstSetup && !Settings::save()) {
             cerr << "[ERROR] Could not save settings.ini to disk.\n";

@@ -23,7 +23,6 @@ bool Settings::load() {
         else if (key == "database" && isValidDbText(value, 64)) dbName = value;
         else if (key == "username" && isValidDbText(value, 32)) dbUser = value;
         else if (key == "page_size")    Util::parseBounded(value, pageSize, 1, 100);
-        else if (key == "discount")     Util::parseBounded(value, discount, 0.0, 100.0);
         else if (key == "stolen_hours") Util::parseBounded(value, stolenHours, 1, 168);
         else if (key == "highlight_color") Util::applyHighlightColor(value);
     }
