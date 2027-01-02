@@ -11,9 +11,7 @@ deps/
 ├── bin/
 │   └── x64/
 │       ├── Debug/               # Debug DLLs (mysqlpp.dll, libmariadb.dll)
-│       ├── Release/             # Release DLLs (mysqlpp.dll, libmariadb.dll)
-│       ├── libmariadb.dll       # MariaDB C Connector 64-bit runtime DLL
-│       └── mysqlpp.dll          # MySQL++ 64-bit runtime DLL
+│       └── Release/             # Release DLLs (mysqlpp.dll, libmariadb.dll)
 ├── include/
 │   ├── mysql/                   # MariaDB / MySQL C Connector headers (mysql.h, etc.)
 │   └── mysql++/                 # MySQL++ C++ wrapper headers (mysql++.h, etc.)
@@ -21,8 +19,7 @@ deps/
     └── x64/
         ├── Debug/               # Debug import libraries (mysqlpp.lib)
         ├── Release/             # Release import libraries (mysqlpp.lib)
-        ├── libmariadb.lib       # MariaDB import library
-        └── mysqlpp.lib          # MySQL++ import library
+        └── libmariadb.lib       # MariaDB import library
 ```
 
 ---
