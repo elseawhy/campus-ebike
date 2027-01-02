@@ -19,11 +19,9 @@ int main() {
     SetConsoleCP(CP_UTF8);
 #ifdef ENABLE_VIRTUAL_TERMINAL_PROCESSING
     HANDLE outputHandle = GetStdHandle(STD_OUTPUT_HANDLE);
-    if (outputHandle != INVALID_HANDLE_VALUE) {
-        DWORD consoleMode = 0;
-        if (GetConsoleMode(outputHandle, &consoleMode))
-            SetConsoleMode(outputHandle, consoleMode | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
-    }
+    DWORD consoleMode = 0;
+    if (outputHandle != INVALID_HANDLE_VALUE && GetConsoleMode(outputHandle, &consoleMode))
+        SetConsoleMode(outputHandle, consoleMode | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
 #endif
 #endif
 

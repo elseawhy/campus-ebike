@@ -11,11 +11,11 @@ bool Settings::load() {
     for (string line; getline(file, line); ) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
         size_t equalsIndex = line.find('=');
-        string key = (equalsIndex == string::npos) ? "" : Util::trim(line.substr(0, equalsIndex));
+        if (equalsIndex == string::npos) continue;
+        string key = Util::trim(line.substr(0, equalsIndex));
         if (key.empty() || key[0] == '#' || key[0] == ';' || key[0] == '[') continue;
-        string value = line.substr(equalsIndex + 1);
-        if (!value.empty() && value[0] == ' ') value.erase(0, 1);
-        if (key != "password") value = Util::trim(value);
+        size_t valueStart = equalsIndex + 1 + (equalsIndex + 1 < line.size() && line[equalsIndex + 1] == ' ');
+        string value = (key == "password") ? line.substr(valueStart) : Util::trim(line.substr(valueStart));
 
         if (key == "password") dbPass = value;
         else if (key == "host" && isValidDbText(value, 255)) dbHost = value;
