@@ -76,32 +76,6 @@ bool Database::init() {
             execute("INSERT INTO DISCOUNT_HISTORY (DiscountPercent, StartDate, EndDate) VALUES (%0, NOW(), NULL);", Settings::discount);
         else Settings::discount = activeDiscount;
 
-        const char* migrations[][3] = {
-            { "IsStolen", "IsStolen TINYINT(1) NOT NULL DEFAULT 0;",
-              R"(UPDATE RENTAL r JOIN BIKE b ON r.BikeID = b.BikeID
-              LEFT JOIN RENTAL newer ON newer.BikeID = r.BikeID
-              AND (newer.StartTime > r.StartTime OR (newer.StartTime = r.StartTime AND newer.RentalID > r.RentalID))
-              SET r.IsStolen = 1 WHERE b.State = 'S' AND r.EndTime IS NOT NULL AND newer.RentalID IS NULL
-              AND (b.DeletionDate IS NULL OR ABS(TIMESTAMPDIFF(SECOND, r.EndTime, b.DeletionDate)) <= 5);)" },
-            { "DiscountID",
-              R"(DiscountID INT DEFAULT NULL AFTER BikeID, ADD INDEX index_rental_discount (DiscountID),
-              ADD CONSTRAINT fk_rental_discount FOREIGN KEY (DiscountID) REFERENCES DISCOUNT_HISTORY (DiscountID);)",
-              R"(UPDATE RENTAL r JOIN USER u ON r.UserID = u.UserID
-              SET r.DiscountID = (SELECT dh.DiscountID FROM DISCOUNT_HISTORY dh
-              WHERE dh.EndDate IS NULL ORDER BY dh.StartDate DESC, dh.DiscountID DESC LIMIT 1) WHERE u.Role = 'S';)" },
-            { "RateID",
-              R"(RateID INT DEFAULT NULL AFTER DiscountID, ADD INDEX index_rental_rate (RateID),
-              ADD CONSTRAINT fk_rental_rate FOREIGN KEY (RateID) REFERENCES RATE_HISTORY (RateID);)",
-              R"(UPDATE RENTAL r JOIN BIKE b ON r.BikeID = b.BikeID SET r.RateID = COALESCE(
-              (SELECT rh.RateID FROM RATE_HISTORY rh WHERE rh.ModelID = b.ModelID AND rh.StartDate <= r.StartTime ORDER BY rh.StartDate DESC, rh.RateID DESC LIMIT 1),
-              (SELECT rh.RateID FROM RATE_HISTORY rh WHERE rh.ModelID = b.ModelID AND rh.EndDate IS NULL ORDER BY rh.StartDate DESC, rh.RateID DESC LIMIT 1));)" }
-        };
-        for (const auto& migration : migrations)
-            if (query("SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'RENTAL' AND COLUMN_NAME = %0q LIMIT 1;", migration[0]).empty()) {
-                execute(string("ALTER TABLE RENTAL ADD COLUMN ") + migration[1]);
-                execute(migration[2]);
-            }
-
         if (isFirstSetup && !Settings::save()) {
             cerr << "[ERROR] Could not save settings.ini to disk.\n";
             return false;

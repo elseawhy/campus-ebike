@@ -78,7 +78,7 @@ On the first launch (when `settings.ini` is missing), the application launches a
 
 1. Writes `settings.ini` (gitignored so local credentials are never committed).
 2. Creates the database (`campus_ebike_db` by default, `utf8mb4` / `utf8mb4_unicode_ci`).
-3. Creates all 8 InnoDB tables (`LOCATION`, `MODEL`, `USER`, `RATE_HISTORY`, `BIKE`, `DISCOUNT_HISTORY`, `RENTAL`, `REPAIR`) and applies incremental `RENTAL` schema migrations if needed.
+3. Creates all 8 InnoDB tables (`LOCATION`, `MODEL`, `USER`, `RATE_HISTORY`, `BIKE`, `DISCOUNT_HISTORY`, `RENTAL`, `REPAIR`).
 4. Seeds the initial **40.00%** student discount in `DISCOUNT_HISTORY`.
 5. Creates the default **Admin** account (`admin` / `admin123`) when the `USER` table is empty.
 
@@ -188,7 +188,7 @@ campus-ebike/
 ├── deps/                       # Bundled Windows headers, libs, and DLLs (see deps/README.md)
 └── src/
     ├── main.cpp                # Application entry point & top-level exception boundary
-    ├── Database.h / .cpp       # MariaDB connection, schema init, migrations & query templates
+    ├── Database.h / .cpp       # MariaDB connection, schema initialization & query templates
     ├── Query.h                 # Consolidated SQL queries, pricing fragments & guards
     ├── Settings.h / .cpp       # Load/save settings.ini and input validation
     ├── UI.h / .cpp             # Login flow, role-based main menu & System Settings
