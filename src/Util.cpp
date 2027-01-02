@@ -250,7 +250,7 @@ void Util::showMessage(const string& message, bool isError) {
     clearScreen();
     const char* color = (isError || message.rfind("[ERROR]", 0) == 0) ? COLOR_RED
         : (message.rfind("[SUCCESS]", 0) == 0 ? COLOR_GREEN
-            : ((message.rfind("[NOTICE]", 0) == 0 || message.rfind("WARNING:", 0) == 0) ? COLOR_YELLOW
+            : (message.rfind("[NOTICE]", 0) == 0 ? COLOR_YELLOW
                 : (message.rfind("[INFO]", 0) == 0 ? COLOR_CYAN : "")));
     (isError ? cerr : cout) << colorText(color, message, isError) << "\n\n";
     pause();
