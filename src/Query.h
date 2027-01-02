@@ -12,7 +12,9 @@ public:
         *billedAmountSql = "((BillableMinutes * ROUND(HourlyRate * 100) * PayBasisPoints + 300000) DIV 600000) / 100",
         *rentalPricingJoinSql =
         R"(FROM RENTAL r JOIN USER u ON r.UserID = u.UserID JOIN BIKE b ON r.BikeID = b.BikeID JOIN MODEL m ON b.ModelID = m.ModelID
-        LEFT JOIN RATE_HISTORY rh_snap ON r.RateID = rh_snap.RateID LEFT JOIN DISCOUNT_HISTORY dh ON r.DiscountID = dh.DiscountID )";
+        LEFT JOIN RATE_HISTORY rh_snap ON r.RateID = rh_snap.RateID LEFT JOIN DISCOUNT_HISTORY dh ON r.DiscountID = dh.DiscountID )",
+        *bikeStateSql = "CASE b.State WHEN 'A' THEN 'Available' WHEN 'I' THEN 'In Use' WHEN 'L' THEN 'Low Battery' WHEN 'C' THEN 'Charging' "
+                        "WHEN 'D' THEN 'Damaged' WHEN 'R' THEN 'Under Repair' WHEN 'S' THEN 'Stolen' WHEN 'X' THEN 'Disposed' ELSE b.State END AS 'State'";
 
     // Generic helpers
     static bool recordExists(const char* table, const char* idColumn, const char* column, const std::string& value, int excludeID = 0) {
@@ -25,9 +27,10 @@ public:
     }
 
     static int checkLocationCapacity(int locationID, int requiredSlots = 1, int proposedCapacity = 0) {
-        mysqlpp::StoreQueryResult result = Database::query("SELECT Capacity FROM LOCATION WHERE LocationID = %0 FOR UPDATE;", locationID);
+        mysqlpp::StoreQueryResult result = Database::query(
+            "SELECT Capacity, (SELECT COUNT(*) FROM BIKE WHERE LocationID = l.LocationID AND State NOT IN ('I', 'S', 'X')) AS ParkedCount FROM LOCATION l WHERE l.LocationID = %0 FOR UPDATE;", locationID);
         if (result.empty()) return -2;
-        return (((proposedCapacity > 0) ? proposedCapacity : (static_cast<int>(result[0]["Capacity"]) - requiredSlots)) >= static_cast<int>(Database::query("SELECT COUNT(*) FROM BIKE WHERE LocationID = %0 AND State NOT IN ('I', 'S', 'X') FOR UPDATE;", locationID)[0][0])) ? 1 : -1;
+        return (((proposedCapacity > 0) ? proposedCapacity : (static_cast<int>(result[0]["Capacity"]) - requiredSlots)) >= static_cast<int>(result[0]["ParkedCount"])) ? 1 : -1;
     }
 
     // User queries
@@ -48,11 +51,11 @@ public:
     }
 
     static mysqlpp::StoreQueryResult getUserAuth(const mysqlpp::SQLTypeAdapter& user, const std::string& password) {
-        std::string sql = R"(SELECT UserID, Name, Role, DATE_FORMAT(DeletionDate, '%%Y-%%m-%%d %%H:%%i') AS DeletionDate,
-                          COALESCE(DeletionReason, 'No reason provided') AS DeletionReason FROM USER WHERE )";
-        if (password.empty()) return Database::query(sql + "UserID = %0;", user);
-        return Database::query(sql + (user.quote_q() ? "Username = %0q" : "UserID = %0 AND DeletionDate IS NULL")
-                  + " AND Password = CONCAT(SUBSTRING_INDEX(Password, ':', 1), ':', SHA2(CONCAT(SUBSTRING_INDEX(Password, ':', 1), %1q), 256));", user, password);
+        return Database::query(std::string(R"(SELECT UserID, Name, Role, DATE_FORMAT(DeletionDate, '%%Y-%%m-%%d %%H:%%i') AS DeletionDate,
+            COALESCE(DeletionReason, 'No reason provided') AS DeletionReason FROM USER WHERE )")
+            + (password.empty() ? "UserID = %0;"
+                : (std::string(user.quote_q() ? "Username = %0q" : "UserID = %0 AND DeletionDate IS NULL")
+                   + " AND Password = CONCAT(SUBSTRING_INDEX(Password, ':', 1), ':', SHA2(CONCAT(SUBSTRING_INDEX(Password, ':', 1), %1q), 256));")), user, password);
     }
 
     static bool createUser(const std::string& name, const std::string& email, const std::string& username,
@@ -69,14 +72,15 @@ public:
                   FROM MODEL m LEFT JOIN RATE_HISTORY r ON m.ModelID = r.ModelID AND r.EndDate IS NULL ORDER BY m.ModelID ASC;)");
     }
 
-    static double getActiveDiscount(double fallback = 0.0) {
-        return Database::query("SELECT COALESCE((SELECT DiscountPercent FROM DISCOUNT_HISTORY WHERE EndDate IS NULL ORDER BY StartDate DESC, DiscountID DESC LIMIT 1), %0);", fallback)[0][0];
+    static double getActiveDiscount() {
+        return Database::query("SELECT COALESCE((SELECT DiscountPercent FROM DISCOUNT_HISTORY WHERE EndDate IS NULL ORDER BY StartDate DESC, DiscountID DESC LIMIT 1), 0.00);")[0][0];
     }
 
     static bool updatePricingHistory(int modelID, double newValue) {
-        if (modelID > 0 && Database::query("SELECT ModelID FROM MODEL WHERE ModelID = %0 FOR UPDATE;", modelID).empty()) return false;
-        if (modelID <= 0) Database::query("SELECT DiscountID FROM DISCOUNT_HISTORY WHERE EndDate IS NULL FOR UPDATE;");
-        std::string changeTime(Database::query("SELECT NOW();")[0][0]);
+        mysqlpp::StoreQueryResult lockResult = Database::query(modelID > 0 ? "SELECT NOW() FROM MODEL WHERE ModelID = %0 FOR UPDATE;"
+                                                                           : "SELECT NOW() FROM DISCOUNT_HISTORY WHERE EndDate IS NULL FOR UPDATE;", modelID);
+        if (modelID > 0 && lockResult.empty()) return false;
+        std::string changeTime(lockResult.empty() ? Database::query("SELECT NOW();")[0][0] : lockResult[0][0]);
         Database::execute(modelID > 0 ? "UPDATE RATE_HISTORY SET EndDate = %0q WHERE ModelID = %1 AND EndDate IS NULL;"
                                : "UPDATE DISCOUNT_HISTORY SET EndDate = %0q WHERE EndDate IS NULL;", changeTime, modelID);
         Database::execute(modelID > 0 ? "INSERT INTO RATE_HISTORY (ModelID, HourlyRate, StartDate, EndDate) VALUES (%2, %0, %1q, NULL);"
@@ -109,10 +113,10 @@ public:
     }
 
     static bool finishRepair(int repairID, int bikeID, bool isCancel = false) {
-        if (Database::execute(isCancel
+        return Database::execute(isCancel
                 ? "DELETE FROM REPAIR WHERE RepairID = %0 AND BikeID = %1 AND DateFixed IS NULL;"
-                : "UPDATE REPAIR SET DateFixed = NOW() WHERE RepairID = %0 AND BikeID = %1 AND DateFixed IS NULL AND RepairCost IS NOT NULL;", repairID, bikeID).rows() == 0) return false;
-        return Database::execute("UPDATE BIKE SET State = %0q WHERE BikeID = %1 AND State = 'R';", isCancel ? 'D' : 'A', bikeID).rows() > 0;
+                : "UPDATE REPAIR SET DateFixed = NOW() WHERE RepairID = %0 AND BikeID = %1 AND DateFixed IS NULL AND RepairCost IS NOT NULL;", repairID, bikeID).rows() > 0 &&
+            Database::execute("UPDATE BIKE SET State = %0q WHERE BikeID = %1 AND State = 'R';", isCancel ? 'D' : 'A', bikeID).rows() > 0;
     }
 
     static mysqlpp::StoreQueryResult getRentalDetails(int rentalID) {

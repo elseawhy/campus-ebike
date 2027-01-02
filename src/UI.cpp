@@ -19,7 +19,7 @@ static bool persistSetting(const char* label, ValueType& field, ValueType value,
     if (!verifySession(adminOnly ? 'A' : '\0')) return false;
     swap(field, value);
     bool requiresRestart = (label[0] == 'D'), saved = Settings::save();
-    if (!saved && requiresRestart) field = value;
+    if (!saved && requiresRestart) swap(field, value);
     Util::showMessage(saved ? (string("[SUCCESS] ") + label + (field == ValueType{} ? " cleared" : " updated") + (requiresRestart ? "! (Restart required to apply)" : " successfully!"))
                             : (requiresRestart ? (string("[ERROR] Failed to save settings.ini to disk. ") + label + " was not changed.") : "[ERROR] Updated for this session, but failed to save settings.ini to disk."), !saved);
     return true;
@@ -72,7 +72,7 @@ int UI::run() {
             continue;
         }
 
-        bool sessionLoaded = runQuery(queryResult, "Failed to verify session", Query::getUserAuth, Database::currentUserID, string());
+        bool sessionLoaded = runQuery(queryResult, "Failed to verify session", Query::getUserAuth, Database::currentUserID, "");
         if (!sessionLoaded || queryResult.empty() || !queryResult[0]["DeletionDate"].is_null()) {
             if (sessionLoaded && !queryResult.empty()) showDeactivatedCard(queryResult[0]);
             else if (sessionLoaded) Util::showMessage("[ERROR] Your account no longer exists. Logging out.");
@@ -88,8 +88,8 @@ int UI::run() {
         bool isAdmin = (Database::currentRole == 'A'), isStaffOrAdmin = (Database::currentRole == 'E' || isAdmin);
         int activeBikeID = 0;
 
-        string currentUserName = string(queryResult[0]["Name"]);
-        string info = Util::pad("  Logged in as: " + Util::truncateUtf8(currentUserName, 35), 53) + Util::colorText(accent, "   __o") + "\n"
+        string currentUserName = string(queryResult[0]["Name"]),
+               info = Util::pad("  Logged in as: " + Util::truncateUtf8(currentUserName, 35), 53) + Util::colorText(accent, "   __o") + "\n"
                     + Util::pad("  Role:         " + UserManagement::getRoleDisplayName(Database::currentRole), 53) + Util::colorText(accent, " _ \\<,_") + "\n"
                     + string(52, '-') + " " + Util::colorText(accent, "(_)/ (_)") + " --\n";
 
@@ -98,15 +98,14 @@ int UI::run() {
                 info += " " + Util::colorText(Util::COLOR_YELLOW, "[DASHBOARD]") + "    Unable to load fleet stats right now.\n";
             else {
                 const mysqlpp::Row& stats = queryResult[0];
-                int totalBikes = stats["TotalBikes"], availableCount = stats["AvailableCount"], inUseCount = stats["InUseCount"];
+                int totalBikes = stats["TotalBikes"], availableCount = stats["AvailableCount"], inUseCount = stats["InUseCount"], activeRepairBikeID = stats["ActiveRepairBikeID"];
                 activeBikeID = stats["ActiveRentalBikeID"];
                 info += isAdmin
                     ? (" " + Util::colorText(Util::COLOR_BOLD, "[ACTIVE RENTALS]") + " " + to_string(inUseCount) + " active rental(s) on campus right now\n"
                        + " " + Util::colorText(Util::COLOR_BOLD, "[FLEET HEALTH]") + "   " + to_string(availableCount) + " Available | " + to_string(totalBikes - availableCount - inUseCount)
                        + " Need Attention | " + to_string(totalBikes) + " Total\n " + Util::colorText(Util::COLOR_BOLD, "[USER BASE]") + "      " + string(stats["ActiveUsers"]) + " registered account(s)\n")
                     : (" " + Util::colorText(Util::COLOR_BOLD, "[WORK QUEUE]") + "   " + string(stats["LowBatteryCount"]) + " bike(s) need charging | " + string(stats["DamagedCount"]) + " damaged bike(s)\n"
-                       + (static_cast<int>(stats["ActiveRepairBikeID"]) > 0 ? (" " + Util::colorText(Util::COLOR_BOLD, "[MY TICKET]") + "    Ongoing Repair: Bike #" + string(stats["ActiveRepairBikeID"]) + " (" + string(stats["ActiveRepairModel"]) + ")\n")
-                                                                            : (" " + Util::colorText(Util::COLOR_BOLD, "[MY TICKET]") + "    No active repair ticket assigned\n"))
+                       + " " + Util::colorText(Util::COLOR_BOLD, "[MY TICKET]") + "    " + (activeRepairBikeID > 0 ? ("Ongoing Repair: Bike #" + to_string(activeRepairBikeID) + " (" + string(stats["ActiveRepairModel"]) + ")\n") : "No active repair ticket assigned\n")
                        + " " + Util::colorText(Util::COLOR_BOLD, "[FLEET STATUS]") + " " + to_string(availableCount) + " / " + to_string(totalBikes)
                        + " bikes available (" + to_string(Util::percentOf(availableCount + inUseCount, totalBikes)) + "% operational)\n");
             }
@@ -153,7 +152,7 @@ int UI::run() {
             Database::currentUserID = -1;
         } else if (menuChoice == 8) while (verifySession(isAdmin ? 'A' : '\0')) {
             double activeDiscount = 0.0;
-            if (isAdmin) runQuery(activeDiscount, "Failed to load student discount", Query::getActiveDiscount, 0.0);
+            if (isAdmin) runQuery(activeDiscount, "Failed to load student discount", Query::getActiveDiscount);
             string passwordDisplay = Settings::dbPass.empty() ? "(not set)" : "********";
             int settingsChoice = Util::selectMenu(isAdmin ? "System Settings" : "Settings", {
                 { 1,  isAdmin ? ("Database Host:        " + Settings::dbHost) : "" },
@@ -170,9 +169,9 @@ int UI::run() {
             if (settingsChoice == 0 || !verifySession(isAdmin ? 'A' : '\0')) break;
 
             if (settingsChoice <= 3) {
-                static const char *textLabels[] = { "Database Host", "Database Name", "Database Username" };
+                static constexpr const char *textLabels[] = { "Database Host", "Database Name", "Database Username" };
                 static string* const textFields[] = { &Settings::dbHost, &Settings::dbName, &Settings::dbUser };
-                static const int textMaxLengths[] = { 255, 64, 32 };
+                static constexpr int textMaxLengths[] = { 255, 64, 32 };
                 int index = settingsChoice - 1;
                 string newValue = Util::promptTextUpdate(string("Change ") + textLabels[index], textLabels[index], *textFields[index],
                     string("Enter new ") + textLabels[index] + " (or press Enter to cancel): ", textMaxLengths[index]);
@@ -181,9 +180,9 @@ int UI::run() {
                     Util::showMessage(string("[ERROR] ") + textLabels[index] + " must use printable ASCII characters without spaces.");
                 else if (!persistSetting(textLabels[index], *textFields[index], newValue)) break;
             } else if (settingsChoice <= 6) {
-                static const char *intLabels[] = { "Database Port", "Page Size", "Stolen Threshold" }, *intUnits[] = { "", "", " hr(s)" };
+                static constexpr const char *intLabels[] = { "Database Port", "Page Size", "Stolen Threshold" }, *intUnits[] = { "", "", " hr(s)" };
                 static int* const intFields[] = { &Settings::dbPort, &Settings::pageSize, &Settings::stolenHours };
-                static const int intMaxValues[] = { 65535, 100, 168 };
+                static constexpr int intMaxValues[] = { 65535, 100, 168 };
                 int index = settingsChoice - 4, newValue = 0;
                 string maxText = to_string(intMaxValues[index]);
                 Util::printHeader(string("Change ") + intLabels[index], -55, string("Current ") + intLabels[index] + ": " + to_string(*intFields[index]) + intUnits[index] + "\n\n");
