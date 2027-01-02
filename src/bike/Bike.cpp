@@ -32,8 +32,7 @@ static int moveBikeToLocation(int bikeID, int locationID, char recoveredState) {
     return ((recoveredState != '\0')
             ? Database::execute("UPDATE BIKE SET State = %0q, LocationID = %1, DeletionReason = NULL, DeletionDate = NULL WHERE BikeID = %2 AND State = 'S';",
                          recoveredState, locationID, bikeID)
-            : Database::execute(R"(UPDATE BIKE SET LocationID = %0 WHERE BikeID = %1 AND LocationID != %0 AND State NOT IN ('I', 'R', 'S', 'X')
-                         AND NOT EXISTS (SELECT 1 FROM REPAIR WHERE BikeID = %1 AND DateFixed IS NULL);)",
+            : Database::execute("UPDATE BIKE SET LocationID = %0 WHERE BikeID = %1 AND LocationID != %0 AND State NOT IN ('I', 'R', 'S', 'X');",
                          locationID, bikeID)).rows() > 0;
 }
 
@@ -49,8 +48,7 @@ static bool disposeBikePrompt(int bikeID) {
     bool disposed = false;
     if (reason.empty() || !verifySession('A') || !runQuery(disposed, "Disposal failed",
             R"(UPDATE BIKE SET State = 'X', DeletionReason = %0q, DeletionDate = NOW()
-            WHERE BikeID = %1 AND State NOT IN ('I', 'R', 'X')
-            AND NOT EXISTS (SELECT 1 FROM REPAIR WHERE BikeID = %1 AND DateFixed IS NULL);)", reason, bikeID)) return false;
+            WHERE BikeID = %1 AND State NOT IN ('I', 'R', 'X');)", reason, bikeID)) return false;
     Util::showMessage(disposed ? ("[SUCCESS] Bike #" + bikeIDText + " permanently removed from active service (X).")
                                : ("[ERROR] Bike #" + bikeIDText + " could not be disposed (it may now be in use, under repair, or already disposed)."));
     return true;
@@ -146,12 +144,11 @@ void BikeManagement::menu() {
 
                         char liveState = detailResult[0]["State"].at(0);
                         if (liveState != cachedState) listNeedsRefresh = true;
-                        if (liveState != 'X' && liveState != 'I' && liveState != 'R' && !runQuery(detailResult, "Failed to check repair ticket", Query::getActiveRepair, page.id)) continue;
-                        if (!detailResult.empty())
+                        if (liveState == 'X' || liveState == 'I' || liveState == 'R')
                             Util::showMessage(liveState == 'X' ? ("[INFO] Bike #" + bikeIDText + " is already disposed (X).")
                                 : ("[ERROR] Bike #" + bikeIDText + (liveState == 'I'
                                     ? " is currently In Use ('I').\nPlease end or mark it stolen from Rental Management first."
-                                    : string(liveState == 'R' ? " is currently Under Repair ('R')" : " has an open repair ticket") + ".\nPlease cancel or complete the active repair ticket first.")));
+                                    : " is currently Under Repair ('R').\nPlease cancel or complete the active repair ticket first.")));
                         else if (disposeBikePrompt(page.id)) listNeedsRefresh = true;
                     } else for (bool needsRefresh = true; ; ) {
                         if (!verifySession(Database::currentRole)) return;
@@ -219,38 +216,38 @@ void BikeManagement::menu() {
                             continue;
                         }
 
-                        if (!runQuery(repairResult, "Failed to load repair ticket", Query::getActiveRepair, page.id)) break;
-                        int repairID = repairResult.empty() ? 0 : static_cast<int>(repairResult[0]["RepairID"]);
                         string bikeHeader = "  Model:            " + modelName + "\n  Current Location: " + locationName
                                           + "\n  Current State:    " + getStateDisplayName(currentState) + " (" + currentState + ")\n";
 
-                        if (currentState == 'R' || repairID > 0) {
-                            if (repairID > 0) {
-                                const mysqlpp::Row& ticket = repairResult[0];
-                                bikeHeader += "  Repair Ticket:    #" + to_string(repairID) + "\n  Assigned Staff:   " + string(ticket["StaffName"]) + " (" + string(ticket["StaffUsername"]) + ")\n"
-                                            + "  Date Reported:    " + string(ticket["DateReported"]).substr(0, 16) + "\n  Reported Issue:   " + string(ticket["Description"]) + "\n  Repair Cost:      "
-                                            + (ticket["RepairCost"].is_null() ? "Not entered yet" : ("RM " + Util::formatNumber(static_cast<double>(ticket["RepairCost"])))) + "\n";
-                            } else bikeHeader += "  Assigned Staff:   Unassigned\n";
-                            bikeHeader += formatStolenHistory(stolenHistory);
+                        if (currentState == 'R') {
+                            if (!fetchResult(repairResult, "[INFO] Repair ticket for Bike #" + bikeIDText + " is no longer active.", Query::getActiveRepair, page.id)) {
+                                listNeedsRefresh = true;
+                                break;
+                            }
+                            const mysqlpp::Row& ticket = repairResult[0];
+                            int repairID = static_cast<int>(ticket["RepairID"]);
+                            bikeHeader += "  Repair Ticket:    #" + to_string(repairID) + "\n  Assigned Staff:   " + string(ticket["StaffName"]) + " (" + string(ticket["StaffUsername"]) + ")\n"
+                                        + "  Date Reported:    " + string(ticket["DateReported"]).substr(0, 16) + "\n  Reported Issue:   " + string(ticket["Description"]) + "\n  Repair Cost:      "
+                                        + (ticket["RepairCost"].is_null() ? "Not entered yet" : ("RM " + Util::formatNumber(static_cast<double>(ticket["RepairCost"])))) + "\n"
+                                        + formatStolenHistory(stolenHistory);
 
-                            string repairTitle = (currentState == 'R' ? "Bike Under Repair #" : "Bike With Open Repair #") + bikeIDText;
-                            if (!(isAdmin || (repairID > 0 && static_cast<int>(repairResult[0]["UserID"]) == Database::currentUserID))) {
+                            string repairTitle = "Bike Under Repair #" + bikeIDText;
+                            if (!(isAdmin || static_cast<int>(ticket["UserID"]) == Database::currentUserID)) {
                                 Util::showCard(repairTitle, bikeHeader, 64);
                                 break;
                             }
-                            if (Util::selectMenu(repairTitle, { { 1, currentState == 'R' ? "Cancel Repair (Return to Damaged)" : "Cancel Open Repair Ticket" } }, 64, bikeHeader) != 1) break;
+                            if (Util::selectMenu(repairTitle, { { 1, "Cancel Repair (Return to Damaged)" } }, 64, bikeHeader) != 1) break;
                             if (!verifySession(Database::currentRole)) return;
 
                             bool cancelled = false;
                             if (Util::confirm("Cancel Repair Confirmation",
                                     "Bike    : #" + bikeIDText + " (" + modelName + ")\nLocation: " + locationName + "\n"
-                                    + (repairID > 0 ? ("Ticket  : #" + to_string(repairID) + " (" + string(repairResult[0]["StaffName"]) + ")\n") : ""),
-                                    "Cancel repair for Bike #" + bikeIDText + (currentState == 'R' ? " and return it to Damaged ('D')" : "") + "? (y/n): ") &&
+                                    + "Ticket  : #" + to_string(repairID) + " (" + string(ticket["StaffName"]) + ")\n",
+                                    "Cancel repair for Bike #" + bikeIDText + " and return it to Damaged ('D')? (y/n): ") &&
                                 verifySession(Database::currentRole) &&
                                 runQuery<true>(cancelled, "Failed to cancel repair", Query::finishRepair, repairID, page.id, true)) {
-                                Util::showMessage(cancelled
-                                    ? (currentState == 'R' ? ("[SUCCESS] Repair cancelled. Bike #" + bikeIDText + " is now Damaged ('D').") : ("[SUCCESS] Open repair ticket cancelled for Bike #" + bikeIDText + "."))
-                                    : "[ERROR] Repair ticket or bike state changed externally.");
+                                Util::showMessage(cancelled ? ("[SUCCESS] Repair cancelled. Bike #" + bikeIDText + " is now Damaged ('D').")
+                                                            : "[ERROR] Repair ticket or bike state changed externally.");
                                 needsRefresh = listNeedsRefresh = true;
                             }
                             continue;
@@ -269,7 +266,7 @@ void BikeManagement::menu() {
                                 needsRefresh = true;
                             } else if (runQuery<true>(moveStatus, "Location update failed", moveBikeToLocation, page.id, targetLocationID, '\0')) {
                                 Util::showMessage(moveStatus > 0 ? ("[SUCCESS] Bike #" + bikeIDText + " relocated to " + locationName + "!")
-                                    : (moveStatus < 0 ? locationSlotError(moveStatus) : ("[ERROR] Bike #" + bikeIDText + " cannot be relocated (state changed externally or open repair exists).")));
+                                    : (moveStatus < 0 ? locationSlotError(moveStatus) : ("[ERROR] Bike #" + bikeIDText + " cannot be relocated (state changed externally).")));
                                 needsRefresh = listNeedsRefresh = true;
                             }
                         } else if (action == 2) {
@@ -284,10 +281,9 @@ void BikeManagement::menu() {
                             else if (runQuery(updated, "State update failed",
                                     R"(UPDATE BIKE SET State = %0q, DeletionReason = CASE WHEN %0q = 'S' THEN NULL ELSE DeletionReason END,
                                     DeletionDate = CASE WHEN %0q = 'S' THEN NOW() ELSE DeletionDate END
-                                    WHERE BikeID = %1 AND State NOT IN ('I', 'R', 'S', 'X')
-                                    AND NOT EXISTS (SELECT 1 FROM REPAIR WHERE BikeID = %1 AND DateFixed IS NULL);)", newState, page.id)) {
+                                    WHERE BikeID = %1 AND State NOT IN ('I', 'R', 'S', 'X');)", newState, page.id)) {
                                 Util::showMessage(updated ? ("[SUCCESS] Bike #" + bikeIDText + (newState == 'S' ? " marked as Stolen (S)." : (" state updated to " + getStateDisplayName(newState) + "!")))
-                                    : ("[ERROR] Bike #" + bikeIDText + " cannot be updated (state changed externally or open repair exists)."));
+                                    : ("[ERROR] Bike #" + bikeIDText + " cannot be updated (state changed externally)."));
                                 needsRefresh = listNeedsRefresh = true;
                                 if (updated && newState == 'S') break;
                             }

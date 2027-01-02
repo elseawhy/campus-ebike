@@ -7,10 +7,7 @@ class Query {
 public:
     inline static const char *saltedHashSql =
         "(SELECT CONCAT(salt, ':', SHA2(CONCAT(salt, %0q), 256)) FROM (SELECT LOWER(SUBSTRING(SHA2(CONCAT(UUID(), RAND(), CONNECTION_ID()), 256), 1, 32)) AS salt) t)",
-        *effectiveRateSql =
-        R"(COALESCE(rh_snap.HourlyRate,
-        (SELECT rh.HourlyRate FROM RATE_HISTORY rh WHERE rh.ModelID = b.ModelID AND rh.StartDate <= r.StartTime ORDER BY rh.StartDate DESC, rh.RateID DESC LIMIT 1),
-        (SELECT rh.HourlyRate FROM RATE_HISTORY rh WHERE rh.ModelID = b.ModelID AND rh.EndDate IS NULL ORDER BY rh.StartDate DESC, rh.RateID DESC LIMIT 1), 0.00))",
+        *effectiveRateSql = "COALESCE(rh_snap.HourlyRate, 0.00)",
         *payBasisPointsSql = "(10000 - ROUND(COALESCE(dh.DiscountPercent, 0.00) * 100))",
         *billedAmountSql = "((BillableMinutes * ROUND(HourlyRate * 100) * PayBasisPoints + 300000) DIV 600000) / 100",
         *rentalPricingJoinSql =
@@ -112,13 +109,10 @@ public:
     }
 
     static bool finishRepair(int repairID, int bikeID, bool isCancel = false) {
-        if (repairID > 0 && Database::execute(isCancel
+        if (Database::execute(isCancel
                 ? "DELETE FROM REPAIR WHERE RepairID = %0 AND BikeID = %1 AND DateFixed IS NULL;"
                 : "UPDATE REPAIR SET DateFixed = NOW() WHERE RepairID = %0 AND BikeID = %1 AND DateFixed IS NULL AND RepairCost IS NOT NULL;", repairID, bikeID).rows() == 0) return false;
-        if (!isCancel) return Database::execute("UPDATE BIKE SET State = 'A' WHERE BikeID = %0 AND State IN ('R', 'D');", bikeID).rows() > 0;
-        Database::execute(repairID > 0 ? "UPDATE BIKE SET State = 'D' WHERE BikeID = %0 AND State = 'R';"
-                                       : "UPDATE BIKE SET State = 'D' WHERE BikeID = %0 AND State = 'R' AND NOT EXISTS (SELECT 1 FROM REPAIR WHERE BikeID = %0 AND DateFixed IS NULL);", bikeID);
-        return true;
+        return Database::execute("UPDATE BIKE SET State = %0q WHERE BikeID = %1 AND State = 'R';", isCancel ? 'D' : 'A', bikeID).rows() > 0;
     }
 
     static mysqlpp::StoreQueryResult getRentalDetails(int rentalID) {

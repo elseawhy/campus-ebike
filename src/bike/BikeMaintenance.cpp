@@ -74,17 +74,15 @@ void BikeManagement::chargeBike() {
 
 // --- Repair Workflow ---
 
-static int startRepair(int bikeID, int existingRepairID, const string& description) {
+static int startRepair(int bikeID, const string& description) {
     if (Database::query("SELECT UserID FROM USER WHERE UserID = %0 AND DeletionDate IS NULL AND Role IN ('E', 'A') FOR UPDATE;", Database::currentUserID).empty()) return -1;
     if (Database::execute(
             R"(UPDATE BIKE SET State = 'R' WHERE BikeID = %0 AND State = 'D'
-            AND NOT EXISTS (SELECT 1 FROM REPAIR WHERE UserID = %1 AND DateFixed IS NULL)
-            AND (%2 > 0 OR NOT EXISTS (SELECT 1 FROM REPAIR WHERE BikeID = %0 AND DateFixed IS NULL));)",
-            bikeID, Database::currentUserID, existingRepairID).rows() == 0) return 0;
+            AND NOT EXISTS (SELECT 1 FROM REPAIR WHERE UserID = %1 AND DateFixed IS NULL);)",
+            bikeID, Database::currentUserID).rows() == 0) return 0;
 
-    if (existingRepairID > 0 && Database::execute("UPDATE REPAIR SET UserID = %0 WHERE RepairID = %1 AND BikeID = %2 AND DateFixed IS NULL;", Database::currentUserID, existingRepairID, bikeID).rows() == 0) return 0;
-    if (existingRepairID <= 0) Database::execute("INSERT INTO REPAIR (UserID, BikeID, Description, DateReported) VALUES (%0, %1, %2q, NOW());",
-                                          Database::currentUserID, bikeID, description.empty() ? "Damaged bike undergoing maintenance." : description);
+    Database::execute("INSERT INTO REPAIR (UserID, BikeID, Description, DateReported) VALUES (%0, %1, %2q, NOW());",
+                      Database::currentUserID, bikeID, description.empty() ? "Damaged bike undergoing maintenance." : description);
     return 1;
 }
 
@@ -150,25 +148,23 @@ void BikeManagement::repairBike() {
         for (bool bikesNeedRefresh = true; ; ) {
             if (!verifySession(Database::currentRole)) return;
             Util::PageChoice bikePage = paginate(bikesNeedRefresh, activeRepair,
-                { listTitle, "Start Repair on Bike", 3, "No damaged bikes currently at " + stationName + "." },
-                R"(SELECT b.BikeID AS 'Bike ID', m.ModelName AS 'Model Name', COALESCE(r.Description, 'Awaiting inspection') AS 'Reported Issue', COALESCE(r.RepairID, 0) AS RawRepairID
-                FROM BIKE b JOIN MODEL m ON b.ModelID = m.ModelID LEFT JOIN REPAIR r ON r.RepairID = (SELECT r2.RepairID FROM REPAIR r2 WHERE r2.BikeID = b.BikeID AND r2.DateFixed IS NULL
-                ORDER BY r2.DateReported DESC, r2.RepairID DESC LIMIT 1) WHERE b.LocationID = %0 AND b.State = 'D' ORDER BY b.BikeID ASC;)", stationPage.id);
+                { listTitle, "Start Repair on Bike", 2, "No damaged bikes currently at " + stationName + "." },
+                R"(SELECT b.BikeID AS 'Bike ID', m.ModelName AS 'Model Name'
+                FROM BIKE b JOIN MODEL m ON b.ModelID = m.ModelID
+                WHERE b.LocationID = %0 AND b.State = 'D' ORDER BY b.BikeID ASC;)", stationPage.id);
             if (bikePage.id <= 0 || bikePage.rowIndex < 0) break;
             if (!verifySession(Database::currentRole)) return;
 
-            const mysqlpp::Row& selectedBike = activeRepair[bikePage.rowIndex];
-            int existingRepairID = static_cast<int>(selectedBike["RawRepairID"]), startStatus = 0;
+            string modelName = string(activeRepair[bikePage.rowIndex]["Model Name"]), description;
+            int startStatus = 0;
             if (!Util::confirm("Start Bike Repair",
-                    "Bike    : #" + to_string(bikePage.id) + " (" + string(selectedBike[1]) + ")\nLocation: " + stationName + "\n"
-                    + (existingRepairID > 0 ? ("Issue   : " + string(selectedBike[2]) + "\n") : ""),
-                    "Are you sure you want to start repairing Bike #" + to_string(bikePage.id) + " (" + string(selectedBike[1]) + ")? (y/n): ")) continue;
+                    "Bike    : #" + to_string(bikePage.id) + " (" + modelName + ")\nLocation: " + stationName + "\n",
+                    "Are you sure you want to start repairing Bike #" + to_string(bikePage.id) + " (" + modelName + ")? (y/n): ")) continue;
 
-            string description;
-            if (existingRepairID <= 0 && (description = Util::readLine("Enter reported issue (Enter for default, or 0 to cancel): ")) == "0") continue;
+            if ((description = Util::readLine("Enter reported issue (Enter for default, or 0 to cancel): ")) == "0") continue;
             else if (Util::utf8Length(description) > 255) Util::showMessage("[ERROR] Reported issue must be at most 255 characters.");
             else if (!verifySession(Database::currentRole)) return;
-            else if (runQuery<true>(startStatus, "Failed to start repair", startRepair, bikePage.id, existingRepairID, description)) {
+            else if (runQuery<true>(startStatus, "Failed to start repair", startRepair, bikePage.id, description)) {
                 if (startStatus < 0) return;
                 if (startStatus > 0) Util::clearPageState(listTitle);
                 Util::showMessage(startStatus > 0
